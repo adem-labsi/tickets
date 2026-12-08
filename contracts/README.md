@@ -1,0 +1,170 @@
+# Bank Queue: API contract (draft v1.1)
+
+This folder is the agreement between the **Go backend** and its clients: the SvelteKit SPA (admin + guichet), the Qt TV display and the Qt kiosk.
+
+**Status: DRAFT.** It has been updated with the client/coworker answers from 2026-12-08. Review it together; after that, any change to these files must be agreed by both sides.
+
+| File | What it is |
+|---|---|
+| `models.schema.json` | Domain objects (Ticket, Counter, Branch, …), JSON Schema 2020-12. **Single source of truth.** |
+| `openapi.yaml` | REST API (OpenAPI 3.1, 66 operations). Its `$ref`s point into `models.schema.json`. |
+| `ws-events.schema.json` | WebSocket messages, both directions |
+| `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
+| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 33 contract tests |
+
+## 1. Deployments: one branch or many
+
+Some banks run **a server in each branch**; others run **one central server** that all branches connect to. The same API covers both:
+
+- **Bank-wide:** services, priority categories, users, settings (global and per-service scopes).
+- **Per branch:** counters, tickets, queues, displays, ads, playlists, and settings at the branch scope.
+- **`branchId` on branch-scoped lists** (`?branchId=`). It is required only when the server hosts more than one branch, so a single-branch server works without it.
+- **User access:** each user has `branchIds`. Empty means all branches (bank admins). The dashboard's branch selector lists `GET /branches`, which is already filtered to what the user can access.
+- **Stats without `branchId`** aggregate every branch the caller can access. `by=branch` compares branches.
+
+## 2. Core rules
+
+1. **REST changes state; the WebSocket only reports it.** Clients send only `resync` and `ping` over the WebSocket.
+2. **Snapshot, then events.**
+   - On connect, the server first sends a `snapshot` for one branch (`?branchId=`).
+   - Clients apply later events to it; they never poll REST to stay current.
+   - The server may send a new snapshot at any time (for example after a display's layout changes). The client then replaces its state.
+3. **Event ids.**
+   - Every state event has an increasing integer `id`, assigned by the server in commit order.
+   - Ids are shared by all branches of a server, so they **are not contiguous** from one branch's point of view.
+   - `snapshot.data.lastEventId` = the last event already included. Drop events with `id <= lastEventId`.
+   - Every reconnect gets a fresh snapshot, so there's no replay logic.
+   - *Go note:* assign ids in the single hub goroutine after commit, not from a Postgres sequence. Sequence values can commit out of order.
+4. **Targeted messages have no `id`:** `playlist.changed`, `display.command`, `display.status`, `pong`, `error`.
+5. **Envelope:** `{ "v": 1, "type": "...", "id": 42, "ts": "RFC3339", "branchId": "...", "data": { … } }`.
+6. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
+7. **Time: there is no NTP** (timesyncd is disabled). The server clock is the only reference.
+   - Every timestamp is set by the server.
+   - Displays use `snapshot.serverTime` and `pong.serverTime` to correct their clock for the on-screen time and for ad schedules.
+   - The admin should be able to see the server time (and fix it in the wizard).
+
+## 3. Ticket lifecycle
+
+```
+           issue                 call-next / call-ticket        start              complete
+ (kiosk) ───────▶ waiting ───────────────────────────▶ called ─────────▶ serving ───────────▶ done
+                    ▲  ▲                                 │ │  ▲recall                 │
+                    │  └──────── transfer (new service) ─┘ │  │                      │ transfer
+                    │                                      │  └─ autoRecall timer     ▼
+                    └──── miss: reinsert / moveToEnd ──────┤                       waiting (other service)
+                                                           ▼
+                                   miss: cancel / autoRecall exhausted ─▶ missed (final)
+                                   miss: grace ─▶ missed + graceUntil ──call-ticket──▶ called
+                                                       └── expires ─▶ cancelled
+ any non-final ──cancel / queue reset / day close──▶ cancelled
+```
+
+- Pressing "call next" while the current ticket is `serving` completes it first. While it is still `called`, the server answers `409 current_ticket_active`.
+- Outside opening hours or on a holiday, `POST /tickets` answers `409 branch_closed` (only when `hours.enforce` is on). Kiosks can check `GET /branches/{id}/status` to show a "closed" screen.
+
+## 4. Missed-call policies (`missedCall.policy`)
+
+Each bank chooses one, and can override it per service:
+
+| Policy | What happens when the agent presses "miss" | Related settings |
+|---|---|---|
+| `cancel` | Ticket is final (`missed`) | none |
+| `autoRecall` | Server re-announces every *X* s, up to *N* times, then `missed` (`autoRecallExhausted`) | `autoRecallCount`, `autoRecallIntervalSec` |
+| `grace` *(default)* | `missed` with `graceUntil`. If the customer comes back, the agent uses `call-ticket`. After the deadline it is `cancelled`. | `graceMinutes` |
+| `reinsert` | Back to `waiting`, placed after *N* people | `reinsertAfter`, `maxRequeues` |
+| `moveToEnd` | Back to `waiting` at the end of the queue | `maxRequeues` |
+
+## 5. Settings (what the admin chooses)
+
+- Definitions are in `settings.json` (49 settings) and served by `GET /settings/schema`. **The dashboard builds its forms from this list.**
+- **Resolution order:** service → branch → global → default.
+- **`audience`** controls who receives a value. **`dependsOn`** hides fields that don't apply.
+- **`PATCH /settings` is atomic.** Sending `null` clears a value at that scope.
+- **Per-display overrides:** each display can override `display.*` and `announcement.*` through `layoutOverrides`. Example: the hall screen uses `adsLeft`, the floor-1 screen uses `callsOnly`.
+
+| Group | Highlights |
+|---|---|
+| `missedCall.*` | The 5 policies above |
+| `numbering.*` | Start number, digits, daily reset, max per day (per service) |
+| `priority.*` | none / categories (by weight) / 1 priority every N |
+| `transfer.*` | Allowed or not, front or back of the target queue |
+| `announcement.*` | Chime + voice; languages **and their order** (ar/fr/en); repeat; say the counter number or not; volume; ad volume during the announcement |
+| `display.*` | **Layout** (`adsLeft`, `adsRight`, `adsTop`, `adsFullscreen`, `callsOnly`); last call **per service** or last N; languages; side-by-side or alternating; digits; colors; ticker; clock |
+| `ticket.*` | Printed languages (**FR/EN only, never Arabic**), position, estimated wait, header and footer |
+| `hours.*` | Weekly hours (several ranges per day), holidays, enforcement, stop issuing N minutes before closing |
+| `dayClose.*` | Auto-close time, what happens to unserved tickets |
+| `retention.*` | Days to keep tickets and the audit log (0 = forever) |
+
+## 6. Authentication and roles
+
+**Who authenticates how:**
+
+| Client | How |
+|---|---|
+| Dashboard, guichet (SPA) | `POST /auth/login` sets the `bq_session` cookie (HttpOnly). The WebSocket sends the cookie automatically. |
+| TV display (Qt) | **No auth.** Connects with `?client=display&branchId=…&displayKey=…`. An unknown key **auto-registers** a new display, which the admin then names and assigns a playlist in the dashboard. Optional headers: `X-Device-Name`, `X-App-Version`. |
+| Kiosk (Qt) | **No auth.** `POST /tickets` with `branchId`; reads services, queues and branch status. |
+
+> No auth for devices was the decision, because the devices sit on the branch LAN. The consequence is that **any machine on that LAN can issue tickets and read the queues.** No personal data is exposed. If a bank objects, restrict device endpoints by IP in nginx; the API shape doesn't change.
+
+**Roles:**
+
+| Role | Can do |
+|---|---|
+| `viewer` | Read live state and stats of their branches |
+| `agent` | Counter actions on **their own** counter only |
+| `branch_manager` | All counters of their branches, queue reset, displays, ads, playlists, audit |
+| `bank_admin` | + branches, services, counters, priority categories, users, settings, **per-agent stats**, agent column in exports |
+| `superadmin` | + create other admins (us, the vendor) |
+
+## 7. Notes for clients
+
+**Qt TV display:**
+- Keep a local model built from the snapshot, then apply events to it.
+- **Announcements:** put `ticket.called` and `ticket.recalled` into a FIFO and play them one at a time, never overlapping. Test with `npm run burst`.
+- **Layout:** read `display.layout`. For `display.recentCallsMode = perService`, show `queues[].lastCall` (one row per service).
+- **Ads:**
+  - Download each `ad.url` to disk, keyed by `ad.sha256`, and verify the hash. Downloads support `ETag`/`304` and `Range`.
+  - Play only from the cache, so ads continue when the server is down.
+  - Build each cycle from `weight` (an item with weight 3 plays 3 times per cycle, spread out) and `schedule` (dates, weekdays, time window). Evaluate both with server-corrected time.
+- **Key:** use a stable `displayKey`, e.g. `/etc/machine-id` plus the output name (`HDMI-A-1`).
+- **Reconnect:** keep the last state, show an "offline" dot, reconnect with backoff (1 s → 30 s), then use the fresh snapshot.
+
+**SvelteKit SPA (admin + guichet):**
+- One WebSocket store per selected branch, holding the snapshot plus events. Switching branch means reconnecting with the new `branchId`.
+- In development, proxy `/api` (including WebSocket) to the mock so cookies work on the same origin: `server.proxy = { '/api': { target: 'http://localhost:8080', ws: true } }`.
+- In production, nginx serves the static build and proxies `/api` to Go. It must forward `Upgrade` and `Connection` for `/api/v1/ws`.
+
+## 8. What the Go backend must match
+
+- [ ] Every endpoint in `openapi.yaml`, with the same error `code`s
+- [ ] The WebSocket protocol: snapshot first, event ids, per-branch delivery, audience filtering, display auto-registration, heartbeat (ping every 20 s)
+- [ ] Policy behaviour from sections 3–5. The mock's `src/state.mjs` is a readable reference.
+- [ ] The tests in `mock-server/test/` can later run against the real backend as a conformance suite
+
+## 9. Decisions recorded (2026-12-08)
+
+- **Counter (guichet) UI:** a web page in the SvelteKit SPA, built by the coworker.
+- **Database:** PostgreSQL.
+- **Deployments:** per-branch servers *or* one central server, depending on the bank. Some banks won't share their architecture, so both must work.
+- **API:** REST + WebSocket, JSON. The mock and contract are owned by me. No versioning scheme was decided; the `/api/v1` prefix and `v: 1` are kept as cheap insurance.
+- **WebSocket:** a snapshot on connect, and events carry an `id`.
+- **TV:** connected by HDMI, no auth.
+- **Ticket printing:** never in Arabic.
+- **Clocks:** NTP is disabled.
+- **Ads:** cached locally on the machine that drives the TV. Videos, managed per branch for now, with weight and schedules.
+- **Updates:** fully offline (no internet).
+- **Qt:** LGPL. **Repo:** monorepo.
+- **Services to start with:** cash withdrawal, account opening, loans, money transfer. The admin can add more.
+- **Stats:** all metrics, Excel export, per-agent figures for admins only.
+- **Bank settings:** each bank sets its own hours, holidays and data retention.
+- **Audit log:** required for admin actions.
+- **Personal data:** none on tickets.
+
+## 10. Still open
+
+- **Screens on one machine:** the decision is to keep Cage (no Weston) and run two Qt apps, the kiosk and the TV. One Cage instance can't be pinned to one screen, and two Cage instances can't share one graphics card, so one Cage runs in `extend` mode with `bq-screen-manager` inside it, a small Qt Wayland compositor that puts the kiosk app on the touchscreen and the TV app on HDMI (see `screen-manager/README.md`). Still to check on the real machine: touch mapping and HDMI sound.
+- Ad storage on the server side (disk path, size limit) and how ads reach branches when the server is central.
+
+Answered 2026-12-08: the kiosk talks **only to the API** (never directly to Postgres). "Monitor Preview" in the Qt TODO is the TV screen. Security hardening of the ISO comes later.
+- How retention is enforced (nightly purge job?), and whether exports must be kept.

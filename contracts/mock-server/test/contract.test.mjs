@@ -1,0 +1,561 @@
+// End-to-end contract tests: REST responses and every WebSocket message are
+// validated against models.schema.json / ws-events.schema.json.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import WebSocket from 'ws';
+import { startServer } from '../src/server.mjs';
+import { DEV_DISPLAYS } from '../src/seed.mjs';
+import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry } from '../src/contracts.mjs';
+
+const SPEED = 600; // 1 min grace → 100 ms
+const C = 'br_central';
+const E = 'br_east';
+let srv;
+let cookies = {};
+
+before(async () => {
+  srv = await startServer({ port: 0, sim: false, quiet: true, speed: SPEED, historyDays: 3 });
+});
+after(async () => srv.close());
+beforeEach(async () => {
+  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
+  srv.store.speed = SPEED;
+  cookies = {};
+});
+
+// ------------------------------------------------------------------ helpers
+async function login(username) {
+  if (cookies[username]) return cookies[username];
+  const r = await fetch(`${srv.url}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: 'demo' }) });
+  assert.equal(r.status, 200, `login ${username}`);
+  cookies[username] = r.headers.get('set-cookie').split(';')[0];
+  return cookies[username];
+}
+async function api(method, path, { as = 'admin', body } = {}) {
+  const headers = { 'content-type': 'application/json' };
+  if (as) headers.cookie = await login(as);
+  const r = await fetch(`${srv.url}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text();
+  return { status: r.status, body: text && r.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text, headers: r.headers };
+}
+const ok = (model, data) => {
+  const r = validateModel(model, data);
+  assert.ok(r.ok, `${model}: ${r.errors}`);
+};
+const setSettings = (values, branchId = C) => api('PATCH', '/settings', { body: { scope: 'branch', scopeId: branchId, values } });
+/** Kiosk: no auth */
+const issue = (serviceId = 'svc_cash', extra = {}, branchId = C) =>
+  api('POST', '/tickets', { as: null, body: { branchId, serviceId, ...extra } }).then((r) => (assert.equal(r.status, 201, JSON.stringify(r.body)), r.body));
+const act = (counter, action, body, as = 'manager') => api('POST', `/counters/${counter}/${action}`, { as, body });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RANGE = 'from=2020-01-01T00:00:00Z&to=2030-01-01T00:00:00Z';
+
+/** WS client that validates and records every message */
+async function connect(client, { as, branchId = C, displayKey } = {}) {
+  const headers = as ? { cookie: await login(as) } : { 'x-device-name': 'test-tv', 'x-app-version': '0.0.1' };
+  const qs = new URLSearchParams({ client, branchId, ...(displayKey && { displayKey }) });
+  const ws = new WebSocket(`${srv.url.replace('http', 'ws')}/api/v1/ws?${qs}`, { headers });
+  const messages = [];
+  const waiters = [];
+  ws.on('message', (raw) => {
+    const msg = JSON.parse(raw.toString());
+    const r = validateServerMessage(msg);
+    assert.ok(r.ok, `invalid ${msg.type}: ${r.errors}`);
+    messages.push(msg);
+    for (const w of [...waiters]) if (w.pred(msg)) (waiters.splice(waiters.indexOf(w), 1), w.resolve(msg));
+  });
+  await new Promise((res, rej) => (ws.once('open', res), ws.once('error', rej), ws.once('unexpected-response', (_, r) => rej(new Error(`HTTP ${r.statusCode}`)))));
+  const c = {
+    ws, messages,
+    next(pred, timeout = 2000) {
+      const found = messages.find((m) => !m._seen && pred(m));
+      if (found) return (found._seen = true, Promise.resolve(found));
+      return new Promise((resolve, reject) => {
+        const w = { pred, resolve: (m) => (m._seen = true, clearTimeout(t), resolve(m)) };
+        const t = setTimeout(() => (waiters.splice(waiters.indexOf(w), 1), reject(new Error('timeout waiting for message'))), timeout);
+        waiters.push(w);
+      });
+    },
+    type: (t, timeout) => c.next((m) => m.type === t, timeout),
+    close: () => ws.close(),
+  };
+  return c;
+}
+const display = (name = 'hall') => connect('display', { branchId: DEV_DISPLAYS[name].branchId, displayKey: DEV_DISPLAYS[name].key });
+/** Event ids strictly increase and are all newer than the snapshot */
+const assertIdsIncrease = (messages) => {
+  const snap = messages.find((m) => m.type === 'snapshot');
+  let last = snap.data.lastEventId;
+  for (const m of messages) {
+    if (m.type === 'snapshot' || m.id === undefined) continue;
+    assert.ok(m.id > last, `event id ${m.id} not > ${last}`);
+    last = m.id;
+  }
+};
+
+// ------------------------------------------------------------------ contract basics
+test('settings registry is valid and every default passes its own definition', async () => {
+  assert.ok(validateSettingsRegistry().ok, validateSettingsRegistry().errors);
+  for (const d of settingsRegistry.settings) assert.equal(checkSettingValue(d, d.default), null, d.key);
+  const r = await api('GET', '/settings/schema');
+  for (const d of r.body.items) ok('SettingDefinition', d);
+  const tl = r.body.items.find((d) => d.key === 'ticket.languages');
+  assert.ok(!tl.options.some((o) => o.value === 'ar'), 'tickets are never printed in Arabic');
+});
+
+test('REST list endpoints match the models', async () => {
+  const checks = [
+    ['/branches', 'Branch'], ['/services', 'Service'], ['/priority-categories', 'PriorityCategory'],
+    [`/counters?branchId=${C}`, 'Counter'], ['/users', 'User'], [`/displays?branchId=${C}`, 'Display'], [`/ads?branchId=${C}`, 'Ad'],
+    [`/playlists?branchId=${C}`, 'Playlist'], [`/queues?branchId=${C}`, 'QueueSummary'],
+  ];
+  for (const [path, model] of checks) {
+    const r = await api('GET', path);
+    assert.equal(r.status, 200, path);
+    assert.ok(r.body.items.length > 0, `${path} empty`);
+    for (const item of r.body.items) ok(model, item);
+  }
+  assert.deepEqual((await api('GET', '/services')).body.items.map((s) => s.name.en), ['Cash withdrawal', 'Account opening', 'Loans', 'Money transfer']);
+  ok('StatsSummary', (await api('GET', `/stats/summary?${RANGE}`)).body);
+  ok('StatsSeries', (await api('GET', `/stats/timeseries?from=${new Date(Date.now() - 3 * 864e5).toISOString()}&to=${new Date().toISOString()}&metric=avgWaitSec&interval=day`)).body);
+  for (const by of ['branch', 'service', 'counter', 'agent', 'hourOfDay']) {
+    for (const row of (await api('GET', `/stats/breakdown?${RANGE}&by=${by}`)).body.items) ok('StatsBreakdownRow', row);
+  }
+});
+
+test('branchId is required on branch-scoped lists when the server hosts several branches', async () => {
+  const r = await api('GET', '/counters');
+  assert.equal(r.status, 400);
+  assert.match(r.body.error.message, /branchId/);
+});
+
+// ------------------------------------------------------------------ auth & multi-branch
+test('auth, roles and branch access', async () => {
+  assert.equal((await api('GET', `/counters?branchId=${C}`, { as: null })).status, 401);
+  assert.equal((await api('GET', '/services', { as: null })).status, 200, 'kiosk reads services without login');
+  assert.equal((await api('PATCH', '/settings', { as: 'viewer', body: { scope: 'global', values: {} } })).status, 403);
+  assert.equal((await act('ctr_c2', 'call-next', {}, 'agent1')).status, 403, 'agent on another counter');
+  assert.equal((await api('POST', '/users', { as: 'admin', body: { username: 'x123', displayName: 'X', role: 'superadmin', password: 'longpassword' } })).status, 403);
+  // branch isolation
+  assert.equal((await api('GET', `/counters?branchId=${E}`, { as: 'manager' })).status, 403);
+  assert.equal((await act('ctr_e1', 'open', {}, 'manager')).status, 403);
+  assert.equal((await api('GET', `/counters?branchId=${E}`, { as: 'manager2' })).status, 200);
+  assert.deepEqual((await api('GET', '/branches', { as: 'manager' })).body.items.map((b) => b.id), [C]);
+  assert.equal((await api('GET', '/branches', { as: 'admin' })).body.items.length, 2);
+});
+
+test('per-agent stats are admin-only; exports hide agents for non-admins', async () => {
+  assert.equal((await api('GET', `/stats/breakdown?${RANGE}&by=agent`, { as: 'manager' })).status, 403);
+  assert.equal((await api('GET', `/stats/breakdown?${RANGE}&by=agent`, { as: 'admin' })).status, 200);
+  const mgr = await api('GET', `/stats/export?${RANGE}&format=csv`, { as: 'manager' });
+  const adm = await api('GET', `/stats/export?${RANGE}&format=csv`, { as: 'admin' });
+  assert.ok(!mgr.body.split('\r\n')[0].includes('agent'));
+  assert.ok(adm.body.split('\r\n')[0].includes(',agent,'));
+  assert.ok(!mgr.body.includes('AG-002'), 'manager export only covers their branch');
+  assert.ok(adm.body.includes('AG-002'));
+});
+
+test('stats: per branch vs all branches', async () => {
+  const all = (await api('GET', `/stats/summary?${RANGE}`)).body;
+  const c = (await api('GET', `/stats/summary?${RANGE}&branchId=${C}`)).body;
+  const e = (await api('GET', `/stats/summary?${RANGE}&branchId=${E}`)).body;
+  assert.equal(all.branchId, null);
+  assert.equal(c.branchId, C);
+  assert.equal(all.issued, c.issued + e.issued);
+  const byBranch = (await api('GET', `/stats/breakdown?${RANGE}&by=branch`)).body.items;
+  assert.deepEqual(byBranch.map((r) => r.key).sort(), [C, E]);
+  assert.equal((await api('GET', `/stats/summary?${RANGE}`, { as: 'manager' })).body.issued, c.issued);
+});
+
+test('Excel export is a valid zip with the expected parts', async () => {
+  const r = await fetch(`${srv.url}/api/v1/stats/export?${RANGE}&branchId=${C}`, { headers: { cookie: await login('admin') } });
+  assert.equal(r.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const buf = Buffer.from(await r.arrayBuffer());
+  assert.equal(buf.subarray(0, 4).toString('hex'), '504b0304');
+  for (const part of ['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']) assert.ok(buf.includes(Buffer.from(part)), part);
+});
+
+test('admin can create and edit a branch', async () => {
+  const r = await api('POST', '/branches', { body: { code: 'AG-003', name: { fr: 'Agence Ouest', ar: 'وكالة الغرب' }, timezone: 'Africa/Algiers' } });
+  assert.equal(r.status, 201);
+  ok('Branch', r.body);
+  assert.equal((await api('PATCH', `/branches/${r.body.id}`, { body: { timezone: 'Mars/Olympus' } })).status, 400);
+  assert.equal((await api('POST', '/branches', { as: 'manager', body: { code: 'X', name: { fr: 'X' } } })).status, 403);
+});
+
+// ------------------------------------------------------------------ websocket
+test('snapshot first, then increasing event ids for a full ticket lifecycle', async () => {
+  const dash = await connect('dashboard', { as: 'admin' });
+  const tv = await display('hall');
+  const snap = await tv.type('snapshot');
+  assert.equal(snap.data.display.id, 'dsp_hall');
+  assert.equal(snap.data.playlist.items.length, 2);
+  assert.equal(snap.data.playlist.items[0].weight, 2);
+  assert.ok(!('missedCall.policy' in snap.data.settings), 'server/dashboard-only setting leaked to display');
+  assert.ok('announcement.languages' in snap.data.settings);
+  assert.ok((await dash.type('snapshot')).data.displays.length >= 2);
+  assert.equal((await dash.type('display.status')).data.status, 'online');
+
+  const t = await issue();
+  ok('Ticket', t);
+  assert.equal(t.number, 'A001');
+  assert.equal(t.branchId, C);
+  assert.equal(t.position, 1);
+  await tv.next((m) => m.type === 'ticket.created' && m.data.ticket.id === t.id);
+
+  const called = (await act('ctr_c1', 'call-next')).body;
+  assert.equal(called.status, 'called');
+  assert.deepEqual((await tv.type('ticket.called')).data.counter, { id: 'ctr_c1', number: 1 });
+  const q = await tv.next((m) => m.type === 'queue.updated' && m.data.queue.lastCall?.ticketId === t.id);
+  assert.equal(q.data.queue.lastCall.counterNumber, 1, 'last call per service for the per-service layout');
+
+  await act('ctr_c1', 'recall');
+  assert.equal((await tv.type('ticket.recalled')).data.auto, false);
+  await act('ctr_c1', 'start');
+  await tv.type('ticket.serving');
+  assert.equal((await act('ctr_c1', 'complete')).body.status, 'done');
+  await tv.type('ticket.done');
+  await sleep(50);
+  assertIdsIncrease(tv.messages);
+  assertIdsIncrease(dash.messages);
+  assert.equal(srv.hub.violations.length, 0);
+  dash.close();
+  tv.close();
+});
+
+test('events of one branch never reach another branch', async () => {
+  const central = await display('hall');
+  const east = await display('east');
+  await central.type('snapshot');
+  assert.equal((await east.type('snapshot')).data.branch.id, E);
+  await issue('svc_cash', {}, E);
+  await east.type('ticket.created');
+  await sleep(50);
+  assert.ok(!central.messages.some((m) => m.type === 'ticket.created'));
+  assert.ok(east.messages.every((m) => m.branchId === E));
+  central.close();
+  east.close();
+});
+
+test('resync returns a fresh snapshot; ping → pong with serverTime', async () => {
+  const c = await display();
+  await c.type('snapshot');
+  await issue();
+  await c.type('queue.updated');
+  c.ws.send(JSON.stringify({ type: 'resync' }));
+  const s2 = await c.type('snapshot');
+  assert.equal(s2.data.lastEventId, srv.store.eventId);
+  c.ws.send(JSON.stringify({ type: 'ping', data: { nonce: 'abc' } }));
+  const pong = await c.type('pong');
+  assert.equal(pong.data.nonce, 'abc');
+  assert.ok(Math.abs(Date.parse(pong.data.serverTime) - Date.now()) < 5000);
+  c.ws.send('not json');
+  assert.equal((await c.type('error')).data.code, 'invalid_json');
+  c.close();
+});
+
+test('displays auto-register by key, without auth', async () => {
+  const key = 'machine-abc:HDMI-A-1';
+  const d = await connect('display', { displayKey: key });
+  const snap = await d.type('snapshot');
+  ok('Display', snap.data.display);
+  assert.equal(snap.data.display.name, 'test-tv');
+  assert.equal(snap.data.display.appVersion, '0.0.1');
+  assert.equal(snap.data.playlist.id, 'pl_c_default', 'gets the branch playlist');
+  d.close();
+  await sleep(50);
+  const again = await connect('display', { displayKey: key });
+  assert.equal((await again.type('snapshot')).data.display.id, snap.data.display.id, 'same key → same display');
+  again.close();
+  await assert.rejects(connect('display', { branchId: E, displayKey: key }), /409/, 'key already used in another branch');
+  await assert.rejects(connect('dashboard', { branchId: C }), /401/, 'dashboard still needs login');
+  await assert.rejects(connect('dashboard', { as: 'manager', branchId: E }), /403/, 'no access to that branch');
+});
+
+test('per-display layout override (floor 1 is calls-only) and refresh on change', async () => {
+  const hall = await display('hall');
+  const floor = await display('floor1');
+  assert.equal((await hall.type('snapshot')).data.settings['display.layout'], 'adsLeft');
+  assert.equal((await floor.type('snapshot')).data.settings['display.layout'], 'callsOnly');
+  await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.layout': 'adsTop' } } });
+  assert.equal((await hall.type('snapshot')).data.settings['display.layout'], 'adsTop');
+  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'missedCall.policy': 'cancel' } } })).status, 400);
+  hall.close();
+  floor.close();
+});
+
+test('settings.changed is filtered per audience and keeps display overrides', async () => {
+  const d = await display('floor1');
+  await d.type('snapshot');
+  await setSettings({ 'display.showClock': false, 'missedCall.policy': 'cancel', 'display.layout': 'adsRight' });
+  const ev = await d.type('settings.changed');
+  assert.deepEqual(ev.data.keys.sort(), ['display.layout', 'display.showClock', 'missedCall.policy']);
+  assert.equal(ev.data.effective['display.showClock'], false);
+  assert.equal(ev.data.effective['display.layout'], 'callsOnly', 'per-display override wins');
+  assert.ok(!('missedCall.policy' in ev.data.effective));
+  d.close();
+});
+
+test('display command and playlist change reach only the targeted display', async () => {
+  const hall = await display('hall');
+  const floor = await display('floor1');
+  await hall.type('snapshot');
+  await floor.type('snapshot');
+  assert.equal((await api('POST', '/displays/dsp_hall/command', { as: 'manager', body: { command: 'identify' } })).status, 202);
+  assert.equal((await hall.type('display.command')).data.command, 'identify');
+  await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { playlistId: null } });
+  assert.equal((await hall.type('playlist.changed')).data.playlist, null);
+  await sleep(50);
+  assert.ok(!floor.messages.some((m) => ['display.command', 'playlist.changed'].includes(m.type)));
+  hall.close();
+  floor.close();
+  await sleep(50);
+  assert.equal((await api('POST', '/displays/dsp_hall/command', { as: 'manager', body: { command: 'reload' } })).body.error.code, 'display_offline');
+});
+
+// ------------------------------------------------------------------ missed-call policies
+test('missed call: moveToEnd puts the ticket at the back', async () => {
+  await setSettings({ 'missedCall.policy': 'moveToEnd' });
+  const a = await issue(); await issue(); await issue();
+  await act('ctr_c1', 'call-next');
+  const r = (await act('ctr_c1', 'miss')).body;
+  assert.equal(r.id, a.id);
+  assert.equal(r.status, 'waiting');
+  assert.equal(r.position, 3);
+  assert.equal(r.missCount, 1);
+});
+
+test('missed call: reinsert after N positions', async () => {
+  await setSettings({ 'missedCall.policy': 'reinsert', 'missedCall.reinsertAfter': 1 });
+  const a = await issue(); await issue(); await issue(); await issue();
+  await act('ctr_c1', 'call-next');
+  const r = (await act('ctr_c1', 'miss')).body;
+  assert.equal(r.id, a.id);
+  assert.equal(r.position, 2);
+});
+
+test('missed call: maxRequeues cancels the ticket', async () => {
+  await setSettings({ 'missedCall.policy': 'moveToEnd', 'missedCall.maxRequeues': 1 });
+  await issue();
+  await act('ctr_c1', 'call-next'); await act('ctr_c1', 'miss');
+  await act('ctr_c1', 'call-next');
+  assert.equal((await act('ctr_c1', 'miss')).body.status, 'cancelled');
+});
+
+test('missed call: grace period allows re-call, then expires', async () => {
+  await setSettings({ 'missedCall.policy': 'grace', 'missedCall.graceMinutes': 1 }); // 100 ms at SPEED
+  const a = await issue();
+  const b = await issue();
+  await act('ctr_c1', 'call-next');
+  const missed = (await act('ctr_c1', 'miss')).body;
+  assert.equal(missed.status, 'missed');
+  assert.ok(missed.graceUntil);
+  assert.equal((await act('ctr_c1', 'call-ticket', { ticketId: a.id })).body.status, 'called', 'customer came back within grace');
+  await act('ctr_c1', 'miss');
+  await sleep(250);
+  const late = await act('ctr_c1', 'call-ticket', { ticketId: a.id });
+  assert.equal(late.status, 409);
+  assert.equal(late.body.error.code, 'ticket_not_callable');
+  assert.equal((await api('GET', `/tickets/${a.id}`)).body.status, 'cancelled');
+  assert.equal((await api('GET', `/tickets/${b.id}`)).body.status, 'waiting');
+});
+
+test('missed call: autoRecall re-announces N times then misses', async () => {
+  await setSettings({ 'missedCall.policy': 'autoRecall', 'missedCall.autoRecallCount': 2, 'missedCall.autoRecallIntervalSec': 10 }); // ~17 ms
+  const c = await display();
+  await issue();
+  await act('ctr_c1', 'call-next');
+  const r1 = await c.type('ticket.recalled');
+  const r2 = await c.type('ticket.recalled');
+  assert.ok(r1.data.auto && r2.data.auto);
+  assert.equal(r2.data.ticket.recallCount, 2);
+  const m = await c.type('ticket.missed');
+  assert.equal(m.data.reason, 'autoRecallExhausted');
+  assert.equal(m.data.ticket.status, 'missed');
+  c.close();
+});
+
+test('missed call: cancel finalizes immediately', async () => {
+  await setSettings({ 'missedCall.policy': 'cancel' });
+  await issue();
+  await act('ctr_c1', 'call-next');
+  const r = (await act('ctr_c1', 'miss')).body;
+  assert.equal(r.status, 'missed');
+  assert.ok(r.finishedAt);
+});
+
+test('service-level setting overrides branch-level; branch-level does not leak to other branches', async () => {
+  await setSettings({ 'missedCall.policy': 'cancel' });
+  await api('PATCH', '/settings', { body: { scope: 'service', scopeId: 'svc_cash', values: { 'missedCall.policy': 'moveToEnd' } } });
+  await issue('svc_cash');
+  await act('ctr_c1', 'call-next');
+  assert.equal((await act('ctr_c1', 'miss')).body.status, 'waiting');
+  await setSettings({ 'display.showClock': false }, C);
+  assert.equal((await api('GET', `/settings?scope=branch&scopeId=${E}`)).body.effective['display.showClock'], true);
+});
+
+test('settings validation rejects bad values atomically', async () => {
+  const r = await setSettings({ 'display.recentCallsCount': 99, 'display.showClock': false });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error.code, 'validation_failed');
+  assert.equal((await api('GET', `/settings?scope=branch&scopeId=${C}`)).body.effective['display.showClock'], true, 'nothing saved');
+  const overlap = { 0: [{ from: '08:00', to: '12:00' }, { from: '11:00', to: '15:00' }], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  assert.equal((await setSettings({ 'hours.weekly': overlap })).status, 400);
+});
+
+// ------------------------------------------------------------------ hours, numbering, queue rules
+test('opening hours and holidays: kiosk gets branch_closed', async () => {
+  const closedAllWeek = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  await setSettings({ 'hours.enforce': true, 'hours.weekly': closedAllWeek });
+  let r = await api('POST', '/tickets', { as: null, body: { branchId: C, serviceId: 'svc_cash' } });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error.code, 'branch_closed');
+  assert.equal(r.body.error.details.reason, 'outsideHours');
+  assert.equal((await api('GET', `/branches/${C}/status`, { as: null })).body.open, false);
+  const allDay = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ from: '00:00', to: '23:59' }]]));
+  const today = srv.store.branch(C).localParts().date;
+  await setSettings({ 'hours.weekly': allDay, 'hours.holidays': [{ date: today, label: { fr: 'Test' } }] });
+  r = await api('POST', '/tickets', { as: null, body: { branchId: C, serviceId: 'svc_cash' } });
+  assert.equal(r.body.error.details.reason, 'holiday');
+  await issue('svc_cash', {}, E); // other branch unaffected
+});
+
+test('transfer keeps the number and goes to the front of the target queue', async () => {
+  await issue('svc_transfer');
+  const t = await issue('svc_cash');
+  await act('ctr_c1', 'call-next');
+  const r = (await act('ctr_c1', 'transfer', { toServiceId: 'svc_transfer' })).body;
+  assert.equal(r.number, t.number);
+  assert.equal(r.serviceId, 'svc_transfer');
+  assert.equal(r.transferredFromServiceId, 'svc_cash');
+  assert.equal(r.position, 1);
+  await setSettings({ 'transfer.enabled': false });
+  await issue('svc_cash');
+  await act('ctr_c1', 'call-next');
+  assert.equal((await act('ctr_c1', 'transfer', { toServiceId: 'svc_transfer' })).status, 403);
+});
+
+test('priority: categories mode serves priority first; ratio mode interleaves', async () => {
+  await setSettings({ 'priority.mode': 'categories' });
+  await issue(); await issue();
+  const p = await issue('svc_cash', { priorityCategoryId: 'prio_senior' });
+  assert.equal(p.position, 1);
+  assert.equal((await act('ctr_c1', 'call-next')).body.id, p.id);
+
+  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
+  cookies = {};
+  await setSettings({ 'priority.mode': 'ratio', 'priority.ratioNormalPerPriority': 2 });
+  const n = [await issue(), await issue(), await issue()];
+  const pr = await issue('svc_cash', { priorityCategoryId: 'prio_senior' });
+  const order = [];
+  for (let i = 0; i < 4; i++) {
+    order.push((await act('ctr_c1', 'call-next')).body.id);
+    await act('ctr_c1', 'complete');
+  }
+  assert.deepEqual(order, [n[0].id, n[1].id, pr.id, n[2].id]);
+});
+
+test('call-next conflicts: queue_empty, current_ticket_active, counter_not_open', async () => {
+  assert.equal((await act('ctr_c1', 'call-next')).body.error.code, 'queue_empty');
+  await issue(); await issue();
+  await act('ctr_c1', 'call-next');
+  assert.equal((await act('ctr_c1', 'call-next')).body.error.code, 'current_ticket_active');
+  assert.equal((await act('ctr_c5', 'call-next')).body.error.code, 'counter_not_open');
+  assert.equal((await act('ctr_c1', 'close')).body.error.code, 'current_ticket_active');
+});
+
+test('numbering: daily limit and digits; each branch numbers independently', async () => {
+  await api('PATCH', '/settings', { body: { scope: 'service', scopeId: 'svc_loans', values: { 'numbering.maxPerDay': 1 } } });
+  await setSettings({ 'numbering.digits': 4 });
+  assert.equal((await issue('svc_loans')).number, 'C0001');
+  const r = await api('POST', '/tickets', { as: null, body: { branchId: C, serviceId: 'svc_loans' } });
+  assert.equal(r.body.error.code, 'daily_limit_reached');
+  assert.equal((await issue('svc_loans', {}, E)).number, 'C001');
+});
+
+test('day close cancels unserved tickets and resets numbering', async () => {
+  const c = await connect('dashboard', { as: 'admin' });
+  await issue();
+  await fetch(`${srv.url}/api/v1/_mock/close-day?branchId=${C}`, { method: 'POST' });
+  assert.equal((await c.type('ticket.cancelled')).data.reason, 'dayClose');
+  await c.type('day.closed');
+  assert.equal((await issue()).number, 'A001');
+  c.close();
+});
+
+// ------------------------------------------------------------------ ads
+test('ad file download supports ETag and Range, without auth', async () => {
+  const ad = (await api('GET', `/ads?branchId=${C}`)).body.items[0];
+  const full = await fetch(srv.url + ad.url);
+  const buf = Buffer.from(await full.arrayBuffer());
+  assert.equal(buf.length, ad.sizeBytes);
+  assert.equal(createHash('sha256').update(buf).digest('hex'), ad.sha256);
+  assert.equal((await fetch(srv.url + ad.url, { headers: { 'if-none-match': full.headers.get('etag') } })).status, 304);
+  const part = await fetch(srv.url + ad.url, { headers: { range: 'bytes=0-9' } });
+  assert.equal(part.status, 206);
+  assert.equal((await part.arrayBuffer()).byteLength, 10);
+});
+
+test('ad upload, playlist weights and schedules', async () => {
+  const form = new FormData();
+  form.append('branchId', C);
+  form.append('title', 'Promo');
+  form.append('file', new Blob([Buffer.from('fake-mp4')], { type: 'video/mp4' }), 'promo.mp4');
+  const r = await fetch(`${srv.url}/api/v1/ads`, { method: 'POST', headers: { cookie: await login('manager') }, body: form });
+  assert.equal(r.status, 201);
+  const ad = await r.json();
+  ok('Ad', ad);
+  assert.equal(ad.kind, 'video');
+  assert.equal(ad.branchId, C);
+  const bad = new FormData();
+  bad.append('branchId', C);
+  bad.append('file', new Blob(['x'], { type: 'image/gif' }), 'x.gif');
+  assert.equal((await fetch(`${srv.url}/api/v1/ads`, { method: 'POST', headers: { cookie: await login('manager') }, body: bad })).status, 415);
+
+  const morning = { startDate: null, endDate: null, daysOfWeek: [0, 1, 2, 3, 4], startTime: '08:00', endTime: '12:00' };
+  const pl = await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'Promo matin', items: [{ adId: ad.id, durationSec: null, weight: 3, schedule: morning }, { adId: 'ad_c_blue', durationSec: 8 }] } });
+  assert.equal(pl.status, 201, JSON.stringify(pl.body));
+  ok('Playlist', pl.body);
+  assert.equal(pl.body.items[1].weight, 1, 'weight defaults to 1');
+  assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'x', items: [{ adId: 'ad_c_blue', durationSec: null }] } })).status, 400, 'image without duration');
+  assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'x', items: [{ adId: 'ad_e_blue', durationSec: 5 }] } })).status, 400, 'ad from another branch');
+  assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: E, name: 'x', items: [] } })).status, 403);
+
+  const tv = await display('hall');
+  await tv.type('snapshot');
+  await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { playlistId: pl.body.id } });
+  const ch = await tv.type('playlist.changed');
+  assert.equal(ch.data.playlist.items[0].weight, 3);
+  assert.deepEqual(ch.data.playlist.items[0].schedule, morning);
+  tv.close();
+});
+
+// ------------------------------------------------------------------ load
+test('burst of 20 calls in 1 s: all valid, ordered', async () => {
+  const c = await display();
+  await c.type('snapshot');
+  await fetch(`${srv.url}/api/v1/_mock/burst`, { method: 'POST', body: JSON.stringify({ count: 20, withinSec: 1 }) });
+  await sleep(1300);
+  assert.equal(c.messages.filter((m) => m.type === 'ticket.called').length, 20);
+  assertIdsIncrease(c.messages);
+  c.close();
+});
+
+test('simulator run (both branches) produces only contract-valid messages', async () => {
+  const c = await connect('dashboard', { as: 'admin' });
+  const e = await connect('dashboard', { as: 'admin', branchId: E });
+  await c.type('snapshot');
+  await e.type('snapshot');
+  await fetch(`${srv.url}/api/v1/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: true, speed: 200 }) });
+  await sleep(1500);
+  await fetch(`${srv.url}/api/v1/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: false }) });
+  const types = new Set(c.messages.map((m) => m.type));
+  for (const t of ['ticket.created', 'ticket.called', 'ticket.serving', 'ticket.done', 'queue.updated', 'counter.updated']) assert.ok(types.has(t), `no ${t} seen`);
+  assert.ok(e.messages.some((m) => m.type === 'ticket.created'), 'east branch also simulated');
+  assertIdsIncrease(c.messages);
+  assertIdsIncrease(e.messages);
+  assert.equal(srv.hub.violations.length, 0, JSON.stringify(srv.hub.violations));
+  c.close();
+  e.close();
+});

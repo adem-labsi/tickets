@@ -1,0 +1,1513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bank-queue.local/contracts/models.schema.json",
+  "title": "Bank Queue domain models",
+  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and ws-events.schema.json (WebSocket). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users and settings are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "NullableId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "NullableTimestamp": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "Lang": {
+      "type": "string",
+      "enum": [
+        "fr",
+        "en",
+        "ar"
+      ]
+    },
+    "I18nText": {
+      "description": "Text in several languages. French is required; the other languages fall back to French when missing.",
+      "type": "object",
+      "required": [
+        "fr"
+      ],
+      "properties": {
+        "fr": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        },
+        "ar": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "superadmin",
+        "bank_admin",
+        "branch_manager",
+        "agent",
+        "viewer"
+      ]
+    },
+    "Branch": {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "name",
+        "timezone",
+        "active"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA zone, e.g. Africa/Algiers"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Service": {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "name",
+        "active",
+        "sortOrder"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,2}$",
+          "description": "Ticket prefix, e.g. A → A045"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceInput": {
+      "type": "object",
+      "required": [
+        "code",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,2}$"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriorityCategory": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "weight",
+        "active"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Higher is served first when priority.mode = categories"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriorityCategoryInput": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CounterStatus": {
+      "type": "string",
+      "enum": [
+        "closed",
+        "open",
+        "paused"
+      ]
+    },
+    "Counter": {
+      "type": "object",
+      "required": [
+        "id",
+        "number",
+        "name",
+        "serviceIds",
+        "status",
+        "currentTicketId",
+        "agentUserId",
+        "active",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number shown and announced: 'counter 3'"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "serviceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Services this counter serves, in preference order"
+        },
+        "status": {
+          "$ref": "#/$defs/CounterStatus"
+        },
+        "currentTicketId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "false = hidden/decommissioned"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CounterInput": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "number",
+        "serviceIds"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "serviceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TicketStatus": {
+      "type": "string",
+      "description": "waiting → called → serving → done. From called: missed (final, or in grace period) or back to waiting (requeue policies). cancelled is final.",
+      "enum": [
+        "waiting",
+        "called",
+        "serving",
+        "done",
+        "missed",
+        "cancelled"
+      ]
+    },
+    "Ticket": {
+      "type": "object",
+      "required": [
+        "id",
+        "number",
+        "serviceId",
+        "seq",
+        "priorityCategoryId",
+        "status",
+        "issuedAt",
+        "calledAt",
+        "servingAt",
+        "finishedAt",
+        "counterId",
+        "agentUserId",
+        "recallCount",
+        "missCount",
+        "graceUntil",
+        "transferredFromServiceId",
+        "position",
+        "estimatedWaitSec",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "string",
+          "description": "Display/print number, e.g. A045. Stays the same after transfer."
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Daily sequence within the original service"
+        },
+        "priorityCategoryId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "status": {
+          "$ref": "#/$defs/TicketStatus"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "calledAt": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Last time it was called"
+        },
+        "servingAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "finishedAt": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Set when done, final missed, or cancelled"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "recallCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graceUntil": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Only when status=missed under the grace policy: can be re-called until this time"
+        },
+        "transferredFromServiceId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "1-based position in its service queue; only when waiting"
+        },
+        "estimatedWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Only when waiting"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TicketIssueRequest": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "serviceId"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "priorityCategoryId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "lang": {
+          "$ref": "#/$defs/Lang",
+          "description": "Language the customer used at the kiosk (stats only)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "QueueSummary": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "serviceId",
+        "waitingCount",
+        "estimatedWaitSec",
+        "nextTickets",
+        "lastCall"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "waitingCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Estimate for a ticket issued now"
+        },
+        "nextTickets": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/Ticket"
+          },
+          "description": "First waiting tickets in dispatch order"
+        },
+        "lastCall": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RecentCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last call of this service; used by the \"1 recent call per service\" display layout"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RecentCall": {
+      "type": "object",
+      "required": [
+        "ticketId",
+        "number",
+        "serviceId",
+        "counterId",
+        "counterNumber",
+        "calledAt",
+        "recall"
+      ],
+      "properties": {
+        "ticketId": {
+          "$ref": "#/$defs/Id"
+        },
+        "number": {
+          "type": "string"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "counterId": {
+          "$ref": "#/$defs/Id"
+        },
+        "counterNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "calledAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "recall": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "User": {
+      "type": "object",
+      "required": [
+        "id",
+        "username",
+        "displayName",
+        "role",
+        "active",
+        "counterId",
+        "lastLoginAt",
+        "branchIds"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "username": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Agents only: default counter"
+        },
+        "lastLoginAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Branches this user can access. Empty = all branches (only meaningful for bank_admin / superadmin)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "UserInput": {
+      "type": "object",
+      "required": [
+        "username",
+        "displayName",
+        "role"
+      ],
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "password": {
+          "type": "string",
+          "minLength": 8,
+          "writeOnly": true
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Branches this user can access. Empty = all branches (only meaningful for bank_admin / superadmin)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettingType": {
+      "type": "string",
+      "enum": [
+        "boolean",
+        "integer",
+        "number",
+        "string",
+        "enum",
+        "enumList",
+        "i18nText",
+        "color",
+        "time",
+        "weeklyHours",
+        "holidays"
+      ]
+    },
+    "SettingScope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "branch",
+        "service"
+      ]
+    },
+    "SettingAudience": {
+      "type": "string",
+      "enum": [
+        "server",
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ]
+    },
+    "SettingDefinition": {
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "scopes",
+        "audience",
+        "group",
+        "label"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)+$"
+        },
+        "type": {
+          "$ref": "#/$defs/SettingType"
+        },
+        "default": {},
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingScope"
+          }
+        },
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingAudience"
+          },
+          "description": "Which clients receive this value in snapshots/settings.changed"
+        },
+        "group": {
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "description": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "options": {
+          "type": "array",
+          "description": "For enum / enumList",
+          "items": {
+            "type": "object",
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "$ref": "#/$defs/I18nText"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "sec",
+            "min",
+            "percent",
+            "count"
+          ]
+        },
+        "dependsOn": {
+          "type": "object",
+          "description": "Show/apply only when another setting has one of these values",
+          "required": [
+            "key",
+            "values"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "values": {
+              "type": "array"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettingValue": {
+      "type": "object",
+      "required": [
+        "key",
+        "scope",
+        "scopeId",
+        "value",
+        "updatedAt",
+        "updatedBy"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/SettingScope"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null for global; branch id or service id otherwise"
+        },
+        "value": {},
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedBy": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EffectiveSettings": {
+      "description": "key → resolved value (service → branch → global → default)",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "AdKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "video"
+      ]
+    },
+    "Ad": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "mimeType",
+        "sizeBytes",
+        "sha256",
+        "durationSec",
+        "width",
+        "height",
+        "url",
+        "createdAt",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdKind"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "video/mp4"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Displays use it as cache key and integrity check"
+        },
+        "durationSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Video length; null for images"
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Relative URL of the file, e.g. /api/v1/ads/{id}/file"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistSchedule": {
+      "type": "object",
+      "required": [
+        "startDate",
+        "endDate",
+        "daysOfWeek",
+        "startTime",
+        "endTime"
+      ],
+      "properties": {
+        "startDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "endDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "description": "0 = Sunday. Empty = every day"
+        },
+        "startTime": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistItem": {
+      "type": "object",
+      "required": [
+        "adId",
+        "durationSec",
+        "weight",
+        "schedule"
+      ],
+      "properties": {
+        "adId": {
+          "$ref": "#/$defs/Id"
+        },
+        "durationSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Required for images; null = full video length"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "How many times the item plays per playlist cycle (spread out). Higher = appears more often."
+        },
+        "schedule": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlaylistSchedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this item may play; null = always"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Playlist": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "items",
+        "updatedAt",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistItem"
+          }
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistInput": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "name",
+        "items"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistItem"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResolvedPlaylist": {
+      "description": "What a display receives: items with the full ad object so it can download and cache. The display evaluates weight and schedule itself (using server time from the snapshot/pong), so it keeps playing correctly while offline.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "updatedAt",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ad",
+              "durationSec",
+              "weight",
+              "schedule"
+            ],
+            "properties": {
+              "ad": {
+                "$ref": "#/$defs/Ad"
+              },
+              "durationSec": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "weight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "schedule": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/PlaylistSchedule"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayStatus": {
+      "type": "string",
+      "enum": [
+        "online",
+        "offline"
+      ]
+    },
+    "Display": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "location",
+        "status",
+        "lastSeenAt",
+        "playlistId",
+        "layoutOverrides",
+        "appVersion",
+        "branchId",
+        "key"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DisplayStatus"
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "playlistId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "layoutOverrides": {
+          "$ref": "#/$defs/EffectiveSettings",
+          "description": "Per-display overrides of display.* / announcement.* settings, e.g. { \"display.layout\": \"callsOnly\" }"
+        },
+        "appVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Stable id the display sends when connecting (e.g. /etc/machine-id + output name). Unknown keys are auto-registered."
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayInput": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location": {
+          "type": "string"
+        },
+        "playlistId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "layoutOverrides": {
+          "$ref": "#/$defs/EffectiveSettings"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayCommandName": {
+      "type": "string",
+      "enum": [
+        "reload",
+        "identify",
+        "restartApp",
+        "clearCache"
+      ]
+    },
+    "DisplayCommand": {
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/DisplayCommandName"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsSummary": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "issued",
+        "served",
+        "missed",
+        "cancelled",
+        "transferred",
+        "avgWaitSec",
+        "p90WaitSec",
+        "maxWaitSec",
+        "avgServiceSec",
+        "branchId"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "issued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "served": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transferred": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "avgWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "p90WaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "maxWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "avgServiceSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "branchId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null = all branches the caller can access"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsMetric": {
+      "type": "string",
+      "enum": [
+        "issued",
+        "served",
+        "missed",
+        "avgWaitSec",
+        "avgServiceSec"
+      ]
+    },
+    "StatsSeries": {
+      "type": "object",
+      "required": [
+        "metric",
+        "interval",
+        "points"
+      ],
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/StatsMetric"
+        },
+        "interval": {
+          "type": "string",
+          "enum": [
+            "hour",
+            "day"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "value"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsBreakdownRow": {
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "issued",
+        "served",
+        "missed",
+        "avgWaitSec",
+        "avgServiceSec"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "issued": {
+          "type": "integer"
+        },
+        "served": {
+          "type": "integer"
+        },
+        "missed": {
+          "type": "integer"
+        },
+        "avgWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "avgServiceSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "AuditEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "userId",
+        "username",
+        "action",
+        "entity",
+        "entityId",
+        "before",
+        "after",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "userId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "username": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "description": "e.g. service.create, settings.update, queue.reset, display.command"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "entityId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "before": {},
+        "after": {},
+        "branchId": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable machine code, e.g. queue_empty, not_found, validation_failed"
+            },
+            "message": {
+              "type": "string",
+              "description": "English, for logs; UIs translate by code"
+            },
+            "details": {}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "BranchInput": {
+      "type": "object",
+      "required": [
+        "code",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WeeklyHours": {
+      "description": "Opening hours per weekday, \"0\" = Sunday … \"6\" = Saturday, in the branch timezone. Several ranges allow a lunch break. Empty array = closed that day.",
+      "type": "object",
+      "required": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "patternProperties": {
+        "^[0-6]$": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Holidays": {
+      "description": "Closed dates (branch timezone)",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "$ref": "#/$defs/I18nText"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

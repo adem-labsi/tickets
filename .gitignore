@@ -5,3 +5,6 @@ custom-debs/
 debs-dl/
 debs-base/
 base.txt
+
+# Node
+node_modules/

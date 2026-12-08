@@ -1,0 +1,595 @@
+// REST API of the mock (see ../../openapi.yaml). Tiny router, no framework.
+import { randomUUID } from 'node:crypto';
+import busboy from 'busboy';
+import { ApiError, newId } from './state.mjs';
+import { addAd } from './seed.mjs';
+import { buildXlsx } from './xlsx.mjs';
+import { settingsRegistry, validateModel } from './contracts.mjs';
+
+const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
+export const DEMO_PASSWORD = 'demo';
+const MAX_UPLOAD = 500 * 1024 * 1024;
+
+// ------------------------------------------------------------------ helpers
+function send(res, status, body, headers = {}) {
+  if (body === undefined) return void res.writeHead(status, headers).end();
+  const buf = Buffer.from(JSON.stringify(body));
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': buf.length, ...headers }).end(buf);
+}
+export function sendError(res, err) {
+  if (err instanceof ApiError) {
+    send(res, err.status, { error: { code: err.code, message: err.message, ...(err.details !== undefined && { details: err.details }) } });
+  } else {
+    console.error(err);
+    send(res, 500, { error: { code: 'internal', message: 'internal error' } });
+  }
+}
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > 1_000_000) throw new ApiError(413, 'too_large', 'body too large');
+    chunks.push(c);
+  }
+  if (!size) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new ApiError(400, 'invalid_json', 'body is not valid JSON');
+  }
+}
+const bad = (message, details) => new ApiError(400, 'validation_failed', message, details);
+function validate(model, body) {
+  const r = validateModel(model, body);
+  if (!r.ok) throw bad('invalid request body', r.errors);
+  return body;
+}
+function requireFields(q, ...names) {
+  const missing = names.filter((n) => !q[n]);
+  if (missing.length) throw bad(`missing query parameter(s): ${missing.join(', ')}`);
+}
+export function parseCookies(header = '') {
+  return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k]) => k).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+}
+const page = (list, q) => {
+  const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
+  const offset = Number(q.cursor) || 0;
+  return { items: list.slice(offset, offset + limit), nextCursor: offset + limit < list.length ? String(offset + limit) : null };
+};
+
+/** Logged-in user from the session cookie, or null. Displays and kiosks are anonymous. */
+export function sessionUser(store, req) {
+  const sid = parseCookies(req.headers.cookie).bq_session;
+  const user = sid && store.users.get(store.sessions.get(sid));
+  return user?.active ? user : null;
+}
+export const canAccessBranch = (user, branchId) => !user.branchIds.length || user.branchIds.includes(branchId);
+
+// ------------------------------------------------------------------ router
+export function createApi(store, hub, { mockControls }) {
+  const routes = [];
+  /** opts.public: no login (display/kiosk endpoints). opts.role: minimum role. */
+  const route = (method, path, handler, opts = {}) => {
+    const keys = [];
+    const re = new RegExp('^' + path.replace(/\{(\w+)\}/g, (_, k) => (keys.push(k), '([^/]+)')) + '$');
+    routes.push({ method, re, keys, handler, opts });
+  };
+
+  const authorize = (req, opts) => {
+    const user = sessionUser(store, req);
+    if (opts.public) return { user };
+    if (!user) throw new ApiError(401, 'unauthorized', 'login required');
+    if (RANK[user.role] < RANK[opts.role ?? 'viewer']) throw new ApiError(403, 'forbidden', `requires role ${opts.role}`);
+    return { user };
+  };
+  /** Branch from ?branchId= / body; may be omitted when the server hosts a single branch. */
+  const branchFor = (who, branchId) => {
+    if (!branchId) {
+      if (store.branches.size === 1) branchId = store.branches.keys().next().value;
+      else throw bad('branchId is required (this server hosts several branches)');
+    }
+    const b = store.branch(branchId);
+    if (who.user && !canAccessBranch(who.user, b.id)) throw new ApiError(403, 'forbidden', 'no access to this branch');
+    return b;
+  };
+  /** Owner branch of an object + access check */
+  const owned = (who, kind, id, what) => {
+    const [b, obj] = store.owner(kind, id, what);
+    if (who.user && !canAccessBranch(who.user, b.id)) throw new ApiError(403, 'forbidden', 'no access to this branch');
+    return [b, obj];
+  };
+  /** Branch ids a stats/audit query covers */
+  const scopeBranches = (who, branchId) => {
+    if (branchId) return [branchFor(who, branchId).id];
+    return [...store.branches.keys()].filter((id) => canAccessBranch(who.user, id));
+  };
+  const agentGuard = (who, counterId) => {
+    if (who.user?.role === 'agent' && who.user.counterId !== counterId) throw new ApiError(403, 'forbidden', 'agents can only operate their own counter');
+  };
+  const uid = (who) => who.user?.id ?? null;
+  const userOut = ({ password, ...u }) => u;
+  const must = (map, id, what) => {
+    const v = map.get(id);
+    if (!v) throw new ApiError(404, 'not_found', `${what} not found`);
+    return v;
+  };
+  const checkBranchIds = (ids = []) => {
+    for (const id of ids) if (!store.branches.has(id)) throw bad(`unknown branch ${id}`);
+  };
+
+  // ---------------------------------------------------------------- system & auth
+  route('GET', '/health', () => [200, { status: 'ok', version: 'mock-0.2.0', serverTime: new Date().toISOString() }], { public: true });
+
+  route('POST', '/auth/login', async (req, res) => {
+    const { username, password } = await readJson(req);
+    const user = [...store.users.values()].find((u) => u.username === username && u.active);
+    if (!user || password !== (user.password ?? DEMO_PASSWORD)) throw new ApiError(401, 'invalid_credentials', 'wrong username or password');
+    const sid = randomUUID();
+    store.sessions.set(sid, user.id);
+    user.lastLoginAt = new Date().toISOString();
+    send(res, 200, userOut(user), { 'set-cookie': `bq_session=${sid}; HttpOnly; SameSite=Lax; Path=/` });
+  }, { public: true });
+  route('POST', '/auth/logout', (req, res) => {
+    store.sessions.delete(parseCookies(req.headers.cookie).bq_session);
+    send(res, 204, undefined, { 'set-cookie': 'bq_session=; Max-Age=0; Path=/' });
+  });
+  route('GET', '/auth/me', (req, res, p, q, who) => [200, userOut(who.user)]);
+
+  // ---------------------------------------------------------------- branches
+  route('GET', '/branches', (req, res, p, q, who) => [200, { items: [...store.branches.values()].filter((b) => !who.user || canAccessBranch(who.user, b.id)).map((b) => b.info()) }], { public: true });
+  route('POST', '/branches', async (req, res, p, q, who) => {
+    const body = validate('BranchInput', await readJson(req));
+    if ([...store.branches.values()].some((b) => b.code === body.code)) throw new ApiError(409, 'duplicate_code', 'branch code already used');
+    const b = store.addBranch({ id: newId('br'), ...body });
+    store.addAudit(uid(who), b.id, 'branch.create', 'branch', b.id, null, b.info());
+    return [201, b.info()];
+  }, { role: 'bank_admin' });
+  route('GET', '/branches/{branchId}', (req, res, p, q, who) => [200, branchFor(who, p.branchId).info()], { public: true });
+  route('PATCH', '/branches/{branchId}', async (req, res, p, q, who) => {
+    const b = branchFor(who, p.branchId);
+    const body = await readJson(req);
+    validate('BranchInput', { code: b.code, name: b.name, ...body });
+    if (body.timezone) {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: body.timezone });
+      } catch {
+        throw bad('unknown timezone');
+      }
+    }
+    const before = b.info();
+    Object.assign(b, body);
+    store.addAudit(uid(who), b.id, 'branch.update', 'branch', b.id, before, b.info());
+    return [200, b.info()];
+  }, { role: 'bank_admin' });
+  route('GET', '/branches/{branchId}/status', (req, res, p, q, who) => {
+    const b = branchFor(who, p.branchId);
+    const st = b.openState();
+    return [200, { branchId: b.id, open: st.open, reason: st.reason, enforced: b.setting('hours.enforce'), serverTime: new Date().toISOString(), localTime: b.localParts().time }];
+  }, { public: true });
+
+  // ---------------------------------------------------------------- services (bank-wide)
+  route('GET', '/services', () => [200, { items: [...store.services.values()].sort((a, b) => a.sortOrder - b.sortOrder) }], { public: true });
+  route('POST', '/services', async (req, res, p, q, who) => {
+    const body = validate('ServiceInput', await readJson(req));
+    if ([...store.services.values()].some((s) => s.code === body.code)) throw new ApiError(409, 'duplicate_code', 'service code already used');
+    const s = { id: newId('svc'), active: true, sortOrder: store.services.size, color: null, ...body };
+    store.services.set(s.id, s);
+    store.addAudit(uid(who), null, 'service.create', 'service', s.id, null, s);
+    for (const b of store.branches.values()) b.emitQueue(s.id);
+    return [201, s];
+  }, { role: 'bank_admin' });
+  route('GET', '/services/{serviceId}', (req, res, p) => [200, must(store.services, p.serviceId, 'service')], { public: true });
+  route('PATCH', '/services/{serviceId}', async (req, res, p, q, who) => {
+    const s = must(store.services, p.serviceId, 'service');
+    const body = await readJson(req);
+    validate('ServiceInput', { code: s.code, name: s.name, ...body });
+    if (body.code && [...store.services.values()].some((x) => x.code === body.code && x.id !== s.id)) throw new ApiError(409, 'duplicate_code', 'service code already used');
+    const before = { ...s };
+    Object.assign(s, body);
+    store.addAudit(uid(who), null, 'service.update', 'service', s.id, before, s);
+    for (const b of store.branches.values()) b.emitQueue(s.id);
+    return [200, s];
+  }, { role: 'bank_admin' });
+  route('DELETE', '/services/{serviceId}', (req, res, p, q, who) => {
+    const s = must(store.services, p.serviceId, 'service');
+    if ([...store.branches.values()].some((b) => b.waitingIn(s.id).length)) throw new ApiError(409, 'service_has_waiting_tickets', 'service has waiting tickets');
+    store.services.delete(s.id);
+    for (const b of store.branches.values()) for (const c of b.counters.values()) c.serviceIds = c.serviceIds.filter((id) => id !== s.id);
+    store.addAudit(uid(who), null, 'service.delete', 'service', s.id, s, null);
+    return [204];
+  }, { role: 'bank_admin' });
+  route('POST', '/services/{serviceId}/reset', (req, res, p, q, who) => [200, branchFor(who, q.branchId).resetQueue(p.serviceId, uid(who))], { role: 'branch_manager' });
+
+  // ---------------------------------------------------------------- priority categories (bank-wide)
+  route('GET', '/priority-categories', () => [200, { items: [...store.priorityCategories.values()] }], { public: true });
+  route('POST', '/priority-categories', async (req, res, p, q, who) => {
+    const body = validate('PriorityCategoryInput', await readJson(req));
+    const c = { id: newId('prio'), weight: 1, active: true, ...body };
+    store.priorityCategories.set(c.id, c);
+    store.addAudit(uid(who), null, 'priority.create', 'priorityCategory', c.id, null, c);
+    return [201, c];
+  }, { role: 'bank_admin' });
+  route('PATCH', '/priority-categories/{categoryId}', async (req, res, p, q, who) => {
+    const c = must(store.priorityCategories, p.categoryId, 'priority category');
+    const body = await readJson(req);
+    validate('PriorityCategoryInput', { name: c.name, ...body });
+    const before = { ...c };
+    Object.assign(c, body);
+    store.addAudit(uid(who), null, 'priority.update', 'priorityCategory', c.id, before, c);
+    return [200, c];
+  }, { role: 'bank_admin' });
+  route('DELETE', '/priority-categories/{categoryId}', (req, res, p, q, who) => {
+    const c = must(store.priorityCategories, p.categoryId, 'priority category');
+    store.priorityCategories.delete(c.id);
+    store.addAudit(uid(who), null, 'priority.delete', 'priorityCategory', c.id, c, null);
+    return [204];
+  }, { role: 'bank_admin' });
+
+  // ---------------------------------------------------------------- counters (per branch)
+  route('GET', '/counters', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).counters.values()].sort((a, b) => a.number - b.number) }]);
+  const checkCounterBody = (b, body, selfId) => {
+    for (const id of body.serviceIds ?? []) if (!store.services.has(id)) throw bad(`unknown service ${id}`);
+    if (body.number !== undefined && [...b.counters.values()].some((c) => c.number === body.number && c.id !== selfId)) throw new ApiError(409, 'duplicate_number', 'counter number already used in this branch');
+  };
+  route('POST', '/counters', async (req, res, p, q, who) => {
+    const body = validate('CounterInput', await readJson(req));
+    const b = branchFor(who, body.branchId);
+    checkCounterBody(b, body);
+    const c = {
+      id: newId('ctr'),
+      name: { fr: `Guichet ${body.number}`, en: `Counter ${body.number}`, ar: `الشباك ${body.number}` },
+      status: 'closed', currentTicketId: null, agentUserId: null, active: true, ...body, branchId: b.id,
+    };
+    b.counters.set(c.id, c);
+    b.audit(uid(who), 'counter.create', 'counter', c.id, null, c);
+    b.emitCounter(c);
+    return [201, c];
+  }, { role: 'bank_admin' });
+  route('GET', '/counters/{counterId}', (req, res, p, q, who) => [200, owned(who, 'counters', p.counterId, 'counter')[1]]);
+  route('PATCH', '/counters/{counterId}', async (req, res, p, q, who) => {
+    const [b, c] = owned(who, 'counters', p.counterId, 'counter');
+    const body = await readJson(req);
+    if ('branchId' in body && body.branchId !== b.id) throw bad('a counter cannot move to another branch');
+    validate('CounterInput', { branchId: b.id, number: c.number, serviceIds: c.serviceIds, ...body });
+    checkCounterBody(b, body, c.id);
+    const before = { ...c };
+    Object.assign(c, body);
+    b.audit(uid(who), 'counter.update', 'counter', c.id, before, c);
+    b.emitCounter(c);
+    return [200, c];
+  }, { role: 'bank_admin' });
+  route('DELETE', '/counters/{counterId}', (req, res, p, q, who) => {
+    const [b, c] = owned(who, 'counters', p.counterId, 'counter');
+    if (c.status !== 'closed') throw new ApiError(409, 'counter_open', 'close the counter first');
+    b.counters.delete(c.id);
+    b.audit(uid(who), 'counter.delete', 'counter', c.id, c, null);
+    return [204];
+  }, { role: 'bank_admin' });
+
+  const counterAction = (name, fn) =>
+    route('POST', `/counters/{counterId}/${name}`, async (req, res, p, q, who) => {
+      const [b] = owned(who, 'counters', p.counterId, 'counter');
+      agentGuard(who, p.counterId);
+      const body = await readJson(req);
+      return [200, fn(b, p.counterId, body, who)];
+    }, { role: 'agent' });
+  counterAction('open', (b, id, body, who) => b.setCounterStatus(id, 'open', body.agentUserId !== undefined ? body.agentUserId : who.user.role === 'agent' ? who.user.id : undefined));
+  counterAction('pause', (b, id) => b.setCounterStatus(id, 'paused'));
+  counterAction('close', (b, id) => b.setCounterStatus(id, 'closed'));
+  counterAction('call-next', (b, id) => b.callNext(id));
+  counterAction('call-ticket', (b, id, body) => {
+    if (!body.ticketId) throw bad('ticketId required');
+    return b.callTicket(id, body.ticketId);
+  });
+  counterAction('recall', (b, id) => b.recall(id));
+  counterAction('start', (b, id) => b.start(id));
+  counterAction('complete', (b, id) => b.complete(id));
+  counterAction('miss', (b, id) => b.miss(id));
+  counterAction('transfer', (b, id, body) => {
+    if (!body.toServiceId) throw bad('toServiceId required');
+    if (body.position !== undefined && !['front', 'back'].includes(body.position)) throw bad('position must be front or back');
+    return b.transfer(id, body.toServiceId, body.position);
+  });
+
+  // ---------------------------------------------------------------- tickets (per branch)
+  route('GET', '/tickets', (req, res, p, q, who) => {
+    const b = branchFor(who, q.branchId);
+    const list = [...b.tickets.values()]
+      .filter((t) => (!q.status || t.status === q.status) && (!q.serviceId || t.serviceId === q.serviceId) && (!q.number || t.number === q.number))
+      .sort((x, y) => y.issuedAt - x.issuedAt)
+      .map((t) => b.ticketOut(t));
+    return [200, page(list, q)];
+  });
+  route('POST', '/tickets', async (req, res, p, q, who) => {
+    const body = validate('TicketIssueRequest', await readJson(req));
+    return [201, branchFor(who, body.branchId).issue(body)];
+  }, { public: true });
+  route('GET', '/tickets/{ticketId}', (req, res, p, q, who) => {
+    const [b, t] = owned(who, 'tickets', p.ticketId, 'ticket');
+    return [200, b.ticketOut(t)];
+  });
+  route('POST', '/tickets/{ticketId}/cancel', (req, res, p, q, who) => {
+    const [b] = owned(who, 'tickets', p.ticketId, 'ticket');
+    return [200, b.cancel(p.ticketId)];
+  }, { role: 'agent' });
+  route('GET', '/queues', (req, res, p, q, who) => {
+    const b = branchFor(who, q.branchId);
+    return [200, { items: b.activeServiceIds().map((s) => b.queueSummary(s)) }];
+  }, { public: true });
+
+  // ---------------------------------------------------------------- users
+  route('GET', '/users', (req, res, p, q) => [200, { items: [...store.users.values()].filter((u) => !q.branchId || !u.branchIds.length || u.branchIds.includes(q.branchId)).map(userOut) }], { role: 'bank_admin' });
+  const assertCanGrant = (who, role) => {
+    if (['superadmin', 'bank_admin'].includes(role) && who.user.role !== 'superadmin') throw new ApiError(403, 'forbidden', 'only superadmin can grant this role');
+  };
+  route('POST', '/users', async (req, res, p, q, who) => {
+    const body = validate('UserInput', await readJson(req));
+    assertCanGrant(who, body.role);
+    checkBranchIds(body.branchIds);
+    if ([...store.users.values()].some((u) => u.username === body.username)) throw new ApiError(409, 'duplicate_username', 'username already used');
+    const u = { id: newId('usr'), active: true, counterId: null, lastLoginAt: null, branchIds: [], ...body };
+    store.users.set(u.id, u);
+    store.addAudit(uid(who), null, 'user.create', 'user', u.id, null, userOut(u));
+    return [201, userOut(u)];
+  }, { role: 'bank_admin' });
+  route('PATCH', '/users/{userId}', async (req, res, p, q, who) => {
+    const u = must(store.users, p.userId, 'user');
+    const body = await readJson(req);
+    validate('UserInput', { username: u.username, displayName: u.displayName, role: u.role, ...body });
+    if (body.role) assertCanGrant(who, body.role);
+    checkBranchIds(body.branchIds);
+    const before = userOut({ ...u });
+    Object.assign(u, body);
+    store.addAudit(uid(who), null, 'user.update', 'user', u.id, before, userOut(u));
+    return [200, userOut(u)];
+  }, { role: 'bank_admin' });
+  route('DELETE', '/users/{userId}', (req, res, p, q, who) => {
+    const u = must(store.users, p.userId, 'user');
+    if (u.id === who.user.id) throw new ApiError(409, 'cannot_delete_self', 'cannot delete yourself');
+    store.users.delete(u.id);
+    store.addAudit(uid(who), null, 'user.delete', 'user', u.id, userOut(u), null);
+    return [204];
+  }, { role: 'bank_admin' });
+
+  // ---------------------------------------------------------------- settings
+  route('GET', '/settings/schema', () => [200, { version: settingsRegistry.version, items: settingsRegistry.settings }]);
+  route('GET', '/settings', (req, res, p, q, who) => {
+    requireFields(q, 'scope');
+    const scopeId = q.scope === 'global' ? null : q.scopeId ?? null;
+    if (q.scope === 'branch') branchFor(who, scopeId);
+    return [200, { values: store.settingsAt(q.scope, scopeId), effective: store.effectiveSettings('all', q.scope === 'branch' ? scopeId : q.branchId ?? null, q.scope === 'service' ? scopeId : null) }];
+  });
+  route('PATCH', '/settings', async (req, res, p, q, who) => [200, store.patchSettings(await readJson(req), uid(who))], { role: 'bank_admin' });
+
+  // ---------------------------------------------------------------- displays (per branch, auto-registered)
+  route('GET', '/displays', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).displays.values()] }]);
+  route('GET', '/displays/{displayId}', (req, res, p, q, who) => [200, owned(who, 'displays', p.displayId, 'display')[1]]);
+  route('PATCH', '/displays/{displayId}', async (req, res, p, q, who) => {
+    const [b, d] = owned(who, 'displays', p.displayId, 'display');
+    const body = validate('DisplayInput', await readJson(req));
+    if (body.playlistId && !b.playlists.has(body.playlistId)) throw bad('unknown playlist for this branch');
+    for (const k of Object.keys(body.layoutOverrides ?? {})) {
+      if (!store.defs.get(k)?.audience.includes('display')) throw bad(`${k} cannot be overridden per display`);
+    }
+    const before = { ...d };
+    Object.assign(d, body);
+    b.audit(uid(who), 'display.update', 'display', d.id, before, d);
+    if ('playlistId' in body) b.notifyPlaylist(d.id);
+    if ('layoutOverrides' in body) hub.refreshDisplay(d.id);
+    return [200, d];
+  }, { role: 'branch_manager' });
+  route('DELETE', '/displays/{displayId}', (req, res, p, q, who) => {
+    const [b, d] = owned(who, 'displays', p.displayId, 'display');
+    b.displays.delete(d.id);
+    hub.disconnectDisplay(d.id);
+    b.audit(uid(who), 'display.delete', 'display', d.id, d, null);
+    return [204];
+  }, { role: 'branch_manager' });
+  route('POST', '/displays/{displayId}/command', async (req, res, p, q, who) => {
+    const [b, d] = owned(who, 'displays', p.displayId, 'display');
+    const body = validate('DisplayCommand', await readJson(req));
+    if (d.status !== 'online') throw new ApiError(409, 'display_offline', 'display is not connected');
+    b.emitTargeted('display.command', { displayId: d.id, command: body.command, args: body.args ?? {} }, { client: 'display', displayId: d.id });
+    b.audit(uid(who), 'display.command', 'display', d.id, null, body);
+    return [202, { sent: true }];
+  }, { role: 'branch_manager' });
+
+  // ---------------------------------------------------------------- ads & playlists (per branch)
+  route('GET', '/ads', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).ads.values()] }]);
+  route('POST', '/ads', (req, res, p, q, who) =>
+    new Promise((resolve, reject) => {
+      let bb;
+      try {
+        bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: MAX_UPLOAD } });
+      } catch {
+        return reject(bad('multipart/form-data expected'));
+      }
+      const fields = {};
+      let file = null;
+      let error = null;
+      bb.on('field', (k, v) => (fields[k] = v));
+      bb.on('file', (name, stream, info) => {
+        const chunks = [];
+        stream.on('data', (c) => chunks.push(c));
+        stream.on('limit', () => (error = new ApiError(413, 'too_large', 'file exceeds 500 MB')));
+        stream.on('end', () => (file = { buffer: Buffer.concat(chunks), mimeType: info.mimeType, filename: info.filename }));
+      });
+      bb.on('error', () => reject(bad('bad multipart body')));
+      bb.on('close', () => {
+        try {
+          if (error) throw error;
+          const b = branchFor(who, fields.branchId || q.branchId);
+          if (!file) throw bad('file field required');
+          if (!['image/png', 'image/jpeg', 'video/mp4'].includes(file.mimeType)) throw new ApiError(415, 'unsupported_media', 'only video/mp4, image/png, image/jpeg');
+          const ad = addAd(b, {
+            id: newId('ad'),
+            title: fields.title || file.filename || 'ad',
+            mimeType: file.mimeType,
+            buffer: file.buffer,
+            durationSec: fields.durationSec ? Number(fields.durationSec) : null,
+          });
+          b.audit(uid(who), 'ad.create', 'ad', ad.id, null, ad);
+          resolve([201, ad]);
+        } catch (e) {
+          reject(e);
+        }
+      });
+      req.pipe(bb);
+    }), { role: 'branch_manager' });
+  route('DELETE', '/ads/{adId}', (req, res, p, q, who) => {
+    const [b, ad] = owned(who, 'ads', p.adId, 'ad');
+    if ([...b.playlists.values()].some((pl) => pl.items.some((i) => i.adId === ad.id))) throw new ApiError(409, 'ad_in_use', 'ad is used in a playlist');
+    b.ads.delete(ad.id);
+    b.adFiles.delete(ad.id);
+    b.audit(uid(who), 'ad.delete', 'ad', ad.id, ad, null);
+    return [204];
+  }, { role: 'branch_manager' });
+  route('GET', '/ads/{adId}/file', (req, res, p) => {
+    const [b, ad] = store.owner('ads', p.adId, 'ad');
+    const buf = b.adFiles.get(ad.id);
+    const etag = `"${ad.sha256}"`;
+    const base = { etag, 'accept-ranges': 'bytes', 'content-type': ad.mimeType, 'cache-control': 'private, max-age=31536000, immutable' };
+    if (req.headers['if-none-match'] === etag) return void res.writeHead(304, base).end();
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (m && (m[1] || m[2])) {
+      const start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
+      if (start > end || start >= buf.length) return void res.writeHead(416, { 'content-range': `bytes */${buf.length}` }).end();
+      return void res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${buf.length}`, 'content-length': end - start + 1 }).end(buf.subarray(start, end + 1));
+    }
+    res.writeHead(200, { ...base, 'content-length': buf.length }).end(buf);
+  }, { public: true });
+
+  const checkPlaylistItems = (b, items = []) => {
+    for (const i of items) {
+      const ad = b.ads.get(i.adId);
+      if (!ad) throw bad(`unknown ad ${i.adId} in this branch`);
+      if (ad.kind === 'image' && !i.durationSec) throw bad(`image ad ${i.adId} needs durationSec`);
+      const s = i.schedule;
+      if (s?.startTime && s?.endTime && s.startTime >= s.endTime) throw bad(`ad ${i.adId}: startTime must be before endTime`);
+    }
+  };
+  const normItems = (items) => items?.map((i) => ({ weight: 1, schedule: null, ...i }));
+  const notifyPlaylistUsers = (b, playlistId) => {
+    for (const d of b.displays.values()) if (d.playlistId === playlistId) b.notifyPlaylist(d.id);
+  };
+  route('GET', '/playlists', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).playlists.values()] }]);
+  route('POST', '/playlists', async (req, res, p, q, who) => {
+    const body = await readJson(req);
+    body.items = normItems(body.items);
+    validate('PlaylistInput', body);
+    const b = branchFor(who, body.branchId);
+    checkPlaylistItems(b, body.items);
+    const pl = { id: newId('pl'), ...body, branchId: b.id, updatedAt: new Date().toISOString() };
+    b.playlists.set(pl.id, pl);
+    b.audit(uid(who), 'playlist.create', 'playlist', pl.id, null, pl);
+    return [201, pl];
+  }, { role: 'branch_manager' });
+  route('GET', '/playlists/{playlistId}', (req, res, p, q, who) => [200, owned(who, 'playlists', p.playlistId, 'playlist')[1]]);
+  route('PATCH', '/playlists/{playlistId}', async (req, res, p, q, who) => {
+    const [b, pl] = owned(who, 'playlists', p.playlistId, 'playlist');
+    const body = await readJson(req);
+    if ('branchId' in body && body.branchId !== b.id) throw bad('a playlist cannot move to another branch');
+    if (body.items) body.items = normItems(body.items);
+    validate('PlaylistInput', { branchId: b.id, name: pl.name, items: pl.items, ...body });
+    checkPlaylistItems(b, body.items);
+    const before = { ...pl };
+    Object.assign(pl, body, { updatedAt: new Date().toISOString() });
+    b.audit(uid(who), 'playlist.update', 'playlist', pl.id, before, pl);
+    notifyPlaylistUsers(b, pl.id);
+    return [200, pl];
+  }, { role: 'branch_manager' });
+  route('DELETE', '/playlists/{playlistId}', (req, res, p, q, who) => {
+    const [b, pl] = owned(who, 'playlists', p.playlistId, 'playlist');
+    if ([...b.displays.values()].some((d) => d.playlistId === pl.id)) throw new ApiError(409, 'playlist_in_use', 'playlist is assigned to a display');
+    b.playlists.delete(pl.id);
+    b.audit(uid(who), 'playlist.delete', 'playlist', pl.id, pl, null);
+    return [204];
+  }, { role: 'branch_manager' });
+
+  // ---------------------------------------------------------------- stats & audit
+  const statsQuery = (q, who) => ({ ...q, branchIds: scopeBranches(who, q.branchId) });
+  route('GET', '/stats/summary', (req, res, p, q, who) => (requireFields(q, 'from', 'to'), [200, store.statsSummary(statsQuery(q, who))]));
+  route('GET', '/stats/timeseries', (req, res, p, q, who) => (requireFields(q, 'from', 'to', 'metric', 'interval'), [200, store.statsTimeseries(statsQuery(q, who))]));
+  route('GET', '/stats/breakdown', (req, res, p, q, who) => {
+    requireFields(q, 'from', 'to', 'by');
+    if (q.by === 'agent' && RANK[who.user.role] < RANK.bank_admin) throw new ApiError(403, 'forbidden', 'per-agent stats are for admins only');
+    return [200, store.statsBreakdown(statsQuery(q, who))];
+  });
+  route('GET', '/stats/export', (req, res, p, q, who) => {
+    requireFields(q, 'from', 'to');
+    const format = q.format ?? 'xlsx';
+    if (!['xlsx', 'csv'].includes(format)) throw bad('format must be xlsx or csv');
+    const { cols, rows } = store.exportRows(statsQuery(q, who), { includeAgent: RANK[who.user.role] >= RANK.bank_admin });
+    const name = `tickets_${q.from.slice(0, 10)}_${q.to.slice(0, 10)}`;
+    if (format === 'xlsx') {
+      const buf = buildXlsx('Tickets', cols, rows);
+      return void res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': `attachment; filename="${name}.xlsx"`, 'content-length': buf.length }).end(buf);
+    }
+    const esc = (v) => (v == null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
+    const csv = '﻿' + [cols, ...rows].map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}.csv"` }).end(csv);
+  });
+  route('GET', '/audit', (req, res, p, q, who) => {
+    const from = q.from ? Date.parse(q.from) : -Infinity;
+    const to = q.to ? Date.parse(q.to) : Infinity;
+    const branches = scopeBranches(who, q.branchId);
+    const allBranches = !who.user.branchIds.length && !q.branchId;
+    const list = store.audit.filter((a) => {
+      const at = Date.parse(a.at);
+      return at >= from && at < to && (allBranches || branches.includes(a.branchId)) && (!q.userId || a.userId === q.userId) && (!q.action || a.action === q.action);
+    });
+    return [200, page(list, q)];
+  }, { role: 'branch_manager' });
+
+  // ---------------------------------------------------------------- mock-only controls (not in the contract)
+  route('GET', '/_mock/info', () => [200, mockControls.info()], { public: true });
+  route('POST', '/_mock/sim', async (req) => [200, mockControls.sim(await readJson(req))], { public: true });
+  route('POST', '/_mock/burst', async (req) => [202, mockControls.burst(await readJson(req))], { public: true });
+  route('POST', '/_mock/close-day', (req, res, p, q) => {
+    for (const b of store.branches.values()) if (!q.branchId || q.branchId === b.id) b.closeDay(null);
+    return [200, { closed: true }];
+  }, { public: true });
+  route('POST', '/_mock/reset', () => [200, mockControls.reset()], { public: true });
+
+  // ---------------------------------------------------------------- dispatcher
+  return async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const origin = req.headers.origin;
+    if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('access-control-allow-credentials', 'true');
+      res.setHeader('vary', 'origin');
+    }
+    if (req.method === 'OPTIONS') {
+      return void res.writeHead(204, {
+        'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+        'access-control-allow-headers': 'content-type,range,if-none-match',
+        'access-control-max-age': '600',
+      }).end();
+    }
+    if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: { code: 'not_found', message: 'unknown path' } });
+    const path = url.pathname.slice('/api/v1'.length);
+    const q = Object.fromEntries(url.searchParams);
+    let methodMismatch = false;
+    for (const r of routes) {
+      const m = r.re.exec(path);
+      if (!m) continue;
+      if (r.method !== req.method) {
+        methodMismatch = true;
+        continue;
+      }
+      const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+      try {
+        const who = authorize(req, r.opts);
+        const out = await r.handler(req, res, params, q, who);
+        if (Array.isArray(out) && !res.headersSent) send(res, out[0], out[1]);
+      } catch (err) {
+        if (!res.headersSent) sendError(res, err);
+      }
+      return;
+    }
+    send(res, methodMismatch ? 405 : 404, { error: { code: methodMismatch ? 'method_not_allowed' : 'not_found', message: `${req.method} ${path}` } });
+  };
+}

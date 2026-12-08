@@ -1,0 +1,1406 @@
+{
+  "$schema": "./settings.schema.json",
+  "version": 1,
+  "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /api/v1/settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
+  "settings": [
+    {
+      "key": "missedCall.policy",
+      "type": "enum",
+      "default": "grace",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Ticket appelé absent",
+        "en": "Missed call policy",
+        "ar": "سياسة التذكرة الفائتة"
+      },
+      "description": {
+        "fr": "Que faire lorsqu'un client appelé ne se présente pas.",
+        "en": "What happens when a called customer does not show up."
+      },
+      "options": [
+        {
+          "value": "cancel",
+          "label": {
+            "fr": "Annuler immédiatement",
+            "en": "Cancel immediately"
+          }
+        },
+        {
+          "value": "autoRecall",
+          "label": {
+            "fr": "Rappels automatiques puis annulation",
+            "en": "Auto-recall, then cancel"
+          }
+        },
+        {
+          "value": "grace",
+          "label": {
+            "fr": "Garder valide pendant un délai de grâce",
+            "en": "Keep valid for a grace period"
+          }
+        },
+        {
+          "value": "reinsert",
+          "label": {
+            "fr": "Réinsérer après N positions",
+            "en": "Reinsert after N positions"
+          }
+        },
+        {
+          "value": "moveToEnd",
+          "label": {
+            "fr": "Remettre en fin de file",
+            "en": "Move to end of queue"
+          }
+        }
+      ]
+    },
+    {
+      "key": "missedCall.autoRecallCount",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 5,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Nombre de rappels automatiques",
+        "en": "Number of automatic recalls"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "autoRecall"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.autoRecallIntervalSec",
+      "type": "integer",
+      "default": 30,
+      "min": 10,
+      "max": 300,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Intervalle entre rappels",
+        "en": "Interval between recalls"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "autoRecall"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.graceMinutes",
+      "type": "integer",
+      "default": 15,
+      "min": 1,
+      "max": 240,
+      "unit": "min",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Délai de grâce",
+        "en": "Grace period"
+      },
+      "description": {
+        "fr": "Pendant ce délai, un agent peut rappeler le ticket si le client revient.",
+        "en": "During this period an agent can re-call the ticket if the customer comes back."
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "grace"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.reinsertAfter",
+      "type": "integer",
+      "default": 3,
+      "min": 0,
+      "max": 50,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Réinsérer après N tickets",
+        "en": "Reinsert after N tickets"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "reinsert"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.maxRequeues",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 10,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Remises en file maximum",
+        "en": "Maximum requeues"
+      },
+      "description": {
+        "fr": "Au-delà, le ticket est annulé.",
+        "en": "After this the ticket is cancelled."
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "reinsert",
+          "moveToEnd"
+        ]
+      }
+    },
+    {
+      "key": "numbering.startNumber",
+      "type": "integer",
+      "default": 1,
+      "min": 0,
+      "max": 9000,
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Premier numéro",
+        "en": "First number"
+      }
+    },
+    {
+      "key": "numbering.digits",
+      "type": "integer",
+      "default": 3,
+      "min": 2,
+      "max": 4,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Nombre de chiffres",
+        "en": "Number of digits"
+      },
+      "description": {
+        "fr": "3 → A001",
+        "en": "3 → A001"
+      }
+    },
+    {
+      "key": "numbering.dailyReset",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Remise à zéro quotidienne",
+        "en": "Reset numbers daily"
+      }
+    },
+    {
+      "key": "numbering.maxPerDay",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 9999,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Tickets maximum par jour (0 = illimité)",
+        "en": "Max tickets per day (0 = unlimited)"
+      }
+    },
+    {
+      "key": "priority.mode",
+      "type": "enum",
+      "default": "none",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "priority",
+      "label": {
+        "fr": "Gestion des prioritaires",
+        "en": "Priority handling"
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None"
+          }
+        },
+        {
+          "value": "categories",
+          "label": {
+            "fr": "Prioritaires servis d'abord (par poids)",
+            "en": "Priority first (by weight)"
+          }
+        },
+        {
+          "value": "ratio",
+          "label": {
+            "fr": "1 prioritaire tous les N tickets",
+            "en": "1 priority every N tickets"
+          }
+        }
+      ]
+    },
+    {
+      "key": "priority.ratioNormalPerPriority",
+      "type": "integer",
+      "default": 3,
+      "min": 1,
+      "max": 20,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "priority",
+      "label": {
+        "fr": "Tickets normaux entre deux prioritaires",
+        "en": "Normal tickets between priority ones"
+      },
+      "dependsOn": {
+        "key": "priority.mode",
+        "values": [
+          "ratio"
+        ]
+      }
+    },
+    {
+      "key": "transfer.enabled",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "transfer",
+      "label": {
+        "fr": "Autoriser les transferts",
+        "en": "Allow transfers"
+      }
+    },
+    {
+      "key": "transfer.position",
+      "type": "enum",
+      "default": "front",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "transfer",
+      "label": {
+        "fr": "Position après transfert",
+        "en": "Position after transfer"
+      },
+      "options": [
+        {
+          "value": "front",
+          "label": {
+            "fr": "En tête de file",
+            "en": "Front of queue"
+          }
+        },
+        {
+          "value": "back",
+          "label": {
+            "fr": "En fin de file",
+            "en": "Back of queue"
+          }
+        }
+      ],
+      "dependsOn": {
+        "key": "transfer.enabled",
+        "values": [
+          true
+        ]
+      }
+    },
+    {
+      "key": "announcement.mode",
+      "type": "enum",
+      "default": "voice",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Annonce sonore",
+        "en": "Sound announcement"
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None"
+          }
+        },
+        {
+          "value": "chime",
+          "label": {
+            "fr": "Carillon seulement",
+            "en": "Chime only"
+          }
+        },
+        {
+          "value": "voice",
+          "label": {
+            "fr": "Carillon + voix",
+            "en": "Chime + voice"
+          }
+        }
+      ]
+    },
+    {
+      "key": "announcement.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Langues de l'annonce (dans l'ordre)",
+        "en": "Announcement languages (in order)"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ],
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.repeat",
+      "type": "integer",
+      "default": 1,
+      "min": 1,
+      "max": 3,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Répétitions",
+        "en": "Repeat count"
+      },
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.speakCounter",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Annoncer le numéro du guichet",
+        "en": "Announce the counter number"
+      },
+      "description": {
+        "fr": "« Ticket A045, guichet 3 » au lieu de « Ticket A045 ».",
+        "en": "\"Ticket A045, counter 3\" instead of \"Ticket A045\"."
+      },
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.volume",
+      "type": "integer",
+      "default": 80,
+      "min": 0,
+      "max": 100,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Volume de l'annonce",
+        "en": "Announcement volume"
+      }
+    },
+    {
+      "key": "announcement.duckAdsPercent",
+      "type": "integer",
+      "default": 20,
+      "min": 0,
+      "max": 100,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Volume des pubs pendant l'annonce",
+        "en": "Ad volume during announcement"
+      }
+    },
+    {
+      "key": "display.layout",
+      "type": "enum",
+      "default": "adsLeft",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Disposition de l'écran",
+        "en": "Screen layout"
+      },
+      "description": {
+        "fr": "Peut aussi être choisie écran par écran.",
+        "en": "Can also be set per screen."
+      },
+      "options": [
+        {
+          "value": "adsLeft",
+          "label": {
+            "fr": "Publicité à gauche, appels à droite",
+            "en": "Ads left, calls right"
+          }
+        },
+        {
+          "value": "adsRight",
+          "label": {
+            "fr": "Appels à gauche, publicité à droite",
+            "en": "Calls left, ads right"
+          }
+        },
+        {
+          "value": "adsTop",
+          "label": {
+            "fr": "Publicité en haut, appels en bas",
+            "en": "Ads on top, calls below"
+          }
+        },
+        {
+          "value": "adsFullscreen",
+          "label": {
+            "fr": "Publicité plein écran, bandeau d'appel",
+            "en": "Full-screen ads with call banner"
+          }
+        },
+        {
+          "value": "callsOnly",
+          "label": {
+            "fr": "Appels seulement (sans publicité)",
+            "en": "Calls only (no ads)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.adRatioPercent",
+      "type": "integer",
+      "default": 60,
+      "min": 0,
+      "max": 80,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Part de l'écran pour la publicité",
+        "en": "Screen share for ads"
+      },
+      "dependsOn": {
+        "key": "display.layout",
+        "values": [
+          "adsLeft",
+          "adsRight",
+          "adsTop"
+        ]
+      }
+    },
+    {
+      "key": "display.recentCallsMode",
+      "type": "enum",
+      "default": "perService",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Derniers appels affichés",
+        "en": "Recent calls shown"
+      },
+      "options": [
+        {
+          "value": "perService",
+          "label": {
+            "fr": "Le dernier appel de chaque service",
+            "en": "Last call of each service"
+          }
+        },
+        {
+          "value": "global",
+          "label": {
+            "fr": "Les N derniers appels",
+            "en": "Last N calls"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.recentCallsCount",
+      "type": "integer",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Nombre de derniers appels",
+        "en": "Number of recent calls"
+      },
+      "dependsOn": {
+        "key": "display.recentCallsMode",
+        "values": [
+          "global"
+        ]
+      }
+    },
+    {
+      "key": "display.showWaitingCount",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher le nombre de personnes en attente",
+        "en": "Show number of people waiting"
+      }
+    },
+    {
+      "key": "display.showEstimatedWait",
+      "type": "boolean",
+      "default": false,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher le temps d'attente estimé",
+        "en": "Show estimated wait"
+      }
+    },
+    {
+      "key": "display.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Langues de l'écran",
+        "en": "Screen languages"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.languageMode",
+      "type": "enum",
+      "default": "sideBySide",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Affichage multilingue",
+        "en": "Multilingual layout"
+      },
+      "options": [
+        {
+          "value": "sideBySide",
+          "label": {
+            "fr": "Côte à côte",
+            "en": "Side by side"
+          }
+        },
+        {
+          "value": "alternate",
+          "label": {
+            "fr": "En alternance",
+            "en": "Alternating"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.alternateIntervalSec",
+      "type": "integer",
+      "default": 8,
+      "min": 3,
+      "max": 60,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Intervalle d'alternance",
+        "en": "Alternation interval"
+      },
+      "dependsOn": {
+        "key": "display.languageMode",
+        "values": [
+          "alternate"
+        ]
+      }
+    },
+    {
+      "key": "display.digits",
+      "type": "enum",
+      "default": "western",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Chiffres en arabe",
+        "en": "Digits in Arabic text"
+      },
+      "options": [
+        {
+          "value": "western",
+          "label": {
+            "fr": "Occidentaux (0123)",
+            "en": "Western (0123)"
+          }
+        },
+        {
+          "value": "eastern",
+          "label": {
+            "fr": "Orientaux (٠١٢٣)",
+            "en": "Eastern (٠١٢٣)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.callHighlightSec",
+      "type": "integer",
+      "default": 8,
+      "min": 3,
+      "max": 30,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Durée de mise en avant d'un appel",
+        "en": "Call highlight duration"
+      }
+    },
+    {
+      "key": "display.showClock",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher l'heure",
+        "en": "Show clock"
+      }
+    },
+    {
+      "key": "display.tickerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "",
+        "en": "",
+        "ar": ""
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Texte défilant",
+        "en": "Ticker text"
+      }
+    },
+    {
+      "key": "display.primaryColor",
+      "type": "color",
+      "default": "#0B3D91",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Couleur principale",
+        "en": "Primary color"
+      }
+    },
+    {
+      "key": "display.accentColor",
+      "type": "color",
+      "default": "#F2A900",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Couleur d'accent",
+        "en": "Accent color"
+      }
+    },
+    {
+      "key": "ticket.languages",
+      "type": "enumList",
+      "default": [
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Langues imprimées",
+        "en": "Printed languages"
+      },
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.showPosition",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Imprimer le nombre de personnes devant",
+        "en": "Print people ahead"
+      }
+    },
+    {
+      "key": "ticket.showEstimatedWait",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Imprimer l'attente estimée",
+        "en": "Print estimated wait"
+      }
+    },
+    {
+      "key": "ticket.headerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Bienvenue",
+        "en": "Welcome"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "En-tête du ticket",
+        "en": "Ticket header"
+      }
+    },
+    {
+      "key": "ticket.footerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Merci de votre patience",
+        "en": "Thank you for waiting"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Pied du ticket",
+        "en": "Ticket footer"
+      }
+    },
+    {
+      "key": "hours.weekly",
+      "type": "weeklyHours",
+      "default": {
+        "0": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "1": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "2": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "3": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "4": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "5": [],
+        "6": []
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk",
+        "display"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Horaires d'ouverture",
+        "en": "Opening hours"
+      },
+      "description": {
+        "fr": "Par jour, dans le fuseau de l'agence. Plusieurs plages possibles (pause déjeuner).",
+        "en": "Per weekday, in the branch timezone. Several ranges allowed (lunch break)."
+      }
+    },
+    {
+      "key": "hours.holidays",
+      "type": "holidays",
+      "default": [],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk",
+        "display"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Jours fériés / fermetures",
+        "en": "Holidays / closures"
+      }
+    },
+    {
+      "key": "hours.enforce",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Refuser les tickets hors horaires",
+        "en": "Refuse tickets outside opening hours"
+      }
+    },
+    {
+      "key": "hours.lastTicketMinutesBeforeClose",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 120,
+      "unit": "min",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Arrêt des tickets avant la fermeture",
+        "en": "Stop issuing tickets before closing"
+      },
+      "dependsOn": {
+        "key": "hours.enforce",
+        "values": [
+          true
+        ]
+      }
+    },
+    {
+      "key": "dayClose.autoCloseTime",
+      "type": "time",
+      "default": "17:00",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "dayClose",
+      "label": {
+        "fr": "Heure de clôture automatique",
+        "en": "Automatic closing time"
+      }
+    },
+    {
+      "key": "dayClose.unservedAction",
+      "type": "enum",
+      "default": "cancel",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "dayClose",
+      "label": {
+        "fr": "Tickets non servis à la clôture",
+        "en": "Unserved tickets at closing"
+      },
+      "options": [
+        {
+          "value": "cancel",
+          "label": {
+            "fr": "Annuler",
+            "en": "Cancel"
+          }
+        },
+        {
+          "value": "keep",
+          "label": {
+            "fr": "Garder pour le lendemain",
+            "en": "Keep for next day"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ui.defaultLanguage",
+      "type": "enum",
+      "default": "fr",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "counter"
+      ],
+      "group": "ui",
+      "label": {
+        "fr": "Langue par défaut du tableau de bord",
+        "en": "Dashboard default language"
+      },
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "key": "retention.ticketsDays",
+      "type": "integer",
+      "default": 730,
+      "min": 0,
+      "max": 3650,
+      "unit": "count",
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "retention",
+      "label": {
+        "fr": "Conservation des tickets (jours, 0 = illimitée)",
+        "en": "Keep tickets for (days, 0 = forever)"
+      }
+    },
+    {
+      "key": "retention.auditDays",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 3650,
+      "unit": "count",
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "retention",
+      "label": {
+        "fr": "Conservation du journal d'audit (jours, 0 = illimitée)",
+        "en": "Keep audit log for (days, 0 = forever)"
+      }
+    }
+  ]
+}

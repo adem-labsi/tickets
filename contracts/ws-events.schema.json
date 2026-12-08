@@ -1,0 +1,1061 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bank-queue.local/contracts/ws-events.schema.json",
+  "title": "Bank Queue WebSocket protocol v1",
+  "description": "Endpoint: GET /api/v1/ws?client=dashboard|display|kiosk|counter&branchId=… (displays also send displayKey). Server→client messages are ServerMessage, client→server are ClientMessage. State events carry an increasing integer id (not necessarily contiguous: ids are shared by all branches of a server). After a snapshot, ignore events whose id <= snapshot.data.lastEventId. Every (re)connect starts with a fresh snapshot. Targeted/presence/control messages carry no id. See contracts/README.md.",
+  "$ref": "#/$defs/ServerMessage",
+  "$defs": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "branchId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "CounterRef": {
+      "type": "object",
+      "required": [
+        "id",
+        "number"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "Snapshot": {
+      "type": "object",
+      "required": [
+        "lastEventId",
+        "serverTime",
+        "branch",
+        "services",
+        "priorityCategories",
+        "counters",
+        "queues",
+        "recentCalls",
+        "settings"
+      ],
+      "properties": {
+        "lastEventId": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "serverTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Displays may use it to correct their clock offset"
+        },
+        "branch": {
+          "$ref": "models.schema.json#/$defs/Branch"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Service"
+          }
+        },
+        "priorityCategories": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/PriorityCategory"
+          }
+        },
+        "counters": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Counter"
+          }
+        },
+        "queues": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/QueueSummary"
+          }
+        },
+        "recentCalls": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "models.schema.json#/$defs/RecentCall"
+          },
+          "description": "Newest first, this branch only. For the per-service layout use queues[].lastCall."
+        },
+        "settings": {
+          "$ref": "models.schema.json#/$defs/EffectiveSettings",
+          "description": "Branch-level effective values, filtered by the client's audience"
+        },
+        "display": {
+          "$ref": "models.schema.json#/$defs/Display",
+          "description": "display clients only: their own record (auto-registered on first connect)"
+        },
+        "playlist": {
+          "description": "display clients only",
+          "oneOf": [
+            {
+              "$ref": "models.schema.json#/$defs/ResolvedPlaylist"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displays": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Display"
+          },
+          "description": "dashboard clients only"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServerMessage": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/msg.snapshot"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.created"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.called"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.recalled"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.serving"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.done"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.missed"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.cancelled"
+        },
+        {
+          "$ref": "#/$defs/msg.ticket.transferred"
+        },
+        {
+          "$ref": "#/$defs/msg.queue.updated"
+        },
+        {
+          "$ref": "#/$defs/msg.counter.updated"
+        },
+        {
+          "$ref": "#/$defs/msg.settings.changed"
+        },
+        {
+          "$ref": "#/$defs/msg.day.closed"
+        },
+        {
+          "$ref": "#/$defs/msg.playlist.changed"
+        },
+        {
+          "$ref": "#/$defs/msg.display.command"
+        },
+        {
+          "$ref": "#/$defs/msg.display.status"
+        },
+        {
+          "$ref": "#/$defs/msg.pong"
+        },
+        {
+          "$ref": "#/$defs/msg.error"
+        }
+      ]
+    },
+    "ClientMessage": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Ask for a fresh snapshot",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "resync"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Application-level ping; WebSocket ping frames are also sent by the server every 20 s",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "ping"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "nonce": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "msg.snapshot": {
+      "description": "Always the first message after connect, and the reply to resync. data.lastEventId = id of the last event already included; drop later events with id <= lastEventId.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "snapshot"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "$ref": "#/$defs/Snapshot"
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.created": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.created"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.called": {
+      "description": "Displays: highlight + announce. Never overlap announcements; queue them.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.called"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket",
+            "counter"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            },
+            "counter": {
+              "$ref": "#/$defs/CounterRef"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.recalled": {
+      "description": "Same handling as ticket.called. auto=true when triggered by missedCall.policy=autoRecall.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.recalled"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket",
+            "counter",
+            "auto"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            },
+            "counter": {
+              "$ref": "#/$defs/CounterRef"
+            },
+            "auto": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.serving": {
+      "description": "Customer arrived at the counter; service started.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.serving"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.done": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.done"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.missed": {
+      "description": "requeued=true when the policy put the ticket back in the queue (reinsert / moveToEnd); then ticket.status=waiting. Under grace, ticket.status=missed and ticket.graceUntil is set.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.missed"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket",
+            "policy",
+            "requeued",
+            "reason"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            },
+            "policy": {
+              "type": "string",
+              "enum": [
+                "cancel",
+                "autoRecall",
+                "grace",
+                "reinsert",
+                "moveToEnd"
+              ]
+            },
+            "requeued": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "autoRecallExhausted"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.cancelled": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.cancelled"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket",
+            "reason"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "graceExpired",
+                "maxRequeuesReached",
+                "queueReset",
+                "dayClose"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.ticket.transferred": {
+      "description": "Ticket keeps its number; it is now waiting in toServiceId.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "ticket.transferred"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "ticket",
+            "fromServiceId",
+            "toServiceId"
+          ],
+          "properties": {
+            "ticket": {
+              "$ref": "models.schema.json#/$defs/Ticket"
+            },
+            "fromServiceId": {
+              "type": "string"
+            },
+            "toServiceId": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.queue.updated": {
+      "description": "Sent after any change to a service queue. Replace the stored summary for that service.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "queue.updated"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "queue"
+          ],
+          "properties": {
+            "queue": {
+              "$ref": "models.schema.json#/$defs/QueueSummary"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.counter.updated": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "counter.updated"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "counter"
+          ],
+          "properties": {
+            "counter": {
+              "$ref": "models.schema.json#/$defs/Counter"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.settings.changed": {
+      "description": "Broadcast to all clients of the branch; effective is filtered to the receiving client audience (may be empty). Display clients also get their layoutOverrides applied.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "settings.changed"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "keys",
+            "effective"
+          ],
+          "properties": {
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "effective": {
+              "$ref": "models.schema.json#/$defs/EffectiveSettings"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.day.closed": {
+      "description": "End of business day. Unserved tickets were handled per dayClose.unservedAction (ticket.cancelled events precede this). Ticket numbering restarts if numbering.dailyReset.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "day.closed"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "date"
+          ],
+          "properties": {
+            "date": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.playlist.changed": {
+      "description": "Targeted to one display (no seq). Download missing ads by sha256, then switch at the end of the current item.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "playlist.changed"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "displayId",
+            "playlist"
+          ],
+          "properties": {
+            "displayId": {
+              "type": "string"
+            },
+            "playlist": {
+              "oneOf": [
+                {
+                  "$ref": "models.schema.json#/$defs/ResolvedPlaylist"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.display.command": {
+      "description": "Targeted to one display (no seq).",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "display.command"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "displayId",
+            "command",
+            "args"
+          ],
+          "properties": {
+            "displayId": {
+              "type": "string"
+            },
+            "command": {
+              "$ref": "models.schema.json#/$defs/DisplayCommandName"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.display.status": {
+      "description": "Presence, sent to dashboard clients only (no seq).",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "display.status"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "displayId",
+            "status",
+            "lastSeenAt"
+          ],
+          "properties": {
+            "displayId": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "models.schema.json#/$defs/DisplayStatus"
+            },
+            "lastSeenAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.pong": {
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "pong"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "serverTime"
+          ],
+          "properties": {
+            "nonce": {
+              "type": "string"
+            },
+            "serverTime": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Machines run without NTP: displays use this to correct their clock for the on-screen time and ad schedules"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.error": {
+      "description": "Protocol error (bad client message). The connection stays open.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "error"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "eventId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Increasing event id, assigned by the server in commit order"
+    }
+  }
+}
