@@ -1,0 +1,57 @@
+package serializers
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// StringSerializer validates a string with the checks chained in Serialize.
+type StringSerializer struct {
+	Value     string
+	Errors    []error
+	Serialize func(*StringSerializer)
+}
+
+func (s *StringSerializer) Run() []error {
+	s.Serialize(s)
+	return s.Errors
+}
+
+func (s *StringSerializer) Max(n int) *StringSerializer {
+	if len(s.Value) > n {
+		s.Errors = append(s.Errors, fmt.Errorf("max length %d", n))
+	}
+	return s
+}
+
+func (s *StringSerializer) NotContain(substr string) *StringSerializer {
+	if strings.Contains(s.Value, substr) {
+		s.Errors = append(s.Errors, fmt.Errorf("should not contain %q", substr))
+	}
+	return s
+}
+
+func (s *StringSerializer) NoShellChars() *StringSerializer {
+	const dangerous = ";|&`$(){}[]<>\\!#~"
+	for _, c := range dangerous {
+		if strings.ContainsRune(s.Value, c) {
+			s.Errors = append(s.Errors, fmt.Errorf("contains illegal character %q", c))
+		}
+	}
+	return s
+}
+
+func (s *StringSerializer) NoPathTraversal() *StringSerializer {
+	if strings.Contains(s.Value, "..") {
+		s.Errors = append(s.Errors, errors.New("path traversal not allowed"))
+	}
+	return s
+}
+
+func (s *StringSerializer) NoFlagInjection() *StringSerializer {
+	if strings.HasPrefix(s.Value, "-") {
+		s.Errors = append(s.Errors, errors.New("value must not start with '-'"))
+	}
+	return s
+}

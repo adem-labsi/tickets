@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    container_name: tickets-postgres
+    # Matches defaultDSN in internal/db/db.go:
+    # postgres://jiro:jiro@localhost:5432/tickets?sslmode=disable
+    environment:
+      POSTGRES_USER: jiro
+      POSTGRES_PASSWORD: jiro
+      POSTGRES_DB: tickets
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jiro -d tickets"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pg-data:
