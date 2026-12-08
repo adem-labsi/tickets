@@ -1,5 +1,18 @@
 #!/bin/bash
 
+# Admin dashboard (static SPA at /admin/, specs/002-admin-dashboard/contracts/deploy.md).
+# Built first, so a failure stops before the ISO is unpacked.
+# Needs Node >= 22 on this machine only; the installed system just serves the files.
+if command -v node >/dev/null 2>&1; then
+    (
+        cd ./admin &&
+        { [ -d node_modules ] || npm ci; } &&
+        npm run build:check
+    ) || { echo "ERROR: admin build failed (or is over its size budget)" >&2; exit 1; }
+elif [ -f ./admin/build/index.html ]; then
+    echo "WARNING: node not found, using the existing admin/build (it may be out of date)" >&2
+fi
+
 sudo rm -rf isofiles
 mkdir -p isofiles
 
@@ -36,6 +49,14 @@ if [ -x ./tv-display/build/bq-tv ]; then
     fi
 else
     echo "WARNING: tv-display not built, the TV shows the screen manager placeholder" >&2
+fi
+# Admin dashboard: built at the top of this script.
+if [ -f ./admin/build/index.html ]; then
+    mkdir -p ./isofiles/admin
+    cp -r ./admin/build ./isofiles/admin/
+    cp -v ./admin/deploy/nginx-admin.conf ./isofiles/admin/
+else
+    echo "WARNING: admin not built, the installed system has no admin dashboard" >&2
 fi
 
 

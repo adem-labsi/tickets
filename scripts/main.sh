@@ -55,6 +55,17 @@ else
     rc=1
 fi
 
+# Admin dashboard: static files served by nginx at /admin/. The site that proxies the API
+# includes the snippet (specs/002-admin-dashboard/contracts/deploy.md).
+if [ -d /cdrom/admin/build ]; then
+    {
+        mkdir -p /target/usr/share/bank-queue/admin /target/etc/nginx/snippets &&
+        cp -r /cdrom/admin/build/. /target/usr/share/bank-queue/admin/ &&
+        chmod -R u+w,a+rX /target/usr/share/bank-queue/admin &&
+        install -m 644 /cdrom/admin/nginx-admin.conf /target/etc/nginx/snippets/bank-queue-admin.conf
+    } || rc=1
+fi
+
 # Update initramfs
 in-target update-initramfs -u || true
 
