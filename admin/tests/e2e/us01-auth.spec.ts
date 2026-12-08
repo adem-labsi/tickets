@@ -55,6 +55,11 @@ test.describe('US1 sign-in and roles', () => {
     await select.selectOption('br_east');
     await expect(page).toHaveURL(/branch=br_east/);
     await expect(page.getByTestId('branch-name')).toHaveText('Agence Est');
+
+    // A page of the whole bank opened directly keeps the last branch in the selector.
+    await page.goto('profile');
+    await expect(page.locator('h1')).toHaveText('Profil client');
+    await expect(select).toHaveValue('br_east');
   });
 
   test('the interface switches between French, English and Arabic (RTL)', async ({ page }) => {

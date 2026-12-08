@@ -53,6 +53,11 @@ export const load: LayoutLoad = async ({ url, fetch }) => {
     if (branch !== session.selectedBranchId) selectBranch(branch);
   } else if (path === '/no-branch' && session.branches.length) {
     redirect(307, `${base}/`);
+  } else if (!session.selectedBranchId) {
+    // A page of the whole bank (/profile) opened directly: the header still follows the last
+    // branch (or the first), as it would have when coming from the menu.
+    const branch = branchFor(null);
+    if (branch) selectBranch(branch);
   }
 
   return { shell: true, allowed: canOpen(user.role, path) };
