@@ -47,6 +47,10 @@ int main(int argc, char *argv[])
         supervisor->addApp(role, conf.value(role + QStringLiteral("/command")).toString(),
                            conf.value(role + QStringLiteral("/appId")).toString());
 
+    supervisor->setOutputResolver([layout](const QString &role) {
+        return role == QLatin1String("tv") ? layout->tvOutput() : layout->kioskOutput();
+    });
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("screenLayout"), layout);
     engine.rootContext()->setContextProperty(QStringLiteral("supervisor"), supervisor);

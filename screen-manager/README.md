@@ -22,8 +22,9 @@ cage -m extend
   back when it is plugged in again.
 
 The apps need no special code: they are normal Qt Quick apps that open one
-full-screen window. They get `WAYLAND_DISPLAY`, `QT_QPA_PLATFORM=wayland` and
-`BQ_ROLE=kiosk|tv` in their environment.
+full-screen window. They get `WAYLAND_DISPLAY`, `QT_QPA_PLATFORM=wayland`,
+`BQ_ROLE=kiosk|tv` and `BQ_OUTPUT=<output name>` (e.g. `HDMI-A-1`, when known at
+start) in their environment. The TV app uses `BQ_OUTPUT` in its display key.
 
 ## Configuration
 

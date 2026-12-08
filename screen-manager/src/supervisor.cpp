@@ -58,6 +58,8 @@ void Supervisor::start(App &app)
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
     env.insert(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"), QStringLiteral("xdg-shell"));
     env.insert(QStringLiteral("BQ_ROLE"), app.role);
+    if (const QString output = m_outputFor ? m_outputFor(app.role) : QString(); !output.isEmpty())
+        env.insert(QStringLiteral("BQ_OUTPUT"), output);
     env.remove(QStringLiteral("DISPLAY")); // no X server behind us
     p->setProcessEnvironment(env);
     p->setProcessChannelMode(QProcess::ForwardedChannels); // children log to the same journal

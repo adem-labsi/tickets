@@ -6,6 +6,7 @@
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include <functional>
 
 // Starts the kiosk and TV apps as Wayland clients of our compositor socket,
 // restarts them when they exit (with backoff), and tells QML which app a new
@@ -30,6 +31,8 @@ public:
     ~Supervisor() override;
 
     void addApp(const QString &role, const QString &commandLine, const QString &appId);
+    // Output name for a role (e.g. "HDMI-A-1"), passed to the app as BQ_OUTPUT.
+    void setOutputResolver(std::function<QString(const QString &role)> f) { m_outputFor = std::move(f); }
     void startAll();
     void stopAll();
 
@@ -48,4 +51,5 @@ private:
     bool m_showLabels;
     QHash<QString, App> m_apps;
     bool m_stopping = false;
+    std::function<QString(const QString &role)> m_outputFor;
 };
