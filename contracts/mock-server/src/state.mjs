@@ -156,6 +156,7 @@ export class Store extends EventEmitter {
   setting(key, branchId = null, serviceId = null) {
     const def = this.defs.get(key);
     if (!def) throw new Error(`Unknown setting ${key}`);
+    if (def.replacedBy) return this.setting(def.replacedBy, branchId, serviceId); // deprecated alias
     const chain = [];
     if (serviceId && def.scopes.includes('service')) chain.push(['service', serviceId]);
     if (branchId && def.scopes.includes('branch')) chain.push(['branch', branchId]);
@@ -194,6 +195,7 @@ export class Store extends EventEmitter {
     for (const [key, value] of Object.entries(values)) {
       const def = this.defs.get(key);
       if (!def) errors.push(`${key}: unknown setting`);
+      else if (def.replacedBy) errors.push(`${key}: deprecated, set ${def.replacedBy} instead`);
       else if (!def.scopes.includes(scope)) errors.push(`${key}: not settable at scope ${scope}`);
       else if (value !== null) {
         const e = checkSettingValue(def, value) ?? this.checkAssetRef(def, value);
@@ -223,6 +225,7 @@ export class Store extends EventEmitter {
     const a = this.assets.get(value);
     if (!a) return `${def.key}: unknown asset ${value}`;
     if (!def.assetKinds.includes(a.kind)) return `${def.key}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`;
+    if (def.assetLanguage && a.language !== def.assetLanguage) return `${def.key}: asset ${value} speaks ${a.language}, expected ${def.assetLanguage}`;
     return null;
   }
 

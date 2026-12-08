@@ -4,7 +4,7 @@ import busboy from 'busboy';
 import { ApiError, newId, MAX_ASSET } from './state.mjs';
 import { addAd } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
-import { settingsRegistry, validateModel } from './contracts.mjs';
+import { settingsRegistry, validateModel, checkSettingValue } from './contracts.mjs';
 
 const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
 export const DEMO_PASSWORD = 'demo';
@@ -419,7 +419,10 @@ export function createApi(store, hub, { mockControls }) {
     const body = validate('DisplayInput', await readJson(req));
     if (body.playlistId && !b.playlists.has(body.playlistId)) throw bad('unknown playlist for this branch');
     for (const k of Object.keys(body.layoutOverrides ?? {})) {
-      if (!store.defs.get(k)?.audience.includes('display')) throw bad(`${k} cannot be overridden per display`);
+      const def = store.defs.get(k);
+      if (!def?.audience.includes('display') || def.replacedBy || def.type === 'asset') throw bad(`${k} cannot be overridden per display`);
+      const e = checkSettingValue(def, body.layoutOverrides[k]);
+      if (e) throw bad(e);
     }
     const before = { ...d };
     Object.assign(d, body);

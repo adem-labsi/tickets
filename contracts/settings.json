@@ -1,6 +1,6 @@
 {
   "$schema": "./settings.schema.json",
-  "version": 1,
+  "version": 2,
   "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /api/v1/settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
   "settings": [
     {
@@ -618,6 +618,81 @@
       }
     },
     {
+      "key": "announcement.voicePack.ar",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (arabe)",
+        "en": "Voice (Arabic)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "ar"
+    },
+    {
+      "key": "announcement.voicePack.fr",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (français)",
+        "en": "Voice (French)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "fr"
+    },
+    {
+      "key": "announcement.voicePack.en",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (anglais)",
+        "en": "Voice (English)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "en"
+    },
+    {
       "key": "display.layout",
       "type": "enum",
       "default": "adsLeft",
@@ -1018,7 +1093,8 @@
       "label": {
         "fr": "Couleur principale",
         "en": "Primary color"
-      }
+      },
+      "replacedBy": "theme.primary"
     },
     {
       "key": "display.accentColor",
@@ -1036,7 +1112,8 @@
       "label": {
         "fr": "Couleur d'accent",
         "en": "Accent color"
-      }
+      },
+      "replacedBy": "theme.accent"
     },
     {
       "key": "ticket.languages",
@@ -1150,6 +1227,190 @@
       "label": {
         "fr": "Pied du ticket",
         "en": "Ticket footer"
+      }
+    },
+    {
+      "key": "ticket.logo",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Logo imprimé",
+        "en": "Printed logo"
+      },
+      "description": {
+        "fr": "PNG imprimé en noir. Vide = pas de logo.",
+        "en": "PNG printed in black. Empty = no logo."
+      },
+      "assetKinds": [
+        "ticketLogo"
+      ]
+    },
+    {
+      "key": "ticket.paperWidthMm",
+      "type": "enum",
+      "default": "80",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Largeur du papier",
+        "en": "Paper width"
+      },
+      "options": [
+        {
+          "value": "58",
+          "label": {
+            "fr": "58 mm",
+            "en": "58 mm"
+          }
+        },
+        {
+          "value": "80",
+          "label": {
+            "fr": "80 mm",
+            "en": "80 mm"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.fields",
+      "type": "enumList",
+      "default": [
+        "logo",
+        "bankName",
+        "branchName",
+        "header",
+        "number",
+        "service",
+        "dateTime",
+        "queueInfo",
+        "footer"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Contenu du ticket, dans l'ordre",
+        "en": "Ticket content, in order"
+      },
+      "description": {
+        "fr": "queueInfo imprime les personnes devant et l'attente estimée selon les deux options ci-dessus.",
+        "en": "queueInfo prints people ahead and estimated wait, per the two options above."
+      },
+      "options": [
+        {
+          "value": "logo",
+          "label": {
+            "fr": "Logo",
+            "en": "Logo"
+          }
+        },
+        {
+          "value": "bankName",
+          "label": {
+            "fr": "Nom de la banque",
+            "en": "Bank name"
+          }
+        },
+        {
+          "value": "branchName",
+          "label": {
+            "fr": "Nom de l'agence",
+            "en": "Branch name"
+          }
+        },
+        {
+          "value": "header",
+          "label": {
+            "fr": "En-tête",
+            "en": "Header"
+          }
+        },
+        {
+          "value": "number",
+          "label": {
+            "fr": "Numéro",
+            "en": "Number"
+          }
+        },
+        {
+          "value": "service",
+          "label": {
+            "fr": "Service",
+            "en": "Service"
+          }
+        },
+        {
+          "value": "dateTime",
+          "label": {
+            "fr": "Date et heure",
+            "en": "Date and time"
+          }
+        },
+        {
+          "value": "queueInfo",
+          "label": {
+            "fr": "Attente",
+            "en": "Queue info"
+          }
+        },
+        {
+          "value": "footer",
+          "label": {
+            "fr": "Pied",
+            "en": "Footer"
+          }
+        },
+        {
+          "value": "qr",
+          "label": {
+            "fr": "QR code",
+            "en": "QR code"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.qrContent",
+      "type": "string",
+      "default": "{ticketId}",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Contenu du QR code",
+        "en": "QR code content"
+      },
+      "description": {
+        "fr": "Texte encodé. Variables : {ticketId} {number} {branchCode} {serviceCode} {issuedAt}.",
+        "en": "Encoded text. Variables: {ticketId} {number} {branchCode} {serviceCode} {issuedAt}."
       }
     },
     {
@@ -1400,6 +1661,617 @@
       "label": {
         "fr": "Conservation du journal d'audit (jours, 0 = illimitée)",
         "en": "Keep audit log for (days, 0 = forever)"
+      }
+    },
+    {
+      "key": "brand.name",
+      "type": "i18nText",
+      "default": {
+        "fr": "",
+        "en": "",
+        "ar": ""
+      },
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Nom de la banque",
+        "en": "Bank name"
+      },
+      "description": {
+        "fr": "Affiché sur l'écran TV, la borne et le ticket. Vide = non affiché.",
+        "en": "Shown on the TV, the kiosk and the ticket. Empty = not shown."
+      }
+    },
+    {
+      "key": "brand.logo",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Logo",
+        "en": "Logo"
+      },
+      "description": {
+        "fr": "Logo couleur, pour les fonds clairs.",
+        "en": "Colour logo, for light backgrounds."
+      },
+      "assetKinds": [
+        "logo"
+      ]
+    },
+    {
+      "key": "brand.logoMono",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Logo monochrome",
+        "en": "Single-colour logo"
+      },
+      "description": {
+        "fr": "Version claire du logo, pour les fonds sombres (écran TV). Vide = le logo couleur.",
+        "en": "Light version of the logo, for dark backgrounds (TV screen). Empty = the colour logo."
+      },
+      "assetKinds": [
+        "logoMono"
+      ]
+    },
+    {
+      "key": "brand.background",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Image de fond",
+        "en": "Background image"
+      },
+      "description": {
+        "fr": "Vide = couleur de fond unie.",
+        "en": "Empty = plain background colour."
+      },
+      "assetKinds": [
+        "background"
+      ]
+    },
+    {
+      "key": "brand.fontLatin",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Police (français, anglais)",
+        "en": "Font (French, English)"
+      },
+      "description": {
+        "fr": "Vide = police du système.",
+        "en": "Empty = system font."
+      },
+      "assetKinds": [
+        "font"
+      ]
+    },
+    {
+      "key": "brand.fontArabic",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "label": {
+        "fr": "Police (arabe)",
+        "en": "Font (Arabic)"
+      },
+      "description": {
+        "fr": "Doit contenir les glyphes arabes. Vide = police du système.",
+        "en": "Must contain Arabic glyphs. Empty = system font."
+      },
+      "assetKinds": [
+        "font"
+      ]
+    },
+    {
+      "key": "theme.primary",
+      "type": "color",
+      "default": "#0B3D91",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Couleur principale",
+        "en": "Primary colour"
+      }
+    },
+    {
+      "key": "theme.accent",
+      "type": "color",
+      "default": "#F2A900",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Couleur d'accent",
+        "en": "Accent colour"
+      },
+      "description": {
+        "fr": "Mise en avant : appel en cours, boutons principaux.",
+        "en": "Highlights: current call, main buttons."
+      }
+    },
+    {
+      "key": "theme.background",
+      "type": "color",
+      "default": "#061E48",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Fond",
+        "en": "Background"
+      }
+    },
+    {
+      "key": "theme.surface",
+      "type": "color",
+      "default": "#0E2F66",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Surface (panneaux, cartes)",
+        "en": "Surface (panels, cards)"
+      }
+    },
+    {
+      "key": "theme.text",
+      "type": "color",
+      "default": "#FFFFFF",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Texte sur le fond",
+        "en": "Text on background"
+      }
+    },
+    {
+      "key": "theme.textOnPrimary",
+      "type": "color",
+      "default": "#FFFFFF",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Texte sur la couleur principale",
+        "en": "Text on primary"
+      }
+    },
+    {
+      "key": "theme.textOnAccent",
+      "type": "color",
+      "default": "#1A1A1A",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Texte sur la couleur d'accent",
+        "en": "Text on accent"
+      }
+    },
+    {
+      "key": "theme.success",
+      "type": "color",
+      "default": "#2E7D32",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Succès",
+        "en": "Success"
+      }
+    },
+    {
+      "key": "theme.warning",
+      "type": "color",
+      "default": "#F9A825",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Avertissement",
+        "en": "Warning"
+      }
+    },
+    {
+      "key": "theme.danger",
+      "type": "color",
+      "default": "#E53935",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "label": {
+        "fr": "Erreur, hors ligne",
+        "en": "Error, offline"
+      }
+    },
+    {
+      "key": "kiosk.template",
+      "type": "enum",
+      "default": "grid",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Disposition de la borne",
+        "en": "Kiosk layout"
+      },
+      "options": [
+        {
+          "value": "grid",
+          "label": {
+            "fr": "Grille de boutons",
+            "en": "Button grid"
+          }
+        },
+        {
+          "value": "list",
+          "label": {
+            "fr": "Liste",
+            "en": "List"
+          }
+        },
+        {
+          "value": "largeButtons",
+          "label": {
+            "fr": "Gros boutons (peu de services)",
+            "en": "Large buttons (few services)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Langues de la borne",
+        "en": "Kiosk languages"
+      },
+      "description": {
+        "fr": "Dans l'ordre des boutons de langue. Une seule langue = pas de choix.",
+        "en": "In the order of the language buttons. One language = no choice shown."
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.defaultLanguage",
+      "type": "enum",
+      "default": "fr",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Langue par défaut de la borne",
+        "en": "Kiosk default language"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.welcomeText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Bienvenue",
+        "en": "Welcome",
+        "ar": "مرحبا بكم"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Message d'accueil",
+        "en": "Welcome message"
+      }
+    },
+    {
+      "key": "kiosk.idleTimeoutSec",
+      "type": "integer",
+      "default": 30,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Retour à l'accueil après",
+        "en": "Back to the welcome screen after"
+      },
+      "min": 10,
+      "max": 600,
+      "unit": "sec"
+    },
+    {
+      "key": "kiosk.idleScreen",
+      "type": "enum",
+      "default": "logo",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Écran d'accueil",
+        "en": "Welcome screen"
+      },
+      "options": [
+        {
+          "value": "logo",
+          "label": {
+            "fr": "Logo et message",
+            "en": "Logo and message"
+          }
+        },
+        {
+          "value": "background",
+          "label": {
+            "fr": "Image de fond et message",
+            "en": "Background image and message"
+          }
+        },
+        {
+          "value": "services",
+          "label": {
+            "fr": "Directement les services",
+            "en": "Straight to the services"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.showWaitingCount",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Afficher le nombre de personnes en attente",
+        "en": "Show people waiting"
+      }
+    },
+    {
+      "key": "kiosk.showEstimatedWait",
+      "type": "boolean",
+      "default": false,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Afficher l'attente estimée",
+        "en": "Show estimated wait"
       }
     }
   ]

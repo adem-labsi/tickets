@@ -713,6 +713,9 @@ paths:
       description: |
         `null` clears the value at this scope (falls back to the parent scope).
         All changes are validated first; on any error nothing is saved.
+        Rejected: keys with `replacedBy` (deprecated aliases), and for type
+        `asset` an id that does not exist, is of a kind not in `assetKinds`,
+        or (voice packs) speaks another language than `assetLanguage`.
         Emits settings.changed.
       requestBody:
         required: true
@@ -774,7 +777,8 @@ paths:
       summary: Rename / assign playlist / per-display layout (branch_manager+)
       description: |
         `layoutOverrides` may only contain settings whose audience includes
-        `display` (e.g. `display.layout`). Emits playlist.changed when
+        `display` (e.g. `display.layout`), except asset settings and deprecated
+        keys. Values are validated like PATCH /settings. Emits playlist.changed when
         playlistId changes; sends the display a fresh snapshot when
         layoutOverrides change.
       requestBody:

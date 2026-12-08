@@ -575,6 +575,65 @@ test('assets: upload by kind, type sniffed from content, served with ETag and Ra
   assert.equal((await fetch(srv.url + logo.body.url, { headers: { range: 'bytes=0-4' } })).status, 206);
 });
 
+test('branding settings: asset settings declare kinds, deprecated keys point to a live key of the same type', () => {
+  const defs = new Map(settingsRegistry.settings.map((d) => [d.key, d]));
+  for (const d of defs.values()) {
+    if (d.type === 'asset') {
+      assert.ok(d.assetKinds?.length, `${d.key} needs assetKinds`);
+      assert.equal(d.default, null, `${d.key}: an asset setting defaults to none`);
+    }
+    if (d.assetKinds?.includes('voicePack')) assert.ok(d.assetLanguage, `${d.key} needs assetLanguage`);
+    if (d.replacedBy) {
+      const r = defs.get(d.replacedBy);
+      assert.ok(r && !r.replacedBy, `${d.key} → ${d.replacedBy}`);
+      assert.equal(r.type, d.type);
+      assert.ok(d.scopes.every((sc) => r.scopes.includes(sc)), `${d.replacedBy} must cover the scopes of ${d.key}`);
+    }
+  }
+});
+
+test('theme colours reach every device; the old display colours follow them', async () => {
+  const tv = await display('hall');
+  await tv.type('snapshot');
+  const kiosk = await connect('kiosk');
+  const ks = await kiosk.type('snapshot');
+  assert.ok('theme.primary' in ks.data.settings && 'kiosk.template' in ks.data.settings);
+  assert.ok(!('display.layout' in ks.data.settings), 'kiosk does not get display settings');
+  assert.equal((await setSettings({ 'theme.primary': '#123456' })).status, 200);
+  const ch = await tv.type('settings.changed');
+  assert.equal(ch.data.effective['theme.primary'], '#123456');
+  assert.equal(ch.data.effective['display.primaryColor'], '#123456', 'deprecated alias follows theme.primary');
+  assert.equal((await kiosk.type('settings.changed')).data.effective['theme.primary'], '#123456');
+
+  const dep = await setSettings({ 'display.primaryColor': '#000000' });
+  assert.equal(dep.status, 400);
+  assert.match(dep.body.error.details.join(), /set theme.primary instead/);
+  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.primaryColor': '#000000' } } })).status, 400);
+  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.layout': 'nope' } } })).status, 400, 'override values are validated');
+  tv.close();
+  kiosk.close();
+});
+
+test('asset settings: kind and language are checked, and the asset is then in use', async () => {
+  const logo = (await upload({ kind: 'logo' }, SVG)).body;
+  const font = (await upload({ kind: 'font' }, TTF)).body;
+  const fr = (await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr'))).body;
+  const global = (values) => api('PATCH', '/settings', { body: { scope: 'global', values } });
+  assert.equal((await global({ 'brand.logo': font.id })).status, 400, 'a font is not a logo');
+  assert.equal((await global({ 'brand.logo': 'ast_missing' })).status, 400);
+  assert.equal((await global({ 'announcement.voicePack.ar': fr.id })).status, 400, 'French pack in the Arabic slot');
+  assert.equal((await setSettings({ 'brand.logo': logo.id })).status, 400, 'brand is bank-wide only');
+  const r = await global({ 'brand.logo': logo.id, 'brand.fontLatin': font.id, 'announcement.voicePack.fr': fr.id, 'brand.name': { fr: 'Banque Démo', ar: 'بنك' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.effective['brand.logo'], logo.id);
+  const del = await api('DELETE', `/assets/${logo.id}`);
+  assert.equal(del.status, 409);
+  assert.deepEqual(del.body.error.details, [{ setting: 'brand.logo', scope: 'global', scopeId: null }]);
+  await global({ 'brand.logo': null });
+  assert.equal((await api('DELETE', `/assets/${logo.id}`)).status, 204);
+  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'brand.logo': font.id } } })).status, 400, 'no per-display branding');
+});
+
 test('assets: voice packs are checked against pack.json', async () => {
   assert.equal((await upload({ kind: 'voicePack' }, voicePack('fr'))).status, 400, 'language required');
   const wrongLang = await upload({ kind: 'voicePack', language: 'ar' }, voicePack('fr'));

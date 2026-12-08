@@ -733,6 +733,10 @@
             "$ref": "#/$defs/AssetKind"
           }
         },
+        "assetLanguage": {
+          "description": "For type asset with assetKinds [voicePack]: the asset's language must be this one",
+          "$ref": "#/$defs/Lang"
+        },
         "min": {
           "type": "number"
         },
@@ -764,6 +768,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "replacedBy": {
+          "type": "string",
+          "description": "Deprecated key kept for older clients. Its effective value is always the effective value of this key; it cannot be set (PATCH /settings and layoutOverrides reject it), and the dashboard hides it."
         }
       },
       "additionalProperties": false

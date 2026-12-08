@@ -77,11 +77,12 @@ Each bank chooses one, and can override it per service:
 
 ## 5. Settings (what the admin chooses)
 
-- Definitions are in `settings.json` (49 settings) and served by `GET /settings/schema`. **The dashboard builds its forms from this list.**
+- Definitions are in `settings.json` (80 settings) and served by `GET /settings/schema`. **The dashboard builds its forms from this list.**
 - **Resolution order:** service → branch → global → default.
 - **`audience`** controls who receives a value. **`dependsOn`** hides fields that don't apply.
 - **`PATCH /settings` is atomic.** Sending `null` clears a value at that scope.
-- **Per-display overrides:** each display can override `display.*` and `announcement.*` through `layoutOverrides`. Example: the hall screen uses `adsLeft`, the floor-1 screen uses `callsOnly`.
+- **Deprecated keys** carry `replacedBy`: they always read the new key's value and cannot be set. `display.primaryColor` / `display.accentColor` now follow `theme.primary` / `theme.accent`.
+- **Per-display overrides:** each display can override `display.*` and `announcement.*` through `layoutOverrides` (not assets, not deprecated keys). Example: the hall screen uses `adsLeft`, the floor-1 screen uses `callsOnly`.
 
 | Group | Highlights |
 |---|---|
@@ -89,11 +90,14 @@ Each bank chooses one, and can override it per service:
 | `numbering.*` | Start number, digits, daily reset, max per day (per service) |
 | `priority.*` | none / categories (by weight) / 1 priority every N |
 | `transfer.*` | Allowed or not, front or back of the target queue |
-| `announcement.*` | Chime + voice; languages **and their order** (ar/fr/en); repeat; say the counter number or not; volume; ad volume during the announcement |
+| `announcement.*` | Chime + voice; languages **and their order** (ar/fr/en); repeat; say the counter number or not; volume; ad volume during the announcement; an uploaded **voice pack per language** |
 | `display.*` | **Layout** (`adsLeft`, `adsRight`, `adsTop`, `adsFullscreen`, `callsOnly`); last call **per service** or last N; languages; side-by-side or alternating; digits; colors; ticker; clock |
-| `ticket.*` | Printed languages (**FR/EN only, never Arabic**), position, estimated wait, header and footer |
+| `ticket.*` | Printed languages (**FR/EN only, never Arabic**), position, estimated wait, header and footer; logo, paper width (58/80 mm), **which blocks and in what order**, QR code content |
 | `hours.*` | Weekly hours (several ranges per day), holidays, enforcement, stop issuing N minutes before closing |
 | `dayClose.*` | Auto-close time, what happens to unserved tickets |
+| `brand.*` | Bank name, colour and light logos, background image, fonts for Latin and Arabic text (bank-wide) |
+| `theme.*` | The full palette every app uses: primary, accent, background, surface, text colours, success/warning/danger |
+| `kiosk.*` | Layout template (grid, list, large buttons), languages and default, welcome message and screen, idle timeout, waiting count / estimated wait on buttons |
 | `retention.*` | Days to keep tickets and the audit log (0 = forever) |
 
 ## 5b. Client branding (Constitution Principle VI)
@@ -105,6 +109,8 @@ One installation serves one bank, and the same build serves every bank. Nothing 
   - A voice pack is a zip with `pack.json` at its root, in the same format as `tv-display/voice/<lang>/pack.json`. The server rejects it if `lang` differs from the upload's `language` or if a listed clip is missing.
   - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`).
   - Every snapshot carries `assets`; `assets.changed` sends the new full list to every branch.
+- **Settings** hold the rest: `brand.*`, `theme.*`, `kiosk.*`, the `ticket.*` template and `announcement.voicePack.*` (see section 5). Apps take every colour, font, logo and layout choice from them.
+- **Layout templates** are built into the apps once and picked by a setting: `display.layout` for the TV, `kiosk.template` for the kiosk.
 
 ## 6. Authentication and roles
 
