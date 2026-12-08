@@ -112,14 +112,14 @@ SettingsForm {
 
 ## 6. Branding (US5)
 
-- **Theme draft**: `theme.*`, `brand.*` effective values + edits; feeds the previews.
-- **Contrast warning**: `{ fg: key, bg: key, ratio: number, screens: SettingAudience[] }`
+- **Theme draft** (`ThemeDraft`): `theme.*`, `brand.*` effective values + edits; feeds the previews.
+- **Contrast warning** (`ContrastWarning`): `{ fg: key, bg: key, ratio: number, screens: SettingAudience[] }`
   for each checked pair with `ratio < 4.5` (research R12). Never blocks saving.
 - **Asset**: contract `Asset`, plus `references: AssetReference[]` computed per R16.
   `AssetReference` (CR-2): `{ kind: 'setting', key, scope, scopeId } | { kind: 'service',
   serviceId }`. Delete is offered only when `references` is empty; a `409 asset_in_use`
   still shows the server's list.
-- **Upload**: `{ file, kind, language?, progress 0..1, state: 'sending'|'done'|'failed'|'cancelled' }`.
+- **Upload** (`Upload`): `{ file, kind, language?, progress 0..1, state: 'sending'|'done'|'failed'|'cancelled' }`.
   Before sending: size ≤ 20 MB, file type plausible for `kind` (logo/logoMono/icon: PNG/SVG;
   ticketLogo: PNG; background: PNG/JPEG; font: TTF/OTF; voicePack: ZIP + language).
 
@@ -143,9 +143,9 @@ that language (one language).
 ## 8. Kiosk and ticket (US7)
 
 Settings forms (§5) restricted to `kiosk.*` and `ticket.*`, plus:
-- **Ticket blocks**: ordered `ticket.fields` (enumList) edited as a sortable list with
+- **Ticket blocks** (`TicketBlocks`): ordered `ticket.fields` (enumList) edited as a sortable list with
   on/off per block.
-- **QR content**: `ticket.qrContent` with `{variable}` tokens; allowed variables come from the
+- **QR content** (`QrContent`): `ticket.qrContent` with `{variable}` tokens; allowed variables come from the
   definition's `variables` (CR-5); unknown → error listing the allowed ones.
 - **Preview languages**: `ticket.languages ∩ {fr, en}`.
 
@@ -153,14 +153,14 @@ Settings forms (§5) restricted to `kiosk.*` and `ticket.*`, plus:
 
 - **Display**: contract `Display` (+ `isNew`, CR-3); `status`/`lastSeenAt` kept live by the
   branch store. Commands offered only when `status === 'online'`.
-- **Layout override draft**: subset of definitions with `audience ∋ display`, no `asset`
+- **Layout override draft** (`LayoutOverrideDraft`): subset of definitions with `audience ∋ display`, no `asset`
   type, no `replacedBy`; compared with branch effective values to show "same as branch".
 - **Ad**: contract `Ad`; upload state as §6 with 500 MB limit and PNG/JPEG/MP4.
-- **Playlist draft**: `name`, `items: PlaylistItem[]`. Checks: image items need
+- **Playlist draft** (`PlaylistDraft`): `name`, `items: PlaylistItem[]`. Checks: image items need
   `durationSec ≥ 1`; `weight` 1–10; schedule `startDate ≤ endDate`, `startTime < endTime`,
   `daysOfWeek ⊆ 0..6`; ads of the same branch only.
 
-## 10. Voice pack (US9)
+## 10. Voice pack (US9) (`VoicePack`)
 
 - Upload per language with `kind=voicePack`, `language`.
 - **Sample**: `pack.json` + clips read from the zip; sequence per
@@ -182,7 +182,7 @@ StatsQuery { from, to (server-time dates in branch tz), branchId | null,
 - **Empty**: `issued === 0` → "no data" state, no zero charts.
 - Export file name: `tickets-<from>-<to>.<xlsx|csv>` (dates in `YYYY-MM-DD`).
 
-## 12. Audit query (US11)
+## 12. Audit query (US11) (`AuditQuery`)
 
 `{ from, to, userId?, action?, branchId?, cursor }`; pages appended with `nextCursor`
 ("load older"). Entry detail shows `before`/`after` as a key-by-key diff (added, removed,
@@ -191,7 +191,7 @@ changed). Branch managers see only their branches (server-filtered).
 ## 13. Client profile (US12)
 
 - **Export**: `GET /client-profile/export` downloaded as is (server names the file).
-- **Import**: `{ file, preview: ClientProfileChange[] | null, problems: ValidationIssue[] | null,
+- **Import** (`ProfileImport`): `{ file, preview: ClientProfileChange[] | null, problems: ValidationIssue[] | null,
   state: 'idle'|'previewing'|'ready'|'applying'|'done'|'failed' }`.
   1. `POST ?dryRun=true` → `preview` grouped by `type` and `action`;
      all `reuse` / empty → "nothing would change".
