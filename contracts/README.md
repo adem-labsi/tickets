@@ -11,7 +11,7 @@ This folder is the agreement between the **Go backend** and its clients: the Sve
 | `ws-events.schema.json` | WebSocket messages, both directions |
 | `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
 | `strings.json` | Catalog of every customer-facing text (TV, kiosk, printed ticket) with its ar/fr/en default |
-| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 46 contract tests |
+| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 48 contract tests |
 
 ## 1. Deployments: one branch or many
 

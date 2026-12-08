@@ -7,7 +7,7 @@ npm install
 npm start                 # http://localhost:8080, simulator on at x10 speed
 npm start -- --no-sim     # nothing happens unless you call the API
 npm start -- --speed 60   # faster simulated day
-npm test                  # 46 contract tests (every WS message is schema-validated)
+npm test                  # 48 contract tests (every WS message and error body is schema-validated)
 npm run tail -- display   # print live events as a display sees them (or: dashboard, kiosk; --branch br_east)
 npm run burst -- 20 5     # 20 calls within 5 s: tests the display's announcement queue
 ```

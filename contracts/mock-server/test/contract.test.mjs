@@ -109,6 +109,13 @@ test('settings registry is valid and every default passes its own definition', a
   for (const d of settingsRegistry.settings) assert.deepEqual(checkSettingValue(d, d.default), [], d.key);
   const r = await api('GET', '/settings/schema');
   for (const d of r.body.items) ok('SettingDefinition', d);
+  // Staff read setting labels in the dashboard in any of the three languages
+  const missing = [];
+  for (const d of settingsRegistry.settings) {
+    const texts = [['label', d.label], ['description', d.description], ...(d.options ?? []).map((o) => [`option ${o.value}`, o.label])];
+    for (const [what, t] of texts) if (t) for (const lang of ['fr', 'en', 'ar']) if (!t[lang]?.trim()) missing.push(`${d.key} ${what} ${lang}`);
+  }
+  assert.deepEqual(missing, [], 'every label, description and option label has fr, en and ar');
   const tl = r.body.items.find((d) => d.key === 'ticket.languages');
   assert.ok(!tl.options.some((o) => o.value === 'ar'), 'tickets are never printed in Arabic');
 });
