@@ -1,6 +1,6 @@
 // SC-007: for every role, the menu and every page of routes-and-roles.md follow permissions.ts.
 // Later stories extend this file with their action buttons.
-import { can, canOpen, menuFor } from '../../src/lib/auth/permissions';
+import { can, canEditSetting, canOpen, menuFor } from '../../src/lib/auth/permissions';
 import { expect, loginAs, MOCK, test, USERS, type Username } from './fixtures';
 
 const ROUTES = [
@@ -37,6 +37,19 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       await expect(adminRoles, `${role} grant admin roles`).toHaveCount(can(role, 'user.grantAdmin') ? 2 : 0);
       await page.keyboard.press('Escape');
     }
+
+    // US4: every staff role reads settings, admins save them; the bank's look is superadmin's (CR-6).
+    await page.goto('settings/missedCall?branch=br_central');
+    await expect(page.getByTestId('settings-form')).toBeVisible();
+    const policy = page.locator('[name="missedCall.policy"]');
+    if (can(role, 'settings.edit')) await expect(policy, `${role} settings edit`).toBeEnabled();
+    else await expect(policy, `${role} settings edit`).toBeDisabled();
+    await expect(page.getByTestId('settings-save'), `${role} settings save`).toHaveCount(can(role, 'settings.edit') ? 1 : 0);
+    await page.goto('settings/brand?branch=br_central');
+    await expect(page.getByTestId('settings-form')).toBeVisible();
+    const brandName = page.locator('[name="brand.name.fr"]');
+    if (canEditSetting(role, { editRole: 'superadmin' })) await expect(brandName, `${role} brand`).toBeEnabled();
+    else await expect(brandName, `${role} brand`).toBeDisabled();
 
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {

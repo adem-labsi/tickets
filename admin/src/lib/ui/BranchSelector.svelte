@@ -14,8 +14,11 @@
 
   function change(id: string) {
     const path = page.url.pathname.slice(base.length) || '/';
-    const target = routeOf(path)?.branchScoped ? path : '/live';
-    void goto(`${base}${target}?branch=${encodeURIComponent(id)}`);
+    const stay = !!routeOf(path)?.branchScoped;
+    // On the same page, keep its other parameters (the settings level, a filter…).
+    const query = new URLSearchParams(stay ? page.url.searchParams : undefined);
+    query.set('branch', id);
+    void goto(`${base}${stay ? path : '/live'}?${query}`);
   }
 </script>
 
