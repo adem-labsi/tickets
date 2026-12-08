@@ -3,8 +3,9 @@
 //   'event'    { type, id, ts, branchId, data }               → broadcast to the branch's clients
 //   'targeted' { type, ts, branchId, data, to: { client, displayId? } } → no id
 import { EventEmitter } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { settingsRegistry, checkSettingValue } from './contracts.mjs';
+import { unzip } from './zip.mjs';
 
 export class ApiError extends Error {
   constructor(status, code, message, details) {
@@ -22,6 +23,59 @@ export const iso = (ms) => new Date(ms).toISOString();
 const isoOrNull = (ms) => (ms == null ? null : iso(ms));
 export const newId = (prefix) => `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 const DEFAULT_SERVICE_SEC = 240;
+
+// ------------------------------------------------------------------ assets
+/** Allowed file types per asset kind (see AssetKind in models.schema.json) */
+export const ASSET_MIME = {
+  logo: ['image/png', 'image/svg+xml'],
+  logoMono: ['image/png', 'image/svg+xml'],
+  icon: ['image/png', 'image/svg+xml'],
+  ticketLogo: ['image/png'],
+  background: ['image/png', 'image/jpeg'],
+  font: ['font/ttf', 'font/otf'],
+  voicePack: ['application/zip'],
+};
+export const MAX_ASSET = 20 * 1024 * 1024;
+/** File type from the content, never from the client's header or file name */
+export function sniffMime(buf) {
+  const head = buf.subarray(0, 4).toString('hex');
+  if (head === '89504e47') return 'image/png';
+  if (head.startsWith('ffd8ff')) return 'image/jpeg';
+  if (head === '504b0304') return 'application/zip';
+  if (head === '00010000' || head === '74727565') return 'font/ttf'; // 0x00010000 or 'true'
+  if (head === '4f54544f') return 'font/otf'; // 'OTTO'
+  const text = buf.subarray(0, 1024).toString('utf8').trimStart();
+  if (text.startsWith('<') && /<svg[\s>]/.test(text)) return 'image/svg+xml';
+  return null;
+}
+/** Clip file names listed anywhere under pack.json "clips" */
+function clipFiles(node, out = []) {
+  if (typeof node === 'string') out.push(node);
+  else if (node && typeof node === 'object') for (const v of Object.values(node)) clipFiles(v, out);
+  return out;
+}
+/** Voice pack zip: pack.json at the root, matching lang, every listed clip present */
+export function checkVoicePack(buf, language) {
+  let files;
+  try {
+    files = unzip(buf);
+  } catch (e) {
+    return [`not a readable zip: ${e.message}`];
+  }
+  const raw = files.get('pack.json');
+  if (!raw) return ['pack.json missing at the root of the zip'];
+  let pack;
+  try {
+    pack = JSON.parse(raw.toString('utf8'));
+  } catch {
+    return ['pack.json is not valid JSON'];
+  }
+  const errors = [];
+  if (pack.lang !== language) errors.push(`pack.json lang is ${JSON.stringify(pack.lang)}, expected ${language}`);
+  if (!pack.clips || typeof pack.clips !== 'object') errors.push('pack.json has no clips');
+  for (const f of clipFiles(pack.clips)) if (!files.has(f)) errors.push(`missing clip ${f}`);
+  return errors;
+}
 const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 // ====================================================================== Store
@@ -45,6 +99,8 @@ export class Store extends EventEmitter {
     this.users = new Map();
     this.sessions = new Map(); // sessionToken → userId
     this.settingValues = new Map(); // `${scope}|${scopeId ?? ''}|${key}` → { value, updatedAt, updatedBy }
+    this.assets = new Map();
+    this.assetFiles = new Map(); // assetId → Buffer
     this.audit = [];
   }
 
@@ -140,7 +196,7 @@ export class Store extends EventEmitter {
       if (!def) errors.push(`${key}: unknown setting`);
       else if (!def.scopes.includes(scope)) errors.push(`${key}: not settable at scope ${scope}`);
       else if (value !== null) {
-        const e = checkSettingValue(def, value);
+        const e = checkSettingValue(def, value) ?? this.checkAssetRef(def, value);
         if (e) errors.push(e);
       }
     }
@@ -159,6 +215,61 @@ export class Store extends EventEmitter {
       for (const s of this.services.keys()) b.emitQueue(s); // estimates/policies may have changed
     }
     return { values: this.settingsAt(scope, scopeId), effective: this.effectiveSettings('all', scope === 'branch' ? scopeId : null, scope === 'service' ? scopeId : null) };
+  }
+
+  /** For settings of type asset: the id must exist and be of an allowed kind */
+  checkAssetRef(def, value) {
+    if (def.type !== 'asset') return null;
+    const a = this.assets.get(value);
+    if (!a) return `${def.key}: unknown asset ${value}`;
+    if (!def.assetKinds.includes(a.kind)) return `${def.key}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`;
+    return null;
+  }
+
+  // ------------------------------------------------------------------ assets
+  /** Validate and store an asset. Pure data in, no HTTP. Returns the Asset. */
+  addAsset({ id = newId('ast'), kind, name, buffer, language = null }) {
+    if (!ASSET_MIME[kind]) throw bad(`unknown asset kind ${kind}`);
+    if (buffer.length > MAX_ASSET) throw new ApiError(413, 'too_large', 'file exceeds 20 MB');
+    const mimeType = sniffMime(buffer);
+    if (!ASSET_MIME[kind].includes(mimeType)) throw new ApiError(415, 'unsupported_media', `${kind} must be ${ASSET_MIME[kind].join(' or ')}`);
+    if (kind === 'voicePack') {
+      if (!['fr', 'en', 'ar'].includes(language)) throw bad('language (fr, en or ar) is required for a voice pack');
+      const errors = checkVoicePack(buffer, language);
+      if (errors.length) throw bad('invalid voice pack', errors);
+    } else language = null;
+    const asset = {
+      id, kind, name: (name || kind).slice(0, 120), mimeType, sizeBytes: buffer.length,
+      sha256: createHash('sha256').update(buffer).digest('hex'), language,
+      url: `/api/v1/assets/${id}/file`, createdAt: iso(Date.now()),
+    };
+    this.assets.set(id, asset);
+    this.assetFiles.set(id, buffer);
+    return asset;
+  }
+  /** Where an asset is used: settings at any scope, and service icons */
+  assetRefs(id) {
+    const refs = [];
+    for (const [k, v] of this.settingValues) {
+      const [scope, scopeId, key] = k.split('|');
+      if (this.defs.get(key)?.type === 'asset' && v.value === id) refs.push({ setting: key, scope, scopeId: scopeId || null });
+    }
+    for (const s of this.services.values()) if (s.icon === id) refs.push({ service: s.id });
+    return refs;
+  }
+  deleteAsset(id, userId) {
+    const a = this.assets.get(id);
+    if (!a) throw notFound('asset');
+    const refs = this.assetRefs(id);
+    if (refs.length) throw new ApiError(409, 'asset_in_use', 'asset is still referenced', refs);
+    this.assets.delete(id);
+    this.assetFiles.delete(id);
+    this.addAudit(userId, null, 'asset.delete', 'asset', id, a, null);
+    this.emitAssets();
+  }
+  emitAssets() {
+    const assets = [...this.assets.values()];
+    for (const b of this.branches.values()) this.emitEvent(b.id, 'assets.changed', { assets });
   }
 
   /** Display settings with the display's own overrides applied */
@@ -725,6 +836,7 @@ export class Branch {
       queues: this.activeServiceIds().map((s) => this.queueSummary(s)),
       recentCalls: this.recentCalls,
       settings: client === 'display' ? this.store.displaySettings(this.id, display) : this.store.effectiveSettings(client, this.id),
+      assets: [...this.store.assets.values()],
     };
     if (client === 'dashboard') snap.displays = [...this.displays.values()];
     if (client === 'display' && display) {

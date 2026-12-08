@@ -44,7 +44,8 @@
         "counters",
         "queues",
         "recentCalls",
-        "settings"
+        "settings",
+        "assets"
       ],
       "properties": {
         "lastEventId": {
@@ -94,6 +95,13 @@
         "settings": {
           "$ref": "models.schema.json#/$defs/EffectiveSettings",
           "description": "Branch-level effective values, filtered by the client's audience"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Asset"
+          },
+          "description": "All assets of the bank. Devices download the ones their settings reference and cache them by sha256."
         },
         "display": {
           "$ref": "models.schema.json#/$defs/Display",
@@ -164,6 +172,9 @@
         },
         {
           "$ref": "#/$defs/msg.settings.changed"
+        },
+        {
+          "$ref": "#/$defs/msg.assets.changed"
         },
         {
           "$ref": "#/$defs/msg.day.closed"
@@ -772,6 +783,51 @@
             },
             "effective": {
               "$ref": "models.schema.json#/$defs/EffectiveSettings"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.assets.changed": {
+      "description": "The bank's asset list changed (upload or delete). Sent to every branch. data.assets is the full new list; devices fetch files whose sha256 they do not have and may drop the others.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "assets.changed"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "assets"
+          ],
+          "properties": {
+            "assets": {
+              "type": "array",
+              "items": {
+                "$ref": "models.schema.json#/$defs/Asset"
+              }
             }
           },
           "additionalProperties": false

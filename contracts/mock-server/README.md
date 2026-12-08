@@ -7,7 +7,7 @@ npm install
 npm start                 # http://localhost:8080, simulator on at x10 speed
 npm start -- --no-sim     # nothing happens unless you call the API
 npm start -- --speed 60   # faster simulated day
-npm test                  # 33 contract tests (every WS message is schema-validated)
+npm test                  # 37 contract tests (every WS message is schema-validated)
 npm run tail -- display   # print live events as a display sees them (or: dashboard, kiosk; --branch br_east)
 npm run burst -- 20 5     # 20 calls within 5 s: tests the display's announcement queue
 ```
@@ -46,7 +46,8 @@ Requires Node 22 or newer. Run `npm run lint:openapi` to lint `openapi.yaml` wit
 
 ```
 src/contracts.mjs   loads ../*.json schemas, validators (Ajv)
-src/state.mjs       Store (bank-wide) + Branch: queue logic, policies, hours, settings, stats  ← reference for the Go backend
+src/state.mjs       Store (bank-wide) + Branch: queue logic, policies, hours, settings, assets, stats  ← reference for the Go backend
+src/zip.mjs         tiny ZIP writer/reader (Excel export, voice packs)
 src/xlsx.mjs        minimal Excel writer for /stats/export
 src/http.mjs        REST routes, auth, roles
 src/ws.mjs          WebSocket hub (snapshot, event ids, per-branch delivery, display registration)
@@ -59,5 +60,5 @@ test/               contract tests
 
 - **Everything is in memory**, so it is lost on restart.
 - **Timers are compressed** by `--speed`. Grace periods and auto-recall intervals run faster, and so does the simulated day.
-- **Uploads are not checked for codec.** Uploaded videos are not probed, so any MP4 is accepted.
+- **Uploads are not checked for codec.** Uploaded videos are not probed, so any MP4 is accepted. Asset types are only sniffed from the first bytes; fonts and images are not parsed, and voice clips are not checked to be valid WAV.
 - **Retention settings are stored but not enforced.**

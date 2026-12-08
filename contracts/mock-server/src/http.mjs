@@ -1,7 +1,7 @@
 // REST API of the mock (see ../../openapi.yaml). Tiny router, no framework.
 import { randomUUID } from 'node:crypto';
 import busboy from 'busboy';
-import { ApiError, newId } from './state.mjs';
+import { ApiError, newId, MAX_ASSET } from './state.mjs';
 import { addAd } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
 import { settingsRegistry, validateModel } from './contracts.mjs';
@@ -58,6 +58,49 @@ const page = (list, q) => {
   return { items: list.slice(offset, offset + limit), nextCursor: offset + limit < list.length ? String(offset + limit) : null };
 };
 
+/** Parse a multipart upload with one file field. Resolves { fields, file }. */
+function readMultipart(req, limit, tooLarge) {
+  return new Promise((resolve, reject) => {
+    let bb;
+    try {
+      bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: limit } });
+    } catch {
+      return reject(bad('multipart/form-data expected'));
+    }
+    const fields = {};
+    let file = null;
+    let error = null;
+    bb.on('field', (k, v) => (fields[k] = v));
+    bb.on('file', (name, stream, info) => {
+      const chunks = [];
+      stream.on('data', (c) => chunks.push(c));
+      stream.on('limit', () => (error = new ApiError(413, 'too_large', tooLarge)));
+      stream.on('end', () => (file = { buffer: Buffer.concat(chunks), mimeType: info.mimeType, filename: info.filename }));
+    });
+    bb.on('error', () => reject(bad('bad multipart body')));
+    bb.on('close', () => {
+      if (error) return reject(error);
+      if (!file) return reject(bad('file field required'));
+      resolve({ fields, file });
+    });
+    req.pipe(bb);
+  });
+}
+/** Serve a stored file with ETag (= sha256) and Range support */
+function sendFile(req, res, buf, { sha256, mimeType }) {
+  const etag = `"${sha256}"`;
+  const base = { etag, 'accept-ranges': 'bytes', 'content-type': mimeType, 'cache-control': 'private, max-age=31536000, immutable' };
+  if (req.headers['if-none-match'] === etag) return void res.writeHead(304, base).end();
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (m && (m[1] || m[2])) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
+    if (start > end || start >= buf.length) return void res.writeHead(416, { 'content-range': `bytes */${buf.length}` }).end();
+    return void res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${buf.length}`, 'content-length': end - start + 1 }).end(buf.subarray(start, end + 1));
+  }
+  res.writeHead(200, { ...base, 'content-length': buf.length }).end(buf);
+}
+
 /** Logged-in user from the session cookie, or null. Displays and kiosks are anonymous. */
 export function sessionUser(store, req) {
   const sid = parseCookies(req.headers.cookie).bq_session;
@@ -113,6 +156,10 @@ export function createApi(store, hub, { mockControls }) {
     const v = map.get(id);
     if (!v) throw new ApiError(404, 'not_found', `${what} not found`);
     return v;
+  };
+  const checkIcon = (icon) => {
+    if (icon == null) return;
+    if (store.assets.get(icon)?.kind !== 'icon') throw bad(`icon ${icon} is not an asset of kind icon`);
   };
   const checkBranchIds = (ids = []) => {
     for (const id of ids) if (!store.branches.has(id)) throw bad(`unknown branch ${id}`);
@@ -172,8 +219,9 @@ export function createApi(store, hub, { mockControls }) {
   route('GET', '/services', () => [200, { items: [...store.services.values()].sort((a, b) => a.sortOrder - b.sortOrder) }], { public: true });
   route('POST', '/services', async (req, res, p, q, who) => {
     const body = validate('ServiceInput', await readJson(req));
+    checkIcon(body.icon);
     if ([...store.services.values()].some((s) => s.code === body.code)) throw new ApiError(409, 'duplicate_code', 'service code already used');
-    const s = { id: newId('svc'), active: true, sortOrder: store.services.size, color: null, ...body };
+    const s = { id: newId('svc'), active: true, sortOrder: store.services.size, color: null, icon: null, ...body };
     store.services.set(s.id, s);
     store.addAudit(uid(who), null, 'service.create', 'service', s.id, null, s);
     for (const b of store.branches.values()) b.emitQueue(s.id);
@@ -184,6 +232,7 @@ export function createApi(store, hub, { mockControls }) {
     const s = must(store.services, p.serviceId, 'service');
     const body = await readJson(req);
     validate('ServiceInput', { code: s.code, name: s.name, ...body });
+    checkIcon(body.icon);
     if (body.code && [...store.services.values()].some((x) => x.code === body.code && x.id !== s.id)) throw new ApiError(409, 'duplicate_code', 'service code already used');
     const before = { ...s };
     Object.assign(s, body);
@@ -397,46 +446,20 @@ export function createApi(store, hub, { mockControls }) {
 
   // ---------------------------------------------------------------- ads & playlists (per branch)
   route('GET', '/ads', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).ads.values()] }]);
-  route('POST', '/ads', (req, res, p, q, who) =>
-    new Promise((resolve, reject) => {
-      let bb;
-      try {
-        bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: MAX_UPLOAD } });
-      } catch {
-        return reject(bad('multipart/form-data expected'));
-      }
-      const fields = {};
-      let file = null;
-      let error = null;
-      bb.on('field', (k, v) => (fields[k] = v));
-      bb.on('file', (name, stream, info) => {
-        const chunks = [];
-        stream.on('data', (c) => chunks.push(c));
-        stream.on('limit', () => (error = new ApiError(413, 'too_large', 'file exceeds 500 MB')));
-        stream.on('end', () => (file = { buffer: Buffer.concat(chunks), mimeType: info.mimeType, filename: info.filename }));
-      });
-      bb.on('error', () => reject(bad('bad multipart body')));
-      bb.on('close', () => {
-        try {
-          if (error) throw error;
-          const b = branchFor(who, fields.branchId || q.branchId);
-          if (!file) throw bad('file field required');
-          if (!['image/png', 'image/jpeg', 'video/mp4'].includes(file.mimeType)) throw new ApiError(415, 'unsupported_media', 'only video/mp4, image/png, image/jpeg');
-          const ad = addAd(b, {
-            id: newId('ad'),
-            title: fields.title || file.filename || 'ad',
-            mimeType: file.mimeType,
-            buffer: file.buffer,
-            durationSec: fields.durationSec ? Number(fields.durationSec) : null,
-          });
-          b.audit(uid(who), 'ad.create', 'ad', ad.id, null, ad);
-          resolve([201, ad]);
-        } catch (e) {
-          reject(e);
-        }
-      });
-      req.pipe(bb);
-    }), { role: 'branch_manager' });
+  route('POST', '/ads', async (req, res, p, q, who) => {
+    const { fields, file } = await readMultipart(req, MAX_UPLOAD, 'file exceeds 500 MB');
+    const b = branchFor(who, fields.branchId || q.branchId);
+    if (!['image/png', 'image/jpeg', 'video/mp4'].includes(file.mimeType)) throw new ApiError(415, 'unsupported_media', 'only video/mp4, image/png, image/jpeg');
+    const ad = addAd(b, {
+      id: newId('ad'),
+      title: fields.title || file.filename || 'ad',
+      mimeType: file.mimeType,
+      buffer: file.buffer,
+      durationSec: fields.durationSec ? Number(fields.durationSec) : null,
+    });
+    b.audit(uid(who), 'ad.create', 'ad', ad.id, null, ad);
+    return [201, ad];
+  }, { role: 'branch_manager' });
   route('DELETE', '/ads/{adId}', (req, res, p, q, who) => {
     const [b, ad] = owned(who, 'ads', p.adId, 'ad');
     if ([...b.playlists.values()].some((pl) => pl.items.some((i) => i.adId === ad.id))) throw new ApiError(409, 'ad_in_use', 'ad is used in a playlist');
@@ -447,18 +470,23 @@ export function createApi(store, hub, { mockControls }) {
   }, { role: 'branch_manager' });
   route('GET', '/ads/{adId}/file', (req, res, p) => {
     const [b, ad] = store.owner('ads', p.adId, 'ad');
-    const buf = b.adFiles.get(ad.id);
-    const etag = `"${ad.sha256}"`;
-    const base = { etag, 'accept-ranges': 'bytes', 'content-type': ad.mimeType, 'cache-control': 'private, max-age=31536000, immutable' };
-    if (req.headers['if-none-match'] === etag) return void res.writeHead(304, base).end();
-    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-    if (m && (m[1] || m[2])) {
-      const start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
-      const end = m[1] && m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
-      if (start > end || start >= buf.length) return void res.writeHead(416, { 'content-range': `bytes */${buf.length}` }).end();
-      return void res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${buf.length}`, 'content-length': end - start + 1 }).end(buf.subarray(start, end + 1));
-    }
-    res.writeHead(200, { ...base, 'content-length': buf.length }).end(buf);
+    sendFile(req, res, b.adFiles.get(ad.id), ad);
+  }, { public: true });
+
+  // ---------------------------------------------------------------- assets (bank-wide client branding)
+  route('GET', '/assets', (req, res, p, q) => [200, { items: [...store.assets.values()].filter((a) => !q.kind || a.kind === q.kind) }]);
+  route('POST', '/assets', async (req, res, p, q, who) => {
+    const { fields, file } = await readMultipart(req, MAX_ASSET, 'file exceeds 20 MB');
+    const asset = store.addAsset({ kind: fields.kind, name: fields.name || file.filename, buffer: file.buffer, language: fields.language || null });
+    store.addAudit(uid(who), null, 'asset.create', 'asset', asset.id, null, asset);
+    store.emitAssets();
+    return [201, asset];
+  }, { role: 'bank_admin' });
+  route('GET', '/assets/{assetId}', (req, res, p) => [200, must(store.assets, p.assetId, 'asset')]);
+  route('DELETE', '/assets/{assetId}', (req, res, p, q, who) => (store.deleteAsset(p.assetId, uid(who)), [204]), { role: 'bank_admin' });
+  route('GET', '/assets/{assetId}/file', (req, res, p) => {
+    const a = must(store.assets, p.assetId, 'asset');
+    sendFile(req, res, store.assetFiles.get(a.id), a);
   }, { public: true });
 
   const checkPlaylistItems = (b, items = []) => {

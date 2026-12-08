@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { startServer } from '../src/server.mjs';
-import { DEV_DISPLAYS } from '../src/seed.mjs';
+import { DEV_DISPLAYS, makePng } from '../src/seed.mjs';
+import { zip } from '../src/zip.mjs';
 import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry } from '../src/contracts.mjs';
 
 const SPEED = 600; // 1 min grace → 100 ms
@@ -529,6 +530,100 @@ test('ad upload, playlist weights and schedules', async () => {
   assert.equal(ch.data.playlist.items[0].weight, 3);
   assert.deepEqual(ch.data.playlist.items[0].schedule, morning);
   tv.close();
+});
+
+// ------------------------------------------------------------------ client branding (Principle VI)
+const PNG = makePng(64, 32, [200, 30, 30]);
+const SVG = Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+const TTF = Buffer.concat([Buffer.from([0, 1, 0, 0]), Buffer.alloc(60)]);
+const voicePack = (lang, { drop } = {}) => {
+  const clips = { ticket: 'ticket.wav', counter: 'counter.wav', number: { 1: 'n1.wav' } };
+  const files = [['pack.json', JSON.stringify({ lang, clips })], ['ticket.wav', 'RIFF'], ['counter.wav', 'RIFF'], ['n1.wav', 'RIFF']];
+  return zip(files.filter(([n]) => n !== drop));
+};
+/** Multipart upload; the declared type is deliberately generic: the server sniffs the content */
+async function upload(fields, buffer, { as = 'admin', filename = 'file.bin' } = {}) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append('file', new Blob([buffer], { type: 'application/octet-stream' }), filename);
+  const r = await fetch(`${srv.url}/api/v1/assets`, { method: 'POST', headers: { cookie: await login(as) }, body: form });
+  return { status: r.status, body: await r.json() };
+}
+
+test('assets: upload by kind, type sniffed from content, served with ETag and Range', async () => {
+  const logo = await upload({ kind: 'logo', name: 'Logo couleur' }, SVG);
+  assert.equal(logo.status, 201, JSON.stringify(logo.body));
+  ok('Asset', logo.body);
+  assert.equal(logo.body.mimeType, 'image/svg+xml');
+  assert.equal(logo.body.language, null);
+  const font = await upload({ kind: 'font' }, TTF, { filename: 'Brand.ttf' });
+  assert.equal(font.status, 201);
+  assert.equal(font.body.mimeType, 'font/ttf');
+  assert.equal(font.body.name, 'Brand.ttf', 'name defaults to the file name');
+
+  assert.equal((await upload({ kind: 'font' }, PNG)).status, 415, 'a PNG is not a font');
+  assert.equal((await upload({ kind: 'ticketLogo' }, SVG)).status, 415, 'ticket logos are PNG only');
+  assert.equal((await upload({ kind: 'nope' }, PNG)).status, 400);
+  assert.equal((await upload({ kind: 'logo' }, PNG, { as: 'manager' })).status, 403, 'bank_admin+ only');
+
+  const list = await api('GET', '/assets?kind=font');
+  assert.deepEqual(list.body.items.map((a) => a.id), [font.body.id]);
+  const file = await fetch(srv.url + logo.body.url);
+  const buf = Buffer.from(await file.arrayBuffer());
+  assert.equal(createHash('sha256').update(buf).digest('hex'), logo.body.sha256);
+  assert.equal((await fetch(srv.url + logo.body.url, { headers: { 'if-none-match': file.headers.get('etag') } })).status, 304);
+  assert.equal((await fetch(srv.url + logo.body.url, { headers: { range: 'bytes=0-4' } })).status, 206);
+});
+
+test('assets: voice packs are checked against pack.json', async () => {
+  assert.equal((await upload({ kind: 'voicePack' }, voicePack('fr'))).status, 400, 'language required');
+  const wrongLang = await upload({ kind: 'voicePack', language: 'ar' }, voicePack('fr'));
+  assert.equal(wrongLang.status, 400);
+  assert.match(wrongLang.body.error.details.join(), /expected ar/);
+  const missing = await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr', { drop: 'n1.wav' }));
+  assert.equal(missing.status, 400);
+  assert.deepEqual(missing.body.error.details, ['missing clip n1.wav']);
+  assert.equal((await upload({ kind: 'voicePack', language: 'fr' }, PNG)).status, 415);
+  const okPack = await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr'));
+  assert.equal(okPack.status, 201, JSON.stringify(okPack.body));
+  assert.equal(okPack.body.language, 'fr');
+});
+
+test('assets reach devices in the snapshot and through assets.changed', async () => {
+  const tv = await display('hall');
+  const snap = await tv.type('snapshot');
+  const before = snap.data.assets.length;
+  const kiosk = await connect('kiosk', { branchId: E });
+  await kiosk.type('snapshot');
+  const icon = (await upload({ kind: 'icon' }, PNG)).body;
+  const ev = await tv.type('assets.changed');
+  assert.equal(ev.data.assets.length, before + 1);
+  assert.ok(ev.data.assets.some((a) => a.id === icon.id));
+  await kiosk.type('assets.changed'); // bank-wide: every branch hears it
+  await api('DELETE', `/assets/${icon.id}`);
+  const gone = await tv.type('assets.changed');
+  assert.ok(!gone.data.assets.some((a) => a.id === icon.id));
+  assertIdsIncrease(tv.messages);
+  tv.close();
+  kiosk.close();
+});
+
+test('assets in use cannot be deleted; service icons must be icons', async () => {
+  const icon = (await upload({ kind: 'icon' }, SVG)).body;
+  const logo = (await upload({ kind: 'logo' }, SVG)).body;
+  assert.equal((await api('PATCH', '/services/svc_cash', { body: { icon: logo.id } })).status, 400, 'a logo is not an icon');
+  const svc = await api('PATCH', '/services/svc_cash', { body: { icon: icon.id } });
+  assert.equal(svc.status, 200);
+  ok('Service', svc.body);
+  const del = await api('DELETE', `/assets/${icon.id}`);
+  assert.equal(del.status, 409);
+  assert.equal(del.body.error.code, 'asset_in_use');
+  assert.deepEqual(del.body.error.details, [{ service: 'svc_cash' }]);
+  await api('PATCH', '/services/svc_cash', { body: { icon: null } });
+  assert.equal((await api('DELETE', `/assets/${icon.id}`)).status, 204);
+  assert.equal((await api('GET', `/assets/${icon.id}`)).status, 404);
+  const audit = (await api('GET', '/audit?action=asset.delete')).body.items;
+  assert.equal(audit[0].entityId, icon.id);
 });
 
 // ------------------------------------------------------------------ load

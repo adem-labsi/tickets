@@ -89,6 +89,9 @@ export function checkSettingValue(def, value) {
       }
       return null;
     }
+    case 'asset':
+      // Existence and kind are checked by the store, which knows the assets.
+      return value === null || (typeof value === 'string' && value.length > 0) ? null : fail('expected an asset id or null');
     case 'holidays': {
       const r = validateModel('Holidays', value);
       return r.ok ? null : fail(r.errors);

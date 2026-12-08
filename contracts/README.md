@@ -7,16 +7,16 @@ This folder is the agreement between the **Go backend** and its clients: the Sve
 | File | What it is |
 |---|---|
 | `models.schema.json` | Domain objects (Ticket, Counter, Branch, …), JSON Schema 2020-12. **Single source of truth.** |
-| `openapi.yaml` | REST API (OpenAPI 3.1, 66 operations). Its `$ref`s point into `models.schema.json`. |
+| `openapi.yaml` | REST API (OpenAPI 3.1, 71 operations). Its `$ref`s point into `models.schema.json`. |
 | `ws-events.schema.json` | WebSocket messages, both directions |
 | `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
-| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 33 contract tests |
+| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 37 contract tests |
 
 ## 1. Deployments: one branch or many
 
 Some banks run **a server in each branch**; others run **one central server** that all branches connect to. The same API covers both:
 
-- **Bank-wide:** services, priority categories, users, settings (global and per-service scopes).
+- **Bank-wide:** services, priority categories, users, settings (global and per-service scopes), branding assets.
 - **Per branch:** counters, tickets, queues, displays, ads, playlists, and settings at the branch scope.
 - **`branchId` on branch-scoped lists** (`?branchId=`). It is required only when the server hosts more than one branch, so a single-branch server works without it.
 - **User access:** each user has `branchIds`. Empty means all branches (bank admins). The dashboard's branch selector lists `GET /branches`, which is already filtered to what the user can access.
@@ -35,10 +35,11 @@ Some banks run **a server in each branch**; others run **one central server** th
    - `snapshot.data.lastEventId` = the last event already included. Drop events with `id <= lastEventId`.
    - Every reconnect gets a fresh snapshot, so there's no replay logic.
    - *Go note:* assign ids in the single hub goroutine after commit, not from a Postgres sequence. Sequence values can commit out of order.
-4. **Targeted messages have no `id`:** `playlist.changed`, `display.command`, `display.status`, `pong`, `error`.
-5. **Envelope:** `{ "v": 1, "type": "...", "id": 42, "ts": "RFC3339", "branchId": "...", "data": { … } }`.
-6. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
-7. **Time: there is no NTP** (timesyncd is disabled). The server clock is the only reference.
+4. **Bank-wide changes** (`settings.changed` at global scope, `assets.changed`) are sent to every branch, each with its own `id`.
+5. **Targeted messages have no `id`:** `playlist.changed`, `display.command`, `display.status`, `pong`, `error`.
+6. **Envelope:** `{ "v": 1, "type": "...", "id": 42, "ts": "RFC3339", "branchId": "...", "data": { … } }`.
+7. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
+8. **Time: there is no NTP** (timesyncd is disabled). The server clock is the only reference.
    - Every timestamp is set by the server.
    - Displays use `snapshot.serverTime` and `pong.serverTime` to correct their clock for the on-screen time and for ad schedules.
    - The admin should be able to see the server time (and fix it in the wizard).
@@ -95,6 +96,16 @@ Each bank chooses one, and can override it per service:
 | `dayClose.*` | Auto-close time, what happens to unserved tickets |
 | `retention.*` | Days to keep tickets and the audit log (0 = forever) |
 
+## 5b. Client branding (Constitution Principle VI)
+
+One installation serves one bank, and the same build serves every bank. Nothing client-specific is in code: it is all data the admin sets.
+
+- **Assets** (`/assets`) are the bank's files: `logo`, `logoMono`, `ticketLogo`, `icon`, `background`, `font`, `voicePack`.
+  - The server detects the file type from the content and checks it against the kind (see `AssetKind`). Max 20 MB.
+  - A voice pack is a zip with `pack.json` at its root, in the same format as `tv-display/voice/<lang>/pack.json`. The server rejects it if `lang` differs from the upload's `language` or if a listed clip is missing.
+  - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`).
+  - Every snapshot carries `assets`; `assets.changed` sends the new full list to every branch.
+
 ## 6. Authentication and roles
 
 **Who authenticates how:**
@@ -114,7 +125,7 @@ Each bank chooses one, and can override it per service:
 | `viewer` | Read live state and stats of their branches |
 | `agent` | Counter actions on **their own** counter only |
 | `branch_manager` | All counters of their branches, queue reset, displays, ads, playlists, audit |
-| `bank_admin` | + branches, services, counters, priority categories, users, settings, **per-agent stats**, agent column in exports |
+| `bank_admin` | + branches, services, counters, priority categories, users, settings, branding assets, **per-agent stats**, agent column in exports |
 | `superadmin` | + create other admins (us, the vendor) |
 
 ## 7. Notes for clients
@@ -127,6 +138,7 @@ Each bank chooses one, and can override it per service:
   - Download each `ad.url` to disk, keyed by `ad.sha256`, and verify the hash. Downloads support `ETag`/`304` and `Range`.
   - Play only from the cache, so ads continue when the server is down.
   - Build each cycle from `weight` (an item with weight 3 plays 3 times per cycle, spread out) and `schedule` (dates, weekdays, time window). Evaluate both with server-corrected time.
+- **Branding assets:** cache the files your settings reference (logo, fonts, voice packs) the same way as ads: keyed by `sha256`, verified, used from disk. On `assets.changed`, fetch what is new.
 - **Key:** use a stable `displayKey`, e.g. `/etc/machine-id` plus the output name (`HDMI-A-1`).
 - **Reconnect:** keep the last state, show an "offline" dot, reconnect with backoff (1 s → 30 s), then use the fresh snapshot.
 

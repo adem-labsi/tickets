@@ -18,7 +18,7 @@ info:
       the branch LAN, HDMI-connected); endpoints they use are marked
       `security: []`. They identify by `branchId` (+ `displayKey` for displays).
     - One server can host one branch (branch server) or many (central server).
-      Bank-wide: services, priority categories, users, settings.
+      Bank-wide: services, priority categories, users, settings, texts, assets.
       Per branch: counters, tickets, queues, displays, ads, playlists.
       Branch-scoped lists take `?branchId=`; it is required when the server
       hosts more than one branch. Users only see the branches in their
@@ -43,6 +43,8 @@ tags:
   - name: settings
   - name: displays
   - name: ads
+  - name: assets
+    description: Client branding files (Constitution Principle VI)
   - name: stats
   - name: audit
   - name: system
@@ -937,6 +939,88 @@ paths:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  # ---------------------------------------------------------------- assets (client branding)
+  /assets:
+    get:
+      tags: [assets]
+      summary: List the bank's assets (logos, fonts, icons, backgrounds, voice packs)
+      description: Devices get the same list in snapshot.assets and assets.changed.
+      parameters:
+        - { name: kind, in: query, schema: { $ref: './models.schema.json#/$defs/AssetKind' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: './models.schema.json#/$defs/Asset' } }
+    post:
+      tags: [assets]
+      summary: Upload an asset (bank_admin+). Emits assets.changed to every branch.
+      description: |
+        Allowed types per kind are listed on `AssetKind`. Max 20 MB.
+        - `415 unsupported_media`: wrong file type for the kind.
+        - `400 validation_failed`: missing `language` for a voice pack, or a
+          voice pack whose `pack.json` is missing, has another `lang`, or lists
+          clips that are not in the zip (`details` names them).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                file: { type: string, format: binary }
+                kind: { $ref: './models.schema.json#/$defs/AssetKind' }
+                name: { type: string, description: 'Defaults to the file name' }
+                language: { $ref: './models.schema.json#/$defs/Lang' }
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: './models.schema.json#/$defs/Asset' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+  /assets/{assetId}:
+    parameters: [{ $ref: '#/components/parameters/assetId' }]
+    get:
+      tags: [assets]
+      summary: Get asset metadata
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: './models.schema.json#/$defs/Asset' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [assets]
+      summary: Delete asset (bank_admin+). Emits assets.changed.
+      description: "`409 asset_in_use` when a setting (any scope) or a service still references it; `details` lists the references."
+      responses:
+        '204': { description: Deleted }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /assets/{assetId}/file:
+    get:
+      tags: [assets]
+      summary: Download asset file (devices cache it by sha256). Supports Range and ETag. No auth.
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/assetId' }
+        - { name: Range, in: header, schema: { type: string } }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200': { description: File, content: { 'application/octet-stream': { schema: { type: string, format: binary } } } }
+        '206': { description: Partial content }
+        '304': { description: Not modified }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ---------------------------------------------------------------- stats
   /stats/summary:
     get:
@@ -1052,6 +1136,7 @@ components:
     ticketId: { name: ticketId, in: path, required: true, schema: { type: string } }
     displayId: { name: displayId, in: path, required: true, schema: { type: string } }
     adId: { name: adId, in: path, required: true, schema: { type: string } }
+    assetId: { name: assetId, in: path, required: true, schema: { type: string } }
     from: { name: from, in: query, required: true, schema: { type: string, format: date-time } }
     to: { name: to, in: query, required: true, schema: { type: string, format: date-time } }
     limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
@@ -1077,6 +1162,7 @@ components:
         active: { type: boolean }
         sortOrder: { type: integer, minimum: 0 }
         color: { type: [string, 'null'] }
+        icon: { $ref: './models.schema.json#/$defs/NullableId' }
       additionalProperties: false
     CounterPatch:
       type: object
