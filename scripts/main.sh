@@ -50,6 +50,7 @@ in-target update-initramfs -u || true
 
 cp -r /cdrom/cage/ /target/tmp/
 [ -d /cdrom/screen-manager ] && cp -r /cdrom/screen-manager/ /target/tmp/
+[ -d /cdrom/tv-display ] && cp -r /cdrom/tv-display/ /target/tmp/
 
 in-target sh -c '
     # Kiosk user for cage: no password (locked), no sudo
@@ -59,6 +60,17 @@ in-target sh -c '
     if [ -d /tmp/screen-manager ]; then
         install -m 755 /tmp/screen-manager/bq-screen-manager /usr/bin/
         install -D -m 644 /tmp/screen-manager/screen-manager.conf /etc/bank-queue/screen-manager.conf
+    fi
+    # TV display: the screen manager starts it on the HDMI output
+    if [ -d /tmp/tv-display ]; then
+        install -m 755 /tmp/tv-display/bq-tv /usr/bin/
+        install -D -m 644 /tmp/tv-display/tv.conf /etc/bank-queue/tv.conf
+        if [ -d /tmp/tv-display/voice ]; then
+            mkdir -p /usr/share/bank-queue/tv
+            cp -r /tmp/tv-display/voice /usr/share/bank-queue/tv/
+        fi
+        [ -f /etc/bank-queue/screen-manager.conf ] && \
+            sed -i "/^\[tv\]/,/^\[/ s|^command=.*|command=/usr/bin/bq-tv|" /etc/bank-queue/screen-manager.conf
     fi
     systemctl enable cage@tty1.service
     systemctl set-default graphical.target

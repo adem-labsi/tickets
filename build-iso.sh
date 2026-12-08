@@ -19,6 +19,23 @@ if [ -x ./screen-manager/build/bq-screen-manager ]; then
 else
     echo "WARNING: screen-manager not built, the kiosk will start xterm only" >&2
 fi
+# TV display app (bq-tv), shown on HDMI by the screen manager. Build it on Debian
+# trixie (Qt 6.8): cmake -S tv-display -B tv-display/build && cmake --build tv-display/build
+# Voice clips: tv-display/voice/ (final recordings, or placeholders from
+# tv-display/tools/make-placeholder-voice.py tv-display/voice).
+if [ -x ./tv-display/build/bq-tv ]; then
+    mkdir -p ./isofiles/tv-display
+    cp -v ./tv-display/build/bq-tv ./tv-display/tv.conf ./isofiles/tv-display/
+    if [ -d ./tv-display/voice ]; then
+        cp -r ./tv-display/voice ./isofiles/tv-display/
+        grep -qs '"placeholder": true' ./tv-display/voice/*/pack.json \
+            && echo "WARNING: tv-display/voice holds placeholder clips, not the final recordings" >&2
+    else
+        echo "WARNING: no tv-display/voice: the TV will only show calls, without voice" >&2
+    fi
+else
+    echo "WARNING: tv-display not built, the TV shows the screen manager placeholder" >&2
+fi
 
 
 ### Custom packages (not on the DVD) -> isofiles/custom-debs
