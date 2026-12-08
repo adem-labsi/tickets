@@ -375,6 +375,14 @@ export function createApi(store, hub, { mockControls }) {
 
   // ---------------------------------------------------------------- users
   route('GET', '/users', (req, res, p, q) => [200, { items: [...store.users.values()].filter((u) => !q.branchId || !u.branchIds.length || u.branchIds.includes(q.branchId)).map(userOut) }], { role: 'bank_admin' });
+  route('GET', '/agents', (req, res, p, q, who) => {
+    if (who.user.role === 'agent') throw new ApiError(403, 'forbidden', 'agents cannot list agents');
+    const b = branchFor(who, q.branchId);
+    const items = [...store.users.values()]
+      .filter((u) => u.role === 'agent' && u.active && canAccessBranch(u, b.id))
+      .map(({ id, displayName, counterId }) => ({ id, displayName, counterId }));
+    return [200, { items }];
+  });
   const assertCanGrant = (who, role) => {
     if (['superadmin', 'bank_admin'].includes(role) && who.user.role !== 'superadmin') throw new ApiError(403, 'forbidden', 'only superadmin can grant this role');
   };

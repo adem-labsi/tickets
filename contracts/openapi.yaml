@@ -674,6 +674,29 @@ paths:
       responses:
         '204': { description: Deleted }
 
+  /agents:
+    get:
+      tags: [users]
+      summary: Agents of a branch, by name (viewer+, branches they can access)
+      description: |
+        Active users with role `agent` who have access to the branch, with only their name and
+        counter: lets every staff role see who sits at which counter (live view) without the
+        user list, which is for bank admins. `agent` role → 403. No event: clients read it
+        again after a snapshot, or when `counter.updated` names an agent they do not know.
+      parameters:
+        - { $ref: '#/components/parameters/branchId' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: './models.schema.json#/$defs/AgentRef' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   # ---------------------------------------------------------------- settings
   /settings/schema:
     get:

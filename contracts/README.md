@@ -141,7 +141,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 
 | Role | Can do |
 |---|---|
-| `viewer` | Read live state and stats of their branches |
+| `viewer` | Read live state, agents' names (`GET /agents`) and stats of their branches |
 | `agent` | Counter actions on **their own** counter only |
 | `branch_manager` | All counters of their branches, queue reset, displays, ads, playlists, audit |
 | `bank_admin` | + branches, services, counters, priority categories, users, settings, UI texts, service icons, voice packs, client profile, **per-agent stats**, agent column in exports |

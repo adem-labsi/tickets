@@ -585,6 +585,28 @@
       },
       "additionalProperties": false
     },
+    "AgentRef": {
+      "type": "object",
+      "description": "An agent of a branch as the live view shows it: who sits at which counter, nothing else of the user (GET /agents)",
+      "required": [
+        "id",
+        "displayName",
+        "counterId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Counter assigned to this agent, if any"
+        }
+      },
+      "additionalProperties": false
+    },
     "UserInput": {
       "type": "object",
       "required": [

@@ -161,6 +161,26 @@ test('auth, roles and branch access', async () => {
   assert.equal((await api('GET', '/branches', { as: 'admin' })).body.items.length, 2);
 });
 
+test('agents of a branch: names and counters for staff, nothing else of the user', async () => {
+  for (const as of ['viewer', 'manager', 'admin', 'super']) {
+    const r = await api('GET', `/agents?branchId=${C}`, { as });
+    assert.equal(r.status, 200, as);
+    for (const a of r.body.items) ok('AgentRef', a);
+    assert.deepEqual(
+      r.body.items.map((a) => [a.id, a.counterId]).sort(),
+      [1, 2, 3, 4, 5].map((n) => [`usr_agent${n}`, `ctr_c${n}`]),
+      as,
+    );
+  }
+  assert.equal((await api('GET', `/agents?branchId=${C}`, { as: 'viewer' })).body.items.find((a) => a.id === 'usr_agent1').displayName, 'Amina B.');
+  assert.deepEqual((await api('GET', `/agents?branchId=${E}`, { as: 'manager2' })).body.items.map((a) => a.id).sort(), ['usr_agent6', 'usr_agent7']);
+  assert.equal((await api('GET', `/agents?branchId=${C}`, { as: 'manager2' })).status, 403, 'other branch');
+  assert.equal((await api('GET', `/agents?branchId=${C}`, { as: 'agent1' })).status, 403, 'agents');
+  assert.equal((await api('GET', `/agents?branchId=${C}`, { as: null })).status, 401);
+  assert.equal((await api('PATCH', '/users/usr_agent2', { as: 'admin', body: { active: false } })).status, 200);
+  assert.ok(!(await api('GET', `/agents?branchId=${C}`, { as: 'manager' })).body.items.some((a) => a.id === 'usr_agent2'), 'inactive agent not listed');
+});
+
 test('per-agent stats are admin-only; exports hide agents for non-admins', async () => {
   assert.equal((await api('GET', `/stats/breakdown?${RANGE}&by=agent`, { as: 'manager' })).status, 403);
   assert.equal((await api('GET', `/stats/breakdown?${RANGE}&by=agent`, { as: 'admin' })).status, 200);
