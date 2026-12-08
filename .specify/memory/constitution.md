@@ -13,9 +13,9 @@ Sync Impact Report
 
 ### I. Contract-First
 
-- `contracts/` (`models.schema.json`, `openapi.yaml`, `ws-events.schema.json`, `settings.json`)
-  is the single source of truth for every interface between the Go backend and its clients
-  (admin/guichet SPA, Qt TV display, Qt kiosk).
+- `contracts/` (`models.schema.json`, `openapi.yaml`, `ws-events.schema.json`, `settings.json`,
+  `strings.json`) is the single source of truth for every interface between the Go backend
+  and its clients (admin/guichet SPA, Qt TV display, Qt kiosk).
 - Clients and backend MUST conform to the contract. A client MUST NOT depend on behaviour
   that the contract does not describe.
 - A change to any contract file MUST be agreed by both sides before code relies on it, and

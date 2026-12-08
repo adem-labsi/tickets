@@ -39,6 +39,8 @@ export function createHub(store, { log = () => {} } = {}) {
           ? store.displaySettings(c.branchId, branchOf(c).displays.get(c.displayId))
           : store.effectiveSettings(c.client, c.branchId);
         data = { keys: e.data.keys, effective };
+      } else if (e.type === 'texts.changed') {
+        data = { keys: e.data.keys, effective: store.effectiveTexts(c.client, c.branchId) };
       }
       send(c, { ...e, data });
     }

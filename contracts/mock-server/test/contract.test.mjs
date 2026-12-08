@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import { startServer } from '../src/server.mjs';
 import { DEV_DISPLAYS, makePng } from '../src/seed.mjs';
 import { zip } from '../src/zip.mjs';
-import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry } from '../src/contracts.mjs';
+import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry, validateStringsCatalog, stringsCatalog, placeholders } from '../src/contracts.mjs';
 
 const SPEED = 600; // 1 min grace → 100 ms
 const C = 'br_central';
@@ -632,6 +632,74 @@ test('asset settings: kind and language are checked, and the asset is then in us
   await global({ 'brand.logo': null });
   assert.equal((await api('DELETE', `/assets/${logo.id}`)).status, 204);
   assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'brand.logo': font.id } } })).status, 400, 'no per-display branding');
+});
+
+test('text catalog: valid, defaults fit, printed texts have no Arabic', async () => {
+  assert.ok(validateStringsCatalog().ok, validateStringsCatalog().errors);
+  for (const d of stringsCatalog.strings) {
+    const langs = Object.keys(d.default).sort().join();
+    assert.equal(langs, d.key.startsWith('ticket.') ? 'en,fr' : 'ar,en,fr', d.key);
+    for (const [lang, text] of Object.entries(d.default)) {
+      assert.ok(text.length <= d.maxLength, `${d.key}.${lang} too long`);
+      assert.deepEqual(placeholders(text), placeholders(d.default.fr), `${d.key}.${lang} placeholders`);
+    }
+  }
+  const r = await api('GET', '/texts/catalog', { as: 'viewer' });
+  assert.equal(r.body.items.length, stringsCatalog.strings.length);
+  for (const d of r.body.items) ok('TextDefinition', d);
+});
+
+test('text overrides: per language, global then branch, live on devices', async () => {
+  const tvC = await display('hall');
+  const snap = await tvC.type('snapshot');
+  assert.deepEqual(snap.data.texts['tv.nowServing'], stringsCatalog.strings.find((d) => d.key === 'tv.nowServing').default);
+  assert.ok(Object.keys(snap.data.texts).every((k) => k.startsWith('tv.')), 'a display only gets display texts');
+  const kiosk = await connect('kiosk', { branchId: E });
+  assert.ok(Object.keys((await kiosk.type('snapshot')).data.texts).every((k) => !k.startsWith('tv.')));
+
+  const g = await api('PATCH', '/texts', { body: { scope: 'global', values: { 'tv.nowServing': { fr: 'Au guichet' } } } });
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  for (const v of g.body.values) ok('TextOverride', v);
+  let ev = await tvC.type('texts.changed');
+  assert.deepEqual(ev.data.keys, ['tv.nowServing']);
+  assert.equal(ev.data.effective['tv.nowServing'].fr, 'Au guichet');
+  assert.equal(ev.data.effective['tv.nowServing'].en, 'Now calling', 'other languages keep the default');
+  assert.ok(!('kiosk.back' in ev.data.effective));
+  await kiosk.type('texts.changed'); // global: every branch
+
+  await api('PATCH', '/texts', { body: { scope: 'branch', scopeId: C, values: { 'tv.nowServing': { ar: 'تفضلوا' } } } });
+  ev = await tvC.type('texts.changed');
+  assert.deepEqual(ev.data.effective['tv.nowServing'], { fr: 'Au guichet', en: 'Now calling', ar: 'تفضلوا' });
+  const east = await api('GET', `/texts?scope=branch&scopeId=${E}`);
+  assert.equal(east.body.effective['tv.nowServing'].ar, 'النداء الحالي', 'branch override stays in its branch');
+  assert.deepEqual(east.body.values, []);
+
+  await api('PATCH', '/texts', { body: { scope: 'global', values: { 'tv.nowServing': null } } });
+  ev = await tvC.type('texts.changed');
+  assert.deepEqual(ev.data.effective['tv.nowServing'], { fr: 'Appel en cours', en: 'Now calling', ar: 'تفضلوا' });
+  assertIdsIncrease(tvC.messages);
+  tvC.close();
+  kiosk.close();
+});
+
+test('text overrides are validated atomically', async () => {
+  const patch = (values, as = 'admin') => api('PATCH', '/texts', { as, body: { scope: 'global', values } });
+  const r = await patch({
+    'kiosk.back': { fr: 'Revenir à la page précédente' }, // > maxLength 16
+    'kiosk.peopleWaiting': { en: 'people waiting' }, // lost {count}
+    'kiosk.opensAt': { fr: 'Ouvre à {heure}' }, // unknown placeholder
+    'ticket.service': { ar: 'خدمة' }, // printed tickets are never Arabic
+    'tv.nope': { fr: 'x' },
+    'tv.ticket': { fr: '' },
+    'tv.waiting': { fr: 'Patientez' }, // valid, but must not be saved
+  });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error.details.length, 6, JSON.stringify(r.body.error.details));
+  assert.deepEqual((await api('GET', '/texts?scope=global')).body.values, []);
+  assert.equal((await patch({ 'tv.waiting': { fr: 'Patientez' } }, 'manager')).status, 403);
+  const okR = await patch({ 'kiosk.peopleWaiting': { fr: '{count} personnes' }, 'ticket.service': { en: 'Department' } });
+  assert.equal(okR.status, 200, JSON.stringify(okR.body));
+  assert.equal((await api('GET', '/audit?action=texts.update')).body.items.length, 1);
 });
 
 test('assets: voice packs are checked against pack.json', async () => {

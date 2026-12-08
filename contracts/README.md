@@ -7,16 +7,17 @@ This folder is the agreement between the **Go backend** and its clients: the Sve
 | File | What it is |
 |---|---|
 | `models.schema.json` | Domain objects (Ticket, Counter, Branch, …), JSON Schema 2020-12. **Single source of truth.** |
-| `openapi.yaml` | REST API (OpenAPI 3.1, 71 operations). Its `$ref`s point into `models.schema.json`. |
+| `openapi.yaml` | REST API (OpenAPI 3.1, 74 operations). Its `$ref`s point into `models.schema.json`. |
 | `ws-events.schema.json` | WebSocket messages, both directions |
 | `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
-| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 37 contract tests |
+| `strings.json` | Catalog of every customer-facing text (TV, kiosk, printed ticket) with its ar/fr/en default |
+| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 43 contract tests |
 
 ## 1. Deployments: one branch or many
 
 Some banks run **a server in each branch**; others run **one central server** that all branches connect to. The same API covers both:
 
-- **Bank-wide:** services, priority categories, users, settings (global and per-service scopes), branding assets.
+- **Bank-wide:** services, priority categories, users, settings (global and per-service scopes), UI texts, branding assets.
 - **Per branch:** counters, tickets, queues, displays, ads, playlists, and settings at the branch scope.
 - **`branchId` on branch-scoped lists** (`?branchId=`). It is required only when the server hosts more than one branch, so a single-branch server works without it.
 - **User access:** each user has `branchIds`. Empty means all branches (bank admins). The dashboard's branch selector lists `GET /branches`, which is already filtered to what the user can access.
@@ -35,7 +36,7 @@ Some banks run **a server in each branch**; others run **one central server** th
    - `snapshot.data.lastEventId` = the last event already included. Drop events with `id <= lastEventId`.
    - Every reconnect gets a fresh snapshot, so there's no replay logic.
    - *Go note:* assign ids in the single hub goroutine after commit, not from a Postgres sequence. Sequence values can commit out of order.
-4. **Bank-wide changes** (`settings.changed` at global scope, `assets.changed`) are sent to every branch, each with its own `id`.
+4. **Bank-wide changes** (`settings.changed` and `texts.changed` at global scope, `assets.changed`) are sent to every branch, each with its own `id`.
 5. **Targeted messages have no `id`:** `playlist.changed`, `display.command`, `display.status`, `pong`, `error`.
 6. **Envelope:** `{ "v": 1, "type": "...", "id": 42, "ts": "RFC3339", "branchId": "...", "data": { … } }`.
 7. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
@@ -110,6 +111,11 @@ One installation serves one bank, and the same build serves every bank. Nothing 
   - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`).
   - Every snapshot carries `assets`; `assets.changed` sends the new full list to every branch.
 - **Settings** hold the rest: `brand.*`, `theme.*`, `kiosk.*`, the `ticket.*` template and `announcement.voicePack.*` (see section 5). Apps take every colour, font, logo and layout choice from them.
+- **Texts:** every fixed text a customer sees is in `strings.json` with its default. The admin overrides any of them per language, bank-wide or per branch (`GET/PATCH /texts`).
+  - Resolution per language: branch override → global override → catalog default. `null` removes an override.
+  - Checks: length ≤ `maxLength` (so layouts hold), the same `{placeholders}` as the default, and no Arabic for `ticket.*` (printed).
+  - Apps embed `strings.json` as defaults, read `snapshot.texts` (filtered by audience) and apply `texts.changed`.
+  - Staff UIs (dashboard, guichet, wizard) are not in the catalog: they keep their own translations.
 - **Layout templates** are built into the apps once and picked by a setting: `display.layout` for the TV, `kiosk.template` for the kiosk.
 
 ## 6. Authentication and roles
@@ -131,7 +137,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 | `viewer` | Read live state and stats of their branches |
 | `agent` | Counter actions on **their own** counter only |
 | `branch_manager` | All counters of their branches, queue reset, displays, ads, playlists, audit |
-| `bank_admin` | + branches, services, counters, priority categories, users, settings, branding assets, **per-agent stats**, agent column in exports |
+| `bank_admin` | + branches, services, counters, priority categories, users, settings, UI texts, branding assets, **per-agent stats**, agent column in exports |
 | `superadmin` | + create other admins (us, the vendor) |
 
 ## 7. Notes for clients

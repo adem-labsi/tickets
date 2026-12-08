@@ -4,7 +4,7 @@ import busboy from 'busboy';
 import { ApiError, newId, MAX_ASSET } from './state.mjs';
 import { addAd } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
-import { settingsRegistry, validateModel, checkSettingValue } from './contracts.mjs';
+import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue } from './contracts.mjs';
 
 const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
 export const DEMO_PASSWORD = 'demo';
@@ -410,6 +410,15 @@ export function createApi(store, hub, { mockControls }) {
     return [200, { values: store.settingsAt(q.scope, scopeId), effective: store.effectiveSettings('all', q.scope === 'branch' ? scopeId : q.branchId ?? null, q.scope === 'service' ? scopeId : null) }];
   });
   route('PATCH', '/settings', async (req, res, p, q, who) => [200, store.patchSettings(await readJson(req), uid(who))], { role: 'bank_admin' });
+
+  // ---------------------------------------------------------------- texts
+  route('GET', '/texts/catalog', () => [200, { version: stringsCatalog.version, items: stringsCatalog.strings }]);
+  route('GET', '/texts', (req, res, p, q, who) => {
+    if (!['global', 'branch'].includes(q.scope)) throw bad('scope must be global or branch');
+    const scopeId = q.scope === 'global' ? null : branchFor(who, q.scopeId).id;
+    return [200, { values: store.textsAt(q.scope, scopeId), effective: store.effectiveTexts('all', scopeId) }];
+  });
+  route('PATCH', '/texts', async (req, res, p, q, who) => [200, store.patchTexts(await readJson(req), uid(who))], { role: 'bank_admin' });
 
   // ---------------------------------------------------------------- displays (per branch, auto-registered)
   route('GET', '/displays', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).displays.values()] }]);

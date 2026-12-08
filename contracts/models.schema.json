@@ -812,6 +812,127 @@
       "type": "object",
       "additionalProperties": true
     },
+    "TextScope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "branch"
+      ]
+    },
+    "FullText": {
+      "description": "A text in every language it exists in",
+      "type": "object",
+      "required": [
+        "fr",
+        "en"
+      ],
+      "properties": {
+        "fr": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        },
+        "ar": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "I18nTextPartial": {
+      "description": "Override of a text in some languages; the others keep the parent scope's value. At least one language.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "fr": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ar": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextDefinition": {
+      "type": "object",
+      "required": [
+        "key",
+        "audience",
+        "maxLength",
+        "default"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)+$"
+        },
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingAudience"
+          }
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Longest value the screen layout allows, per language, placeholders included"
+        },
+        "default": {
+          "$ref": "#/$defs/FullText"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextOverride": {
+      "type": "object",
+      "required": [
+        "key",
+        "scope",
+        "scopeId",
+        "value",
+        "updatedAt",
+        "updatedBy"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/TextScope"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null for global; branch id otherwise"
+        },
+        "value": {
+          "$ref": "#/$defs/I18nTextPartial"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedBy": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EffectiveTexts": {
+      "description": "key → text resolved per language (branch → global → catalog default)",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FullText"
+      }
+    },
     "AdKind": {
       "type": "string",
       "enum": [

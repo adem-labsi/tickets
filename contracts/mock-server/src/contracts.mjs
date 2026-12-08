@@ -16,12 +16,15 @@ export const modelsSchema = readJson('models.schema.json');
 export const wsSchema = readJson('ws-events.schema.json');
 export const settingsSchema = readJson('settings.schema.json');
 export const settingsRegistry = readJson('settings.json');
+export const stringsSchema = readJson('strings.schema.json');
+export const stringsCatalog = readJson('strings.json');
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true, discriminator: true });
 addFormats(ajv);
 ajv.addSchema(modelsSchema);
 ajv.addSchema(wsSchema);
 ajv.addSchema(settingsSchema);
+ajv.addSchema(stringsSchema);
 
 const BASE = 'https://bank-queue.local/contracts/';
 const cache = new Map();
@@ -48,6 +51,26 @@ export const validateServerMessage = (msg) => check('ws-events.schema.json#/$def
 export const validateClientMessage = (msg) => check('ws-events.schema.json#/$defs/ClientMessage', msg);
 /** Validate the settings registry file itself */
 export const validateSettingsRegistry = () => check('settings.schema.json', settingsRegistry);
+
+/** Validate the UI text catalog file itself */
+export const validateStringsCatalog = () => check('strings.schema.json', stringsCatalog);
+
+/** {placeholders} used in a text, sorted */
+export const placeholders = (text) => [...new Set(text.match(/\{[a-zA-Z]+\}/g) ?? [])].sort();
+
+/** Validate a text override against its definition. Returns a list of errors. */
+export function checkTextValue(def, value) {
+  const r = validateModel('I18nTextPartial', value);
+  if (!r.ok) return [`${def.key}: ${r.errors}`];
+  const errors = [];
+  for (const [lang, text] of Object.entries(value)) {
+    if (!(lang in def.default)) errors.push(`${def.key}: no ${lang} text (printed tickets are never in Arabic)`);
+    if (text.length > def.maxLength) errors.push(`${def.key}.${lang}: longer than ${def.maxLength} characters`);
+    const want = placeholders(def.default.fr).join(' ');
+    if (placeholders(text).join(' ') !== want) errors.push(`${def.key}.${lang}: must use exactly these placeholders: ${want || 'none'}`);
+  }
+  return errors;
+}
 
 /** Validate a single setting value against its definition. Returns an error string or null. */
 export function checkSettingValue(def, value) {

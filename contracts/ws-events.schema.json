@@ -45,7 +45,8 @@
         "queues",
         "recentCalls",
         "settings",
-        "assets"
+        "assets",
+        "texts"
       ],
       "properties": {
         "lastEventId": {
@@ -95,6 +96,10 @@
         "settings": {
           "$ref": "models.schema.json#/$defs/EffectiveSettings",
           "description": "Branch-level effective values, filtered by the client's audience"
+        },
+        "texts": {
+          "$ref": "models.schema.json#/$defs/EffectiveTexts",
+          "description": "Branch-level effective UI texts, filtered by the client's audience"
         },
         "assets": {
           "type": "array",
@@ -175,6 +180,9 @@
         },
         {
           "$ref": "#/$defs/msg.assets.changed"
+        },
+        {
+          "$ref": "#/$defs/msg.texts.changed"
         },
         {
           "$ref": "#/$defs/msg.day.closed"
@@ -828,6 +836,55 @@
               "items": {
                 "$ref": "models.schema.json#/$defs/Asset"
               }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "msg.texts.changed": {
+      "description": "UI texts changed (PATCH /texts). Like settings.changed: effective is recomputed for each client's audience.",
+      "type": "object",
+      "required": [
+        "v",
+        "type",
+        "id",
+        "ts",
+        "branchId",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/v"
+        },
+        "type": {
+          "const": "texts.changed"
+        },
+        "id": {
+          "$ref": "#/$defs/eventId"
+        },
+        "ts": {
+          "$ref": "#/$defs/ts"
+        },
+        "branchId": {
+          "$ref": "#/$defs/branchId"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "keys",
+            "effective"
+          ],
+          "properties": {
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "effective": {
+              "$ref": "models.schema.json#/$defs/EffectiveTexts"
             }
           },
           "additionalProperties": false

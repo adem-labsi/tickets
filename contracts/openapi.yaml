@@ -41,6 +41,8 @@ tags:
   - name: tickets
   - name: users
   - name: settings
+  - name: texts
+    description: Customer-facing texts, overridable per language (Constitution Principle VI)
   - name: displays
   - name: ads
   - name: assets
@@ -742,6 +744,81 @@ paths:
                 properties:
                   values: { type: array, items: { $ref: './models.schema.json#/$defs/SettingValue' } }
                   effective: { $ref: './models.schema.json#/$defs/EffectiveSettings' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+
+  # ---------------------------------------------------------------- texts (customer-facing UI texts)
+  /texts/catalog:
+    get:
+      tags: [texts]
+      summary: Every customer-facing text with its default (contents of contracts/strings.json)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, items]
+                properties:
+                  version: { type: integer }
+                  items: { type: array, items: { $ref: './models.schema.json#/$defs/TextDefinition' } }
+  /texts:
+    get:
+      tags: [texts]
+      summary: Overrides stored at one scope, plus effective texts
+      parameters:
+        - { name: scope, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/TextScope' } }
+        - { name: scopeId, in: query, description: 'Branch id; omit for global', schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [values, effective]
+                properties:
+                  values: { type: array, items: { $ref: './models.schema.json#/$defs/TextOverride' } }
+                  effective: { $ref: './models.schema.json#/$defs/EffectiveTexts' }
+    patch:
+      tags: [texts]
+      summary: Override or reset texts at one scope (bank_admin+)
+      description: |
+        Each value is the whole override of that text at this scope: the
+        languages it gives replace the parent scope's (branch → global →
+        catalog default), the others are inherited. `null` removes the
+        override at this scope. All changes are validated first
+        (known key, length ≤ maxLength, same `{placeholders}` as the default,
+        no Arabic for `ticket.*`); on any error nothing is saved.
+        Emits texts.changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, values]
+              properties:
+                scope: { $ref: './models.schema.json#/$defs/TextScope' }
+                scopeId: { $ref: './models.schema.json#/$defs/NullableId' }
+                values:
+                  type: object
+                  description: key → I18nTextPartial, or null to reset
+                  additionalProperties:
+                    oneOf:
+                      - { $ref: './models.schema.json#/$defs/I18nTextPartial' }
+                      - { type: 'null' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [values, effective]
+                properties:
+                  values: { type: array, items: { $ref: './models.schema.json#/$defs/TextOverride' } }
+                  effective: { $ref: './models.schema.json#/$defs/EffectiveTexts' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
 
   # ---------------------------------------------------------------- displays

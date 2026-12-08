@@ -4,7 +4,7 @@
 //   'targeted' { type, ts, branchId, data, to: { client, displayId? } } → no id
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
-import { settingsRegistry, checkSettingValue } from './contracts.mjs';
+import { settingsRegistry, stringsCatalog, checkSettingValue, checkTextValue } from './contracts.mjs';
 import { unzip } from './zip.mjs';
 
 export class ApiError extends Error {
@@ -85,6 +85,7 @@ export class Store extends EventEmitter {
     super();
     this.speed = speed;
     this.defs = new Map(settingsRegistry.settings.map((d) => [d.key, d]));
+    this.textDefs = new Map(stringsCatalog.strings.map((d) => [d.key, d]));
     this.timers = new Set();
     this.reset();
   }
@@ -99,6 +100,7 @@ export class Store extends EventEmitter {
     this.users = new Map();
     this.sessions = new Map(); // sessionToken → userId
     this.settingValues = new Map(); // `${scope}|${scopeId ?? ''}|${key}` → { value, updatedAt, updatedBy }
+    this.textValues = new Map(); // `${scope}|${scopeId ?? ''}|${key}` → { value, updatedAt, updatedBy }
     this.assets = new Map();
     this.assetFiles = new Map(); // assetId → Buffer
     this.audit = [];
@@ -227,6 +229,54 @@ export class Store extends EventEmitter {
     if (!def.assetKinds.includes(a.kind)) return `${def.key}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`;
     if (def.assetLanguage && a.language !== def.assetLanguage) return `${def.key}: asset ${value} speaks ${a.language}, expected ${def.assetLanguage}`;
     return null;
+  }
+
+  // ------------------------------------------------------------------ UI texts
+  /** Effective text: catalog default ← global override ← branch override, per language */
+  text(key, branchId = null) {
+    const def = this.textDefs.get(key);
+    const out = { ...def.default };
+    for (const [scope, id] of [['global', null], ['branch', branchId]]) {
+      if (scope === 'branch' && !branchId) continue;
+      Object.assign(out, this.textValues.get(this.settingKey(scope, id, key))?.value);
+    }
+    return out;
+  }
+  effectiveTexts(audience, branchId = null) {
+    const out = {};
+    for (const def of this.textDefs.values()) if (audience === 'all' || def.audience.includes(audience)) out[def.key] = this.text(def.key, branchId);
+    return out;
+  }
+  textsAt(scope, scopeId) {
+    const values = [];
+    for (const [k, v] of this.textValues) {
+      const [s, id, key] = k.split('|');
+      if (s === scope && (id || null) === (scopeId ?? null)) values.push({ key, scope, scopeId: scopeId ?? null, value: v.value, updatedAt: iso(v.updatedAt), updatedBy: v.updatedBy });
+    }
+    return values;
+  }
+  patchTexts({ scope, scopeId = null, values }, userId) {
+    if (!['global', 'branch'].includes(scope)) throw bad('invalid scope');
+    if (scope === 'global') scopeId = null;
+    if (scope === 'branch' && !this.branches.has(scopeId)) throw bad('unknown branch scopeId');
+    if (!values || typeof values !== 'object') throw bad('values must be an object');
+    const errors = [];
+    for (const [key, value] of Object.entries(values)) {
+      const def = this.textDefs.get(key);
+      if (!def) errors.push(`${key}: unknown text`);
+      else if (value !== null) errors.push(...checkTextValue(def, value));
+    }
+    if (errors.length) throw bad('invalid texts', errors);
+    const before = Object.fromEntries(Object.keys(values).map((k) => [k, this.textValues.get(this.settingKey(scope, scopeId, k))?.value ?? null]));
+    for (const [key, value] of Object.entries(values)) {
+      const k = this.settingKey(scope, scopeId, key);
+      if (value === null) this.textValues.delete(k);
+      else this.textValues.set(k, { value, updatedAt: Date.now(), updatedBy: userId ?? null });
+    }
+    this.addAudit(userId, scopeId, 'texts.update', 'texts', scopeId, before, values);
+    const targets = scope === 'branch' ? [this.branch(scopeId)] : [...this.branches.values()];
+    for (const b of targets) this.emitEvent(b.id, 'texts.changed', { keys: Object.keys(values), effective: null });
+    return { values: this.textsAt(scope, scopeId), effective: this.effectiveTexts('all', scopeId) };
   }
 
   // ------------------------------------------------------------------ assets
@@ -839,6 +889,7 @@ export class Branch {
       queues: this.activeServiceIds().map((s) => this.queueSummary(s)),
       recentCalls: this.recentCalls,
       settings: client === 'display' ? this.store.displaySettings(this.id, display) : this.store.effectiveSettings(client, this.id),
+      texts: this.store.effectiveTexts(client, this.id),
       assets: [...this.store.assets.values()],
     };
     if (client === 'dashboard') snap.displays = [...this.displays.values()];

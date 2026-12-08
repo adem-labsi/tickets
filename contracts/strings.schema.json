@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bank-queue.local/contracts/strings.schema.json",
+  "title": "UI text catalog file",
+  "type": "object",
+  "required": [
+    "version",
+    "strings"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer"
+    },
+    "description": {
+      "type": "string"
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "$ref": "models.schema.json#/$defs/TextDefinition"
+      }
+    }
+  },
+  "additionalProperties": false
+}
