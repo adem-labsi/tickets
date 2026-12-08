@@ -1,13 +1,8 @@
 <!--
 Sync Impact Report
-- Version change: (template, unversioned) → 1.0.0
-- Principles defined (all new):
-  I. Contract-First
-  II. Offline-First and Resilient
-  III. REST Changes State, WebSocket Reports It
-  IV. Testable Without Hardware
-  V. Simplicity and Minimal Footprint
-- Added sections: Product Constraints; Development Workflow; Governance
+- Version change: 1.0.0 → 1.1.0
+- Principles added: VI. Client-Agnostic
+- Product Constraints: one installation serves exactly one client (bank)
 - Removed sections: none
 - Templates: plan/spec/tasks templates read this file at runtime; no edits required.
 - Deferred TODOs: none
@@ -77,6 +72,23 @@ Rationale: target hardware is scarce and remote; most bugs must be caught before
 Rationale: the system ships as an offline ISO onto unknown hardware; every dependency is a
 download, a licence and an upgrade risk.
 
+### VI. Client-Agnostic
+
+- The same build serves every client (bank). Code MUST NOT contain client-specific values:
+  names, logos, colours, fonts, user-facing texts, sounds or layout choices.
+- Every such value is data, set from the admin: a setting (`settings.json`), a text override
+  (`strings.json`), or an uploaded asset. Each has a neutral default in `contracts/`.
+- Apps MUST take colours, fonts, texts and images from the effective settings, texts and
+  assets, never from literals. Layout templates are built into the apps once and chosen per
+  client through a setting.
+- Assets (logos, fonts, voice packs) follow the media rule of Principle II: they play from a
+  local, hash-verified cache.
+- A client's whole configuration MUST be exportable and importable as one bundle, so a new
+  installation is configured without touching code.
+
+Rationale: the product is sold to several banks; a per-client code change is a fork to
+maintain, test and ship forever.
+
 ## Product Constraints
 
 - UI languages are Arabic, French and English; Arabic text MUST render right-to-left.
@@ -85,6 +97,8 @@ download, a licence and an upgrade risk.
 - Devices (TV display, kiosk) are unauthenticated on the branch LAN; users of the SPA
   authenticate with the `bq_session` cookie and roles from the contract.
 - Admin actions MUST be recorded in the audit log.
+- One installation serves exactly one client (bank); the `global` settings scope is that
+  client. There is no multi-tenant server.
 - Both deployments MUST work: one server per branch, and one central server for many
   branches (`branchId` scoping).
 - One monorepo holds every component.
@@ -109,4 +123,4 @@ materially expanding guidance, PATCH for wording and clarifications.
 
 Reviews of pull requests MUST check compliance with the Core Principles.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
+**Version**: 1.1.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
