@@ -114,6 +114,7 @@ describe('reducer', () => {
     const s = reduce(null, snap({ counters: [c1, c2] as never })).state!;
     const r = reduce(s, msg({ type: 'counter.updated', id: 11, data: { counter: { ...c1, status: 'paused' } } })).state!;
     expect(r.counters.map((c) => c.status)).toEqual(['paused', 'open']);
+    expect(reduce(s, msg({ type: 'counter.updated', id: 11, data: { counter: c1 } })).effects).toEqual([{ type: 'counter', agentUserId: 'usr_agent1' }]);
   });
 
   it('day.closed clears the tickets', () => {

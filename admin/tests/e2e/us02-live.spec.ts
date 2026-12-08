@@ -181,12 +181,29 @@ test.describe('US2 live view', () => {
     await expect(page.getByTestId('cancel-ticket')).toHaveCount(0);
   });
 
-  test('counters show their agent: by name for an admin, as signed in for a manager', async ({ page }) => {
-    const agent = page.locator('[data-testid=counter-row][data-counter=ctr_c1] td').nth(2);
-    await openLive(page, 'admin');
-    await expect(agent).toHaveText('Amina B.');
-    await page.context().clearCookies();
-    await openLive(page, 'manager');
-    await expect(agent).toHaveText('Agent connecté');
+  for (const user of ['viewer', 'manager', 'admin']) {
+    test(`counters show their agent by name for ${user} (CR-7)`, async ({ page }) => {
+      await openLive(page, user);
+      await expect(page.locator('[data-testid=counter-row][data-counter=ctr_c1] td').nth(2)).toHaveText('Amina B.');
+    });
+  }
+
+  test('an agent created while the page is open shows by name once seated', async ({ page }) => {
+    await openLive(page);
+    const admin = await pwRequest.newContext({ baseURL: `${MOCK}/` });
+    try {
+      expect((await admin.post('auth/login', { data: { username: 'admin', password: PASSWORD } })).ok()).toBeTruthy();
+      const created = await admin.post('users', {
+        data: { username: 'agent_new', displayName: 'Lina N.', role: 'agent', password: 'longpassword', branchIds: [CENTRAL], counterId: 'ctr_c5' },
+      });
+      expect(created.status()).toBe(201);
+      const { id } = await created.json();
+      expect((await admin.post('counters/ctr_c5/open', { data: { agentUserId: id } })).ok()).toBeTruthy();
+    } finally {
+      await admin.dispose();
+    }
+    const c5 = page.locator('[data-testid=counter-row][data-counter=ctr_c5]');
+    await expect(c5.getByTestId('counter-status')).toHaveText('Ouvert', { timeout: 2000 });
+    await expect(c5.locator('td').nth(2)).toHaveText('Lina N.', { timeout: 2000 });
   });
 });

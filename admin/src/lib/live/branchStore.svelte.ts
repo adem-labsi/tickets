@@ -3,7 +3,7 @@
 // the socket and opens a new one. Pages subscribe to settings/texts/assets changes (R9).
 import { API_BASE, api, call } from '$lib/api/client';
 import { ApiError } from '$lib/api/errors';
-import type { ServerMessage } from '$lib/api/types';
+import type { Schemas, ServerMessage } from '$lib/api/types';
 import { serverClock } from '$lib/time/serverClock';
 import { reduce, type Effect, type LiveData } from './reducer';
 import { TicketLoader, type FetchPage } from './tickets';
@@ -20,6 +20,13 @@ export interface BranchStoreHooks {
   /** Called after each snapshot. */
   onSnapshot?: (store: BranchStore) => void;
 }
+
+export type AgentRef = Schemas['AgentRef'];
+export type FetchAgents = (branchId: string) => Promise<AgentRef[]>;
+
+/** CR-7: names of the branch's agents, for every staff role. */
+export const fetchAgents: FetchAgents = async (branchId) =>
+  (await call(api.GET('/agents', { params: { query: { branchId } } }), { quiet: true })).items;
 
 export function socketUrl(branchId: string, loc: Pick<Location, 'protocol' | 'host'> = location): string {
   const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -42,6 +49,8 @@ export class BranchStore {
   offlineSince = $state<number | null>(null);
   /** Replaced, never mutated: `$state.raw` keeps big lists out of deep proxies. */
   data = $state.raw<LiveData | null>(null);
+  /** Agent id → display name (CR-7), read after each snapshot. */
+  agents = $state.raw<ReadonlyMap<string, string>>(new Map());
   /** The last read of today's tickets failed (the page offers to try again). */
   ticketsError = $state.raw<unknown>(null);
 
@@ -53,11 +62,18 @@ export class BranchStore {
   #socketFactory: SocketOptions['createSocket'];
   #checkAuth: AuthCheck;
   #tickets: TicketLoader;
+  #fetchAgents: FetchAgents;
+  #agentsGeneration = 0;
+  /** Unknown agent ids already asked for since the last read (one re-read per id). */
+  #agentsAsked = new Set<string>();
 
-  constructor(opts: { createSocket?: SocketOptions['createSocket']; checkAuth?: AuthCheck; fetchTicketPage?: FetchPage } = {}) {
+  constructor(
+    opts: { createSocket?: SocketOptions['createSocket']; checkAuth?: AuthCheck; fetchTicketPage?: FetchPage; fetchAgents?: FetchAgents } = {},
+  ) {
     this.#socketFactory = opts.createSocket;
     this.#checkAuth = opts.checkAuth ?? checkSession;
     this.#tickets = new TicketLoader(opts.fetchTicketPage);
+    this.#fetchAgents = opts.fetchAgents ?? fetchAgents;
   }
 
   setHooks(hooks: BranchStoreHooks): void {
@@ -89,6 +105,9 @@ export class BranchStore {
 
   stop(): void {
     this.#tickets.cancel();
+    this.#agentsGeneration++;
+    this.#agentsAsked.clear();
+    this.agents = new Map();
     this.ticketsError = null;
     this.#socket?.close();
     this.#socket = null;
@@ -117,6 +136,19 @@ export class BranchStore {
       if (tickets && branchId === this.branchId) this.update((d) => ({ ...d, tickets, ticketsLoaded: true }));
     } catch (e) {
       if (branchId === this.branchId) this.ticketsError = e;
+    }
+  }
+
+  /** Read the branch's agents again. Names are a convenience: a failure keeps the old ones. */
+  async reloadAgents(): Promise<void> {
+    const branchId = this.branchId;
+    if (!branchId) return;
+    const generation = ++this.#agentsGeneration;
+    try {
+      const items = await this.#fetchAgents(branchId);
+      if (generation === this.#agentsGeneration && branchId === this.branchId) this.agents = new Map(items.map((a) => [a.id, a.displayName]));
+    } catch {
+      /* the counter row still says an agent is there */
     }
   }
 
@@ -152,6 +184,8 @@ export class BranchStore {
         this.offlineSince = null;
         if (reconnected) this.#hooks.onReconnected?.();
         void this.reloadTickets();
+        this.#agentsAsked.clear();
+        void this.reloadAgents();
         this.#hooks.onSnapshot?.(this);
         break;
       }
@@ -160,6 +194,12 @@ export class BranchStore {
         break;
       case 'day.closed':
         this.#tickets.dayClosed();
+        break;
+      case 'counter':
+        if (e.agentUserId && !this.agents.has(e.agentUserId) && !this.#agentsAsked.has(e.agentUserId)) {
+          this.#agentsAsked.add(e.agentUserId);
+          void this.reloadAgents();
+        }
         break;
       case 'settings.changed':
       case 'texts.changed':

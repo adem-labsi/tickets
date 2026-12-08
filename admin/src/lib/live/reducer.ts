@@ -31,6 +31,8 @@ export type Effect =
   /** A ticket event was applied: the tickets loader buffers it while it reads (R4). */
   | { type: 'ticket'; ticket: Ticket }
   | { type: 'day.closed' }
+  /** A counter changed: the store reads the agents again if it names one it does not know. */
+  | { type: 'counter'; agentUserId: string | null }
   | { type: 'error'; code: string; message: string };
 
 export interface Result {
@@ -116,7 +118,7 @@ function applyEvent(state: LiveData, msg: ServerMessage): { state: LiveData; eff
     case 'counter.updated': {
       const c = msg.data.counter;
       s.counters = replaceOrAdd(state.counters, c, (x) => x.id === c.id);
-      return { state: s, effects: [] };
+      return { state: s, effects: [{ type: 'counter', agentUserId: c.agentUserId }] };
     }
     case 'day.closed':
       s.tickets = new Map();

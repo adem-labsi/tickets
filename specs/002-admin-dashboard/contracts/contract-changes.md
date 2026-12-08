@@ -1,8 +1,8 @@
 # Contract changes needed by the admin dashboard
 
-**Status**: CR-1..CR-6 committed on `rania018/client-config-contract` with the mock (49 tests
-green, rechecked at the start of implementation; `rania018/admin` is stacked on it), not
-yet agreed with the backend side. CR-7 is a draft, found during US2: not yet in `contracts/`.
+**Status**: committed on `rania018/client-config-contract` with the mock (CR-1..CR-6, then
+CR-7 found during US2; 50 tests green; `rania018/admin` is stacked on it), not yet agreed
+with the backend side.
 
 Constitution Principle I: a gap is fixed in `contracts/` first, with the mock and its tests in
 the same change, and agreed with the backend side before the dashboard relies on it.
@@ -145,13 +145,12 @@ on brand/theme/ticket.logo and the five asset kinds, bank admin still sets `kios
 `ticket.headerText` and uploads icons; profile import refused for bank admin, allowed for super
 and for a bank admin re-importing an unchanged look.
 
-## CR-7. Agent names on the live view (draft)
+## CR-7. Agent names on the live view
 
 **Gap**: FR-010 asks the live view to show each counter's agent, for every role that opens
 it (viewer and up). `Counter` carries only `agentUserId`, and the one way to turn it into a
 name, `GET /users`, is for bank admins and above. Branch managers and viewers can only see
-that an agent is signed in. Found while building US2; until this lands the dashboard shows the
-name to bank admins (from `GET /users?branchId=`) and "agent signed in" to other roles.
+that an agent is signed in. Found while building US2.
 
 **Change** (`openapi.yaml`, `models.schema.json`): a read-only list of the agents of a branch,
 with only what the live view needs.
@@ -205,8 +204,9 @@ with only what the live view needs.
 Centrale get its five agents with `counterId`; manager2 asking for Centrale → `403`; agent →
 `403`; a deactivated agent is not listed; the body validates against the schema.
 
-**Dashboard after it lands**: `view.ts` / live page read `GET /agents` for every role instead
-of `GET /users`; the "agent signed in" fallback stays only for an id missing from the list.
+**Dashboard**: the branch store reads `GET /agents` after each snapshot, and once more per
+unknown `agentUserId` from `counter.updated`; the live page shows the name for every role,
+and "agent signed in" only for an id missing from the list.
 
 **To agree with the backend side**: the endpoint name and the decision that viewers see
 agents' names.

@@ -27,26 +27,9 @@
   const data = $derived(branchStore.data);
   const timeZone = $derived(data?.branch.timezone ?? session.selectedBranch?.timezone ?? 'UTC');
 
-  // Agent names: GET /users is for bank admins and above; other roles see "signed in".
-  let agentNames = $state.raw<ReadonlyMap<string, string>>(new Map());
-  $effect(() => {
-    const branchId = branchStore.branchId;
-    agentNames = new Map();
-    if (!branchId || !can(role, 'setup.edit')) return;
-    let stale = false;
-    call(api.GET('/users', { params: { query: { branchId } } }))
-      .then((r) => {
-        if (!stale) agentNames = new Map(r.items.map((u) => [u.id, u.displayName]));
-      })
-      .catch(() => {
-        /* names are a convenience; the counter row still shows the agent is there */
-      });
-    return () => (stale = true);
-  });
-
   const services = $derived(data ? serviceRows(data) : []);
   const serviceById = $derived(new Map((data?.services ?? []).map((s) => [s.id, s])));
-  const counters = $derived(data ? counterRows(data, agentNames) : []);
+  const counters = $derived(data ? counterRows(data, branchStore.agents) : []);
   const counterById = $derived(new Map((data?.counters ?? []).map((c) => [c.id, c])));
 
   // Ticket search and filters.

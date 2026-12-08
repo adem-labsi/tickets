@@ -34,7 +34,7 @@ export interface CounterRow {
   counter: Counter;
   status: Counter['status'];
   agentUserId: string | null;
-  /** Display name when the role may list users; otherwise null (see contract gap note). */
+  /** Display name from GET /agents (CR-7); null until it is known. */
   agentName: string | null;
   currentTicket: Ticket | null;
 }
