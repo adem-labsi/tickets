@@ -1,0 +1,60 @@
+{
+ "v": 1,
+ "type": "playlist.changed",
+ "ts": "2026-12-08T11:50:39.667Z",
+ "branchId": "br_central",
+ "data": {
+  "displayId": "dsp_hall",
+  "playlist": {
+   "id": "pl_c_default",
+   "name": "Par défaut",
+   "updatedAt": "2026-12-08T11:50:26.460Z",
+   "items": [
+    {
+     "ad": {
+      "id": "ad_c_blue",
+      "branchId": "br_central",
+      "title": "Placeholder bleu",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 13409,
+      "sha256": "05050e9414d8fa9181bf8fb00413bb68fb8240c4e7f3a084dc95417540524c28",
+      "durationSec": null,
+      "width": 1280,
+      "height": 720,
+      "url": "/api/v1/ads/ad_c_blue/file",
+      "createdAt": "2026-12-08T11:50:26.458Z"
+     },
+     "durationSec": 10,
+     "weight": 2,
+     "schedule": null
+    },
+    {
+     "ad": {
+      "id": "ad_c_gold",
+      "branchId": "br_central",
+      "title": "Placeholder or",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 13230,
+      "sha256": "c1ed3e3d6eafd391176cecb2c579caeeee10a2c7687bb217027a050ccd2fea4a",
+      "durationSec": null,
+      "width": 1280,
+      "height": 720,
+      "url": "/api/v1/ads/ad_c_gold/file",
+      "createdAt": "2026-12-08T11:50:26.460Z"
+     },
+     "durationSec": 10,
+     "weight": 1,
+     "schedule": {
+      "startDate": null,
+      "endDate": null,
+      "daysOfWeek": [],
+      "startTime": "08:00",
+      "endTime": "12:00"
+     }
+    }
+   ]
+  }
+ }
+}

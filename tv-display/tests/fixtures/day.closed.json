@@ -1,0 +1,10 @@
+{
+ "v": 1,
+ "type": "day.closed",
+ "id": 13,
+ "ts": "2026-12-08T11:50:28.272Z",
+ "branchId": "br_central",
+ "data": {
+  "date": "2026-12-08"
+ }
+}

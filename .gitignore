@@ -8,3 +8,8 @@ base.txt
 
 # Node
 node_modules/
+
+# TV display
+tv-display/build/
+tv-display/voice/
+screen-manager/build/

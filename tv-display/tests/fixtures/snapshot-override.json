@@ -1,0 +1,361 @@
+{
+ "v": 1,
+ "type": "snapshot",
+ "ts": "2026-12-08T11:50:39.669Z",
+ "branchId": "br_central",
+ "data": {
+  "lastEventId": 18,
+  "serverTime": "2026-12-08T11:50:39.669Z",
+  "branch": {
+   "id": "br_central",
+   "code": "AG-001",
+   "name": {
+    "fr": "Agence Centrale",
+    "en": "Central Branch",
+    "ar": "الوكالة المركزية"
+   },
+   "timezone": "Africa/Algiers",
+   "active": true
+  },
+  "services": [
+   {
+    "id": "svc_cash",
+    "code": "A",
+    "name": {
+     "fr": "Retrait d’espèces",
+     "en": "Cash withdrawal",
+     "ar": "سحب الأموال"
+    },
+    "active": true,
+    "sortOrder": 0,
+    "color": "#1E88E5"
+   },
+   {
+    "id": "svc_account",
+    "code": "B",
+    "name": {
+     "fr": "Ouverture de compte",
+     "en": "Account opening",
+     "ar": "فتح حساب"
+    },
+    "active": true,
+    "sortOrder": 1,
+    "color": "#43A047"
+   },
+   {
+    "id": "svc_loans",
+    "code": "C",
+    "name": {
+     "fr": "Crédit",
+     "en": "Loans",
+     "ar": "القروض"
+    },
+    "active": true,
+    "sortOrder": 2,
+    "color": "#FB8C00"
+   },
+   {
+    "id": "svc_transfer",
+    "code": "D",
+    "name": {
+     "fr": "Envoi d’argent",
+     "en": "Money transfer",
+     "ar": "تحويل الأموال"
+    },
+    "active": true,
+    "sortOrder": 3,
+    "color": "#8E24AA"
+   }
+  ],
+  "priorityCategories": [
+   {
+    "id": "prio_senior",
+    "name": {
+     "fr": "Personnes âgées",
+     "en": "Seniors",
+     "ar": "كبار السن"
+    },
+    "weight": 2,
+    "active": true
+   },
+   {
+    "id": "prio_disabled",
+    "name": {
+     "fr": "Personnes à mobilité réduite",
+     "en": "Reduced mobility",
+     "ar": "ذوو الاحتياجات الخاصة"
+    },
+    "weight": 3,
+    "active": true
+   },
+   {
+    "id": "prio_pregnant",
+    "name": {
+     "fr": "Femmes enceintes",
+     "en": "Pregnant women",
+     "ar": "النساء الحوامل"
+    },
+    "weight": 2,
+    "active": true
+   }
+  ],
+  "counters": [
+   {
+    "id": "ctr_c1",
+    "branchId": "br_central",
+    "number": 1,
+    "name": {
+     "fr": "Guichet 1",
+     "en": "Counter 1",
+     "ar": "الشباك 1"
+    },
+    "serviceIds": [
+     "svc_cash"
+    ],
+    "status": "open",
+    "currentTicketId": null,
+    "agentUserId": "usr_agent1",
+    "active": true
+   },
+   {
+    "id": "ctr_c2",
+    "branchId": "br_central",
+    "number": 2,
+    "name": {
+     "fr": "Guichet 2",
+     "en": "Counter 2",
+     "ar": "الشباك 2"
+    },
+    "serviceIds": [
+     "svc_cash"
+    ],
+    "status": "open",
+    "currentTicketId": null,
+    "agentUserId": "usr_agent2",
+    "active": true
+   },
+   {
+    "id": "ctr_c3",
+    "branchId": "br_central",
+    "number": 3,
+    "name": {
+     "fr": "Guichet 3",
+     "en": "Counter 3",
+     "ar": "الشباك 3"
+    },
+    "serviceIds": [
+     "svc_cash",
+     "svc_transfer"
+    ],
+    "status": "open",
+    "currentTicketId": null,
+    "agentUserId": "usr_agent3",
+    "active": true
+   },
+   {
+    "id": "ctr_c4",
+    "branchId": "br_central",
+    "number": 4,
+    "name": {
+     "fr": "Guichet 4",
+     "en": "Counter 4",
+     "ar": "الشباك 4"
+    },
+    "serviceIds": [
+     "svc_account",
+     "svc_loans"
+    ],
+    "status": "open",
+    "currentTicketId": null,
+    "agentUserId": "usr_agent4",
+    "active": true
+   },
+   {
+    "id": "ctr_c5",
+    "branchId": "br_central",
+    "number": 5,
+    "name": {
+     "fr": "Guichet 5",
+     "en": "Counter 5",
+     "ar": "الشباك 5"
+    },
+    "serviceIds": [
+     "svc_loans",
+     "svc_transfer"
+    ],
+    "status": "closed",
+    "currentTicketId": null,
+    "agentUserId": null,
+    "active": true
+   }
+  ],
+  "queues": [
+   {
+    "branchId": "br_central",
+    "serviceId": "svc_cash",
+    "waitingCount": 0,
+    "estimatedWaitSec": 61,
+    "nextTickets": [],
+    "lastCall": null
+   },
+   {
+    "branchId": "br_central",
+    "serviceId": "svc_account",
+    "waitingCount": 0,
+    "estimatedWaitSec": 954,
+    "nextTickets": [],
+    "lastCall": null
+   },
+   {
+    "branchId": "br_central",
+    "serviceId": "svc_loans",
+    "waitingCount": 0,
+    "estimatedWaitSec": 1294,
+    "nextTickets": [],
+    "lastCall": null
+   },
+   {
+    "branchId": "br_central",
+    "serviceId": "svc_transfer",
+    "waitingCount": 0,
+    "estimatedWaitSec": 411,
+    "nextTickets": [],
+    "lastCall": null
+   }
+  ],
+  "recentCalls": [],
+  "settings": {
+   "announcement.mode": "voice",
+   "announcement.languages": [
+    "ar",
+    "fr"
+   ],
+   "announcement.repeat": 1,
+   "announcement.speakCounter": true,
+   "announcement.volume": 80,
+   "announcement.duckAdsPercent": 20,
+   "display.layout": "adsTop",
+   "display.adRatioPercent": 60,
+   "display.recentCallsMode": "perService",
+   "display.recentCallsCount": 5,
+   "display.showWaitingCount": true,
+   "display.showEstimatedWait": false,
+   "display.languages": [
+    "ar",
+    "fr"
+   ],
+   "display.languageMode": "sideBySide",
+   "display.alternateIntervalSec": 8,
+   "display.digits": "western",
+   "display.callHighlightSec": 8,
+   "display.showClock": true,
+   "display.tickerText": {
+    "fr": "Bienvenue",
+    "en": "Welcome",
+    "ar": "مرحبا"
+   },
+   "display.primaryColor": "#0B3D91",
+   "display.accentColor": "#F2A900",
+   "hours.weekly": {
+    "0": [
+     {
+      "from": "08:00",
+      "to": "16:00"
+     }
+    ],
+    "1": [
+     {
+      "from": "08:00",
+      "to": "16:00"
+     }
+    ],
+    "2": [
+     {
+      "from": "08:00",
+      "to": "16:00"
+     }
+    ],
+    "3": [
+     {
+      "from": "08:00",
+      "to": "16:00"
+     }
+    ],
+    "4": [
+     {
+      "from": "08:00",
+      "to": "16:00"
+     }
+    ],
+    "5": [],
+    "6": []
+   },
+   "hours.holidays": []
+  },
+  "display": {
+   "id": "dsp_hall",
+   "branchId": "br_central",
+   "key": "dev-display-hall",
+   "name": "Écran hall",
+   "location": "Hall principal",
+   "status": "online",
+   "lastSeenAt": "2026-12-08T11:50:39.332Z",
+   "playlistId": "pl_c_default",
+   "layoutOverrides": {
+    "display.layout": "adsTop"
+   },
+   "appVersion": null
+  },
+  "playlist": {
+   "id": "pl_c_default",
+   "name": "Par défaut",
+   "updatedAt": "2026-12-08T11:50:26.460Z",
+   "items": [
+    {
+     "ad": {
+      "id": "ad_c_blue",
+      "branchId": "br_central",
+      "title": "Placeholder bleu",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 13409,
+      "sha256": "05050e9414d8fa9181bf8fb00413bb68fb8240c4e7f3a084dc95417540524c28",
+      "durationSec": null,
+      "width": 1280,
+      "height": 720,
+      "url": "/api/v1/ads/ad_c_blue/file",
+      "createdAt": "2026-12-08T11:50:26.458Z"
+     },
+     "durationSec": 10,
+     "weight": 2,
+     "schedule": null
+    },
+    {
+     "ad": {
+      "id": "ad_c_gold",
+      "branchId": "br_central",
+      "title": "Placeholder or",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 13230,
+      "sha256": "c1ed3e3d6eafd391176cecb2c579caeeee10a2c7687bb217027a050ccd2fea4a",
+      "durationSec": null,
+      "width": 1280,
+      "height": 720,
+      "url": "/api/v1/ads/ad_c_gold/file",
+      "createdAt": "2026-12-08T11:50:26.460Z"
+     },
+     "durationSec": 10,
+     "weight": 1,
+     "schedule": {
+      "startDate": null,
+      "endDate": null,
+      "daysOfWeek": [],
+      "startTime": "08:00",
+      "endTime": "12:00"
+     }
+    }
+   ]
+  }
+ }
+}

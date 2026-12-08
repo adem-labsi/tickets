@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "type": "display.command",
+ "ts": "2026-12-08T11:50:28.248Z",
+ "branchId": "br_central",
+ "data": {
+  "displayId": "dsp_89c33ff38bd4",
+  "command": "identify",
+  "args": {}
+ }
+}
