@@ -10,9 +10,10 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-The users are bank staff: the **bank admin**, who sets up the bank and its branding; the
+The users are bank staff: the **bank admin**, who sets up the bank; the
 **branch manager**, who runs one or more branches day to day; the **viewer**, who only
-looks; and the **vendor** (superadmin), who installs the system for a new bank. Agents
+looks; and the **vendor** (superadmin), who installs the system for a new bank and alone
+sets the bank's look (logos, fonts, name, palette, printed ticket logo). Agents
 work in the separate counter (guichet) application and do not use this dashboard.
 
 Every story below works against the bank's server only. There is no internet.
@@ -159,19 +160,21 @@ override.
 
 ### User Story 5 - The bank's look is set once, and every screen follows (Priority: P2)
 
-When a new bank is installed, the bank admin (or the vendor for them) uploads the bank's
+When a new bank is installed, the vendor (superadmin) uploads the bank's
 logo, a light version of it for dark screens, an optional background picture and the
 bank's fonts (one for Latin text, one for Arabic). They enter the bank's name in three
 languages and pick the colours of the bank's palette. A preview shows how the TV screen,
 the kiosk and a printed ticket will look. The dashboard warns when text would be hard to
 read on its background. All uploaded files are kept in a library that shows where each
-file is used.
+file is used. The look is the vendor's: bank admins see the branding page and its previews
+read-only and cannot replace the files the look uses (contract `editRole`, CR-6).
 
 **Why this priority**: This is what makes one product serve many banks without code
 changes (Constitution Principle VI). It is the most visible part of a new installation.
 
-**Independent Test**: Against the mock, upload a logo and a font, set the name and two
-colours, check the preview, then connect the TV display app to the mock and check it
+**Independent Test**: Against the mock, signed in as `super`, upload a logo and a font, set
+the name and two colours, check the preview; signed in as `admin`, check the same page is
+read-only, then connect the TV display app to the mock and check it
 receives the new values within 2 seconds.
 
 **Acceptance Scenarios**:
@@ -192,6 +195,9 @@ receives the new values within 2 seconds.
    change within 2 seconds, without a restart.
 7. **Given** a branch with a different background picture or colours, **When** the admin
    sets them at branch level, **Then** only that branch's screens change.
+8. **Given** a bank admin, **When** they open the branding page, **Then** they see the
+   values and previews with no way to change them, and the library offers them only
+   service icons and voice packs to upload or delete.
 
 ---
 
@@ -257,6 +263,9 @@ check the previews and the effective settings a kiosk receives.
    whatever the kiosk languages are.
 5. **Given** a QR content with an unknown variable, **When** the admin saves, **Then** it is
    refused and the allowed variables are listed.
+6. **Given** a bank admin on the ticket page, **When** they look at the printed logo,
+   **Then** it is shown read-only (only the vendor changes it); every other ticket field
+   stays editable.
 
 ---
 
@@ -401,6 +410,9 @@ with the originals.
    **When** the admin imports it, **Then** nothing is applied and every problem is listed.
 5. **Given** the same file imported twice, **When** the second preview is shown, **Then**
    it reports that nothing would change.
+6. **Given** a file that changes the bank's look, **When** a bank admin imports it, **Then**
+   it is refused, with a message that only the vendor can change the look, and nothing is
+   applied; a superadmin can import it.
 
 ---
 
@@ -495,12 +507,14 @@ with the originals.
 
 **Branding (Constitution Principle VI)**
 
-- **FR-021**: Bank admins MUST be able to upload, list, preview and delete branding files
-  (logos, light logo, ticket logo, icons, background pictures, fonts, voice packs); the
-  library MUST show where each file is used, and deleting a used file MUST be refused with
-  that list.
-- **FR-022**: Bank admins MUST be able to set the bank's name (three languages), logos,
+- **FR-021**: Bank admins MUST be able to list and preview branding files and to upload
+  and delete service icons and voice packs; only superadmins MAY upload or delete logos,
+  light logo, ticket logo, background pictures and fonts. The library MUST show where each
+  file is used, and deleting a used file MUST be refused with that list.
+- **FR-022**: Superadmins MUST be able to set the bank's name (three languages), logos,
   background, fonts and every colour of the palette, at the levels the settings allow.
+  Every setting whose definition has `editRole` above the user's role MUST be shown
+  read-only (bank admins see the bank's look but cannot change it).
 - **FR-023**: The dashboard MUST show previews of the TV screen, the kiosk screen and the
   printed ticket that follow unsaved changes, using the bank's real services, logos,
   colours, fonts and texts.
@@ -525,8 +539,8 @@ with the originals.
 - **FR-029**: Bank admins MUST be able to set the kiosk layout, languages and order, default
   language, welcome message and screen, idle timeout and waiting information, with a kiosk
   preview.
-- **FR-030**: Bank admins MUST be able to set the ticket's paper width, printed logo, block
-  order, QR content and header/footer texts, with a preview at the real paper width that
+- **FR-030**: Bank admins MUST be able to set the ticket's paper width, block order, QR
+  content and header/footer texts (the printed logo is the superadmin's, FR-022), with a preview at the real paper width that
   never shows Arabic.
 
 **Voice**

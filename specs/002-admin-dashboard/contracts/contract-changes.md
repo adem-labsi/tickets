@@ -1,15 +1,16 @@
 # Contract changes needed by the admin dashboard
 
-**Status**: implemented in `contracts/` and the mock (48 tests green), not yet committed or
-agreed with the backend side.
+**Status**: committed on `rania018/client-config-contract` with the mock (49 tests green), not
+yet agreed with the backend side.
 
 Constitution Principle I: a gap is fixed in `contracts/` first, with the mock and its tests in
 the same change, and agreed with the backend side before the dashboard relies on it.
 These changes go on `rania018/client-config-contract`; `rania018/admin` is then rebased on it.
 
 All changes are additive, except CR-1, which gives a shape to a field (`details`) that was
-free-form. No existing client parses `validation_failed.details` (the TV and the kiosk do not
-call the endpoints that return it), so nothing breaks.
+free-form, and CR-6, which takes the bank's look away from bank admins. No existing client
+parses `validation_failed.details` (the TV and the kiosk do not call the endpoints that return
+it), and no client but this dashboard changes settings or assets, so nothing breaks.
 
 ## CR-1. Structured validation errors
 
@@ -123,6 +124,25 @@ using any other token (`unknown_variable`, `params.allowed`).
 
 **Mock**: `checkSettingValue` checks tokens when `variables` is set. **Tests**: valid and
 invalid `ticket.qrContent`.
+
+## CR-6. The bank's look is superadmin-only
+
+**Gap**: the role table let every bank admin replace the logo, fonts, name, palette and printed
+logo that the vendor sets when installing a bank. The look should be the vendor's.
+
+**Change**: optional `SettingDefinition.editRole: Role`, the lowest role that may set or clear
+a setting (absent = `bank_admin`). `brand.*`, `theme.*` and `ticket.logo` get `superadmin`.
+`PATCH /settings` with any such key from a lower role → `403 forbidden`, nothing saved. Asset
+kinds used only by such settings (`logo`, `logoMono`, `background`, `font`, `ticketLogo`) need
+superadmin to upload or delete; `icon` and `voicePack` stay bank_admin+. A client profile
+import by a bank admin that would change the look is refused with 403 (dry run included).
+README §6 role table updated.
+
+**Mock**: `settingEditRole`, `assetEditRole` in `contracts.mjs`, derived from the registry; checks
+in `PATCH /settings`, `POST/DELETE /assets`, `importProfile`. **Tests**: refusals for bank admin
+on brand/theme/ticket.logo and the five asset kinds, bank admin still sets `kiosk.*` and
+`ticket.headerText` and uploads icons; profile import refused for bank admin, allowed for super
+and for a bank admin re-importing an unchanged look.
 
 ## Not changed (checked)
 

@@ -30,6 +30,15 @@ counters, users), `user.grantAdmin`, `settings.view`, `settings.edit`, `texts.ed
 `ads.edit`, `stats.view`, `stats.byAgent`, `audit.view`, `profile.export`, `profile.import`.
 The full matrix is in [contracts/routes-and-roles.md](contracts/routes-and-roles.md).
 
+Field-level rights come from the settings definitions, not from the table (CR-6):
+
+- `canEditSetting(role, def)`: `settings.edit` and role rank ≥ `def.editRole ?? 'bank_admin'`.
+  A field that fails it is read-only in every form (`branding.edit` = superadmin).
+- `canEditAssetKind(role, kind)`: role rank ≥ the lowest `editRole` among the definitions
+  whose `assetKinds` contain `kind` (`bank_admin` when none do). Today: `logo`, `logoMono`,
+  `background`, `font`, `ticketLogo` → superadmin; `icon`, `voicePack` → bank_admin.
+- Rank: viewer < agent < branch_manager < bank_admin < superadmin.
+
 ## 3. Live branch state (one per selected branch)
 
 ```

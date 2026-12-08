@@ -22,11 +22,11 @@ Legend: **R** = page visible, read only. **W** = page visible with its actions.
 | `/setup/counters` | US3 | — | — | W | W | `GET/POST /counters`, `PATCH/DELETE /counters/{id}` |
 | `/setup/users` | US3 | — | — | W | W | `GET/POST /users`, `PATCH/DELETE /users/{id}` |
 | `/settings/[group]` | US4 | R | R | W | W | `GET /settings/schema`, `GET/PATCH /settings` |
-| `/branding` | US5 | — | — | W | W | settings `brand.*`, `theme.*`; `GET /assets`, `GET /texts` (preview) |
-| `/branding/library` | US5 | — | — | W | W | `GET/POST /assets`, `DELETE /assets/{id}`, `GET /settings` (references) |
+| `/branding` | US5 | — | — | R | W | settings `brand.*`, `theme.*` (`editRole: superadmin`); `GET /assets`, `GET /texts` (preview) |
+| `/branding/library` | US5 | — | — | W¹ | W | `GET/POST /assets`, `DELETE /assets/{id}`, `GET /settings` (references) |
 | `/texts` | US6 | R | R | W | W | `GET /texts/catalog`, `GET/PATCH /texts` |
 | `/kiosk` | US7 | — | — | W | W | settings `kiosk.*`; `GET /services`, `GET /assets` |
-| `/ticket` | US7 | — | — | W | W | settings `ticket.*` |
+| `/ticket` | US7 | — | — | W² | W | settings `ticket.*` |
 | `/displays` | US8 | — | W | W | W | snapshot `displays` + `display.status`, `GET /displays`, `PATCH/DELETE /displays/{id}`, `POST /displays/{id}/command` |
 | `/ads` | US8 | — | W | W | W | `GET/POST /ads`, `DELETE /ads/{id}` |
 | `/playlists` | US8 | — | W | W | W | `GET/POST /playlists`, `PATCH/DELETE /playlists/{id}` |
@@ -39,6 +39,15 @@ Viewers and branch managers see `/settings` and `/texts` read-only (US4 AS6). Th
 kiosk, ticket and voice pages are configuration editors, so they are shown to bank admins and
 above only.
 
+The bank's look belongs to the vendor (CR-6). Each setting definition carries `editRole`
+(absent = `bank_admin`); `brand.*`, `theme.*` and `ticket.logo` are `superadmin`. Any form
+shows a field read-only when `editRole` is above the user's role, so:
+
+- ¹ bank admins upload and delete only `icon` and `voicePack` assets; `logo`, `logoMono`,
+  `background`, `font` and `ticketLogo` are superadmin-only (the kinds only those settings use).
+- ² on `/ticket`, the printed logo (`ticket.logo`) is read-only for bank admins; every other
+  ticket field is editable.
+
 ## Actions inside pages
 
 | Action | viewer | branch_manager | bank_admin | superadmin |
@@ -47,10 +56,15 @@ above only.
 | Create/edit/delete branches, services, priorities, counters, users | — | — | ✓ | ✓ |
 | Grant `bank_admin` or `superadmin` | — | — | — | ✓ |
 | Delete own account | — | — | — | — |
-| Change settings, texts, branding, kiosk, ticket, voice | — | — | ✓ | ✓ |
+| Change settings, texts, kiosk, ticket (except printed logo), voice | — | — | ✓ | ✓ |
+| Change the bank's look: logos, fonts, background, name, palette, printed logo (`editRole: superadmin`) | — | — | — | ✓ |
+| Upload/delete service icons and voice packs | — | — | ✓ | ✓ |
 | Manage displays, send commands, ads, playlists | — | ✓ | ✓ | ✓ |
 | Statistics by agent; agent column in exports | — | — | ✓ | ✓ |
-| Export / import client profile | — | — | ✓ | ✓ |
+| Export / import client profile | — | — | ✓³ | ✓ |
+
+³ A bank admin's import that would change the look is refused (`403 forbidden`, dry run
+included); one that leaves the look as it is goes through.
 
 `agent` has no page except `/agent` (US1 AS5).
 

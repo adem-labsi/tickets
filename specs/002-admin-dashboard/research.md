@@ -78,6 +78,9 @@ No open NEEDS CLARIFICATION remain.
   current branch is gone, switch to the first accessible branch or `/no-branch`.
   One branch → no selector. The selected branch is kept in the URL (`?branch=`) and in
   `localStorage`.
+  Rights on single settings and asset kinds come from `SettingDefinition.editRole`
+  (CR-6), read from `/settings/schema`, so the bank's look (`brand.*`, `theme.*`,
+  `ticket.logo`) is read-only below superadmin without a second list in the dashboard.
 - **Rationale**: SC-007 needs forbidden actions absent from the UI; the server still refuses
   them. Keeping the table as data makes the e2e role matrix a loop.
 - **Alternatives**: deriving rights from 403s by trial (bad UX); a permissions endpoint
@@ -274,6 +277,7 @@ Found while mapping the spec to `contracts/`; details in
 | CR-3 | No way to tell a newly auto-registered display | US8 AS3 | `Display.isNew` (true on auto-registration, false after the first PATCH) |
 | CR-4 | Setting labels/descriptions/options have no Arabic (1 of 80) | FR-004, SC-008 | Add `ar` to `settings.json` (data only; schema already allows it) |
 | CR-5 | QR code variables exist only in prose; the mock accepts any value | US7 AS5 | `SettingDefinition.variables`; server rejects unknown `{tokens}` |
+| CR-6 | Bank admins could change the bank's look, which the vendor sets | US5 AS8, US7 AS6, FR-021/022 | `SettingDefinition.editRole`; `brand.*`, `theme.*`, `ticket.logo` and their asset kinds superadmin-only |
 
 The mock and its tests change in the same commits (Principle I). These land on
 `rania018/client-config-contract`; `rania018/admin` is rebased on it (both are local only).

@@ -60,7 +60,7 @@ day; 80 settings and ~70 texts today; tens of concurrent dashboard users per ser
 
 | Principle | Check | Status |
 |---|---|---|
-| I. Contract-First | Types generated from `contracts/`; every call is a contract operation. Gaps found (CR-1..CR-5: validation details, asset refs, display `isNew`, Arabic labels, QR variables) are changed in `contracts/` + mock + mock tests first, on the contract branch, before the dashboard relies on them. Mock-only `/_mock/*` used only by e2e setup. | PASS |
+| I. Contract-First | Types generated from `contracts/`; every call is a contract operation. Gaps found (CR-1..CR-6: validation details, asset refs, display `isNew`, Arabic labels, QR variables, superadmin-only look) are changed in `contracts/` + mock + mock tests first, on the contract branch, before the dashboard relies on them. Mock-only `/_mock/*` used only by e2e setup. | PASS |
 | II. Offline-First | Static build, no external URLs, system fonts. Live store keeps last state, shows "not live", reconnects 1 s → 30 s backoff from a fresh snapshot. Times from server clock offset (`snapshot.serverTime`, `pong`, `/health`). Forms keep input when the server is unreachable. | PASS |
 | III. REST changes / WS reports | All changes via REST. WS sends only `ping`/`resync`. Snapshot replaces state; events `id <= lastEventId` dropped. Today's tickets and stored setting values are fetched once per snapshot or when an event says they changed, never on a timer (research R4, R9). | PASS |
 | IV. Testable without hardware | Everything runs against the mock on a dev machine. Sync, reconnect, permissions, validation, contrast and voice sequence have Vitest tests; each story's independent test is a Playwright spec. | PASS |
@@ -69,8 +69,9 @@ day; 80 settings and ~70 texts today; tens of concurrent dashboard users per ser
 | Product constraints | ar/fr/en + RTL; ticket preview never Arabic; agents refused; role checks in UI and server; audit visible; both one-branch and multi-branch servers (branch selector hidden for one). | PASS |
 
 Post-design re-check (after research, data model, contracts): still PASS. The contract
-changes (CR-1..CR-5) are additive except the shape of `validation_failed.details`, which no client parses
-yet (TV and kiosk never receive 400s from these endpoints).
+changes (CR-1..CR-6) are additive except the shape of `validation_failed.details`, which no client parses
+yet (TV and kiosk never receive 400s from these endpoints), and CR-6, which only narrows who may
+change the bank's look.
 
 ## Project Structure
 
@@ -83,7 +84,7 @@ specs/002-admin-dashboard/
 ├── data-model.md        # Phase 1: client-side state and view models
 ├── quickstart.md        # Phase 1: how to run and validate each story
 ├── contracts/
-│   ├── contract-changes.md   # CR-1..CR-5: changes to contracts/ this feature needs
+│   ├── contract-changes.md   # CR-1..CR-6: changes to contracts/ this feature needs
 │   ├── routes-and-roles.md   # URL map, page/action × role matrix
 │   └── deploy.md             # build output, base path, nginx site, ISO install
 ├── checklists/requirements.md
@@ -134,7 +135,7 @@ admin/
 
 Also touched:
 - `contracts/` (`models.schema.json`, `openapi.yaml`, `settings.json`, mock `src/` + `test/`):
-  CR-1..CR-5, on `rania018/client-config-contract`, then `rania018/admin` is rebased on it.
+  CR-1..CR-6, on `rania018/client-config-contract`, then `rania018/admin` is rebased on it.
 - `build-iso.sh` / `scripts/main.sh`: build `admin/` and install it plus the nginx snippet
   ([contracts/deploy.md](contracts/deploy.md)).
 - `.gitignore`: `admin/build/`, `admin/.svelte-kit/`, `admin/src/lib/api/generated/`,
