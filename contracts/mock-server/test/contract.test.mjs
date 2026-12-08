@@ -52,7 +52,7 @@ const issues = (r) => {
   assert.equal(r.body.error.code, 'validation_failed');
   return r.body.error.details.map((d) => [d.path, d.code]).sort();
 };
-const setSettings = (values, branchId = C) => api('PATCH', '/settings', { body: { scope: 'branch', scopeId: branchId, values } });
+const setSettings = (values, branchId = C, as = 'admin') => api('PATCH', '/settings', { as, body: { scope: 'branch', scopeId: branchId, values } });
 /** Kiosk: no auth */
 const issue = (serviceId = 'svc_cash', extra = {}, branchId = C) =>
   api('POST', '/tickets', { as: null, body: { branchId, serviceId, ...extra } }).then((r) => (assert.equal(r.status, 201, JSON.stringify(r.body)), r.body));
@@ -433,7 +433,7 @@ test('service-level setting overrides branch-level; branch-level does not leak t
 });
 
 test('settings validation rejects bad values atomically', async () => {
-  const r = await setSettings({ 'display.recentCallsCount': 99, 'display.showClock': false, 'display.layout': 'nope', 'theme.primary': 'blue', 'retention.ticketsDays': 30, 'nope.key': 1 });
+  const r = await setSettings({ 'display.recentCallsCount': 99, 'display.showClock': false, 'display.layout': 'nope', 'theme.primary': 'blue', 'retention.ticketsDays': 30, 'nope.key': 1 }, C, 'super');
   assert.deepEqual(issues(r), [
     ['display.layout', 'not_in_options'], ['display.recentCallsCount', 'out_of_range'], ['nope.key', 'unknown_key'],
     ['retention.ticketsDays', 'scope_not_allowed'], ['theme.primary', 'invalid_format'],
@@ -621,20 +621,20 @@ async function upload(fields, buffer, { as = 'admin', filename = 'file.bin' } = 
 }
 
 test('assets: upload by kind, type sniffed from content, served with ETag and Range', async () => {
-  const logo = await upload({ kind: 'logo', name: 'Logo couleur' }, SVG);
+  const logo = await upload({ kind: 'logo', name: 'Logo couleur' }, SVG, { as: 'super' });
   assert.equal(logo.status, 201, JSON.stringify(logo.body));
   ok('Asset', logo.body);
   assert.equal(logo.body.mimeType, 'image/svg+xml');
   assert.equal(logo.body.language, null);
-  const font = await upload({ kind: 'font' }, TTF, { filename: 'Brand.ttf' });
+  const font = await upload({ kind: 'font' }, TTF, { as: 'super', filename: 'Brand.ttf' });
   assert.equal(font.status, 201);
   assert.equal(font.body.mimeType, 'font/ttf');
   assert.equal(font.body.name, 'Brand.ttf', 'name defaults to the file name');
 
-  assert.equal((await upload({ kind: 'font' }, PNG)).status, 415, 'a PNG is not a font');
-  assert.equal((await upload({ kind: 'ticketLogo' }, SVG)).status, 415, 'ticket logos are PNG only');
+  assert.equal((await upload({ kind: 'font' }, PNG, { as: 'super' })).status, 415, 'a PNG is not a font');
+  assert.equal((await upload({ kind: 'ticketLogo' }, SVG, { as: 'super' })).status, 415, 'ticket logos are PNG only');
   assert.equal((await upload({ kind: 'nope' }, PNG)).status, 400);
-  assert.equal((await upload({ kind: 'logo' }, PNG, { as: 'manager' })).status, 403, 'bank_admin+ only');
+  assert.equal((await upload({ kind: 'icon' }, PNG, { as: 'manager' })).status, 403, 'bank_admin+ only');
 
   const list = await api('GET', '/assets?kind=font');
   assert.deepEqual(list.body.items.map((a) => a.id), [font.body.id]);
@@ -669,13 +669,13 @@ test('theme colours reach every device; the old display colours follow them', as
   const ks = await kiosk.type('snapshot');
   assert.ok('theme.primary' in ks.data.settings && 'kiosk.template' in ks.data.settings);
   assert.ok(!('display.layout' in ks.data.settings), 'kiosk does not get display settings');
-  assert.equal((await setSettings({ 'theme.primary': '#123456' })).status, 200);
+  assert.equal((await setSettings({ 'theme.primary': '#123456' }, C, 'super')).status, 200);
   const ch = await tv.type('settings.changed');
   assert.equal(ch.data.effective['theme.primary'], '#123456');
   assert.equal(ch.data.effective['display.primaryColor'], '#123456', 'deprecated alias follows theme.primary');
   assert.equal((await kiosk.type('settings.changed')).data.effective['theme.primary'], '#123456');
 
-  const dep = await setSettings({ 'display.primaryColor': '#000000' });
+  const dep = await setSettings({ 'display.primaryColor': '#000000' }, C, 'super');
   assert.equal(dep.status, 400);
   assert.deepEqual(dep.body.error.details.map((d) => [d.path, d.code, d.params.replacedBy]), [['display.primaryColor', 'deprecated_key', 'theme.primary']]);
   const dsp = (layoutOverrides) => api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides } });
@@ -688,23 +688,50 @@ test('theme colours reach every device; the old display colours follow them', as
 });
 
 test('asset settings: kind and language are checked, and the asset is then in use', async () => {
-  const logo = (await upload({ kind: 'logo' }, SVG)).body;
-  const font = (await upload({ kind: 'font' }, TTF)).body;
-  const fr = (await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr'))).body;
-  const global = (values) => api('PATCH', '/settings', { body: { scope: 'global', values } });
+  const logo = (await upload({ kind: 'logo' }, SVG, { as: 'super' })).body;
+  const font = (await upload({ kind: 'font' }, TTF, { as: 'super' })).body;
+  const fr = (await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr'))).body; // voice packs stay bank_admin+
+  const global = (values) => api('PATCH', '/settings', { as: 'super', body: { scope: 'global', values } });
   assert.equal((await global({ 'brand.logo': font.id })).status, 400, 'a font is not a logo');
   assert.equal((await global({ 'brand.logo': 'ast_missing' })).status, 400);
   assert.equal((await global({ 'announcement.voicePack.ar': fr.id })).status, 400, 'French pack in the Arabic slot');
-  assert.equal((await setSettings({ 'brand.logo': logo.id })).status, 400, 'brand is bank-wide only');
+  assert.equal((await setSettings({ 'brand.logo': logo.id }, C, 'super')).status, 400, 'brand is bank-wide only');
   const r = await global({ 'brand.logo': logo.id, 'brand.fontLatin': font.id, 'announcement.voicePack.fr': fr.id, 'brand.name': { fr: 'Banque Démo', ar: 'بنك' } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.effective['brand.logo'], logo.id);
-  const del = await api('DELETE', `/assets/${logo.id}`);
+  const del = await api('DELETE', `/assets/${logo.id}`, { as: 'super' });
   assert.equal(del.status, 409);
   assert.deepEqual(del.body.error.details, [{ kind: 'setting', key: 'brand.logo', scope: 'global', scopeId: null }]);
   await global({ 'brand.logo': null });
-  assert.equal((await api('DELETE', `/assets/${logo.id}`)).status, 204);
+  assert.equal((await api('DELETE', `/assets/${logo.id}`, { as: 'super' })).status, 204);
   assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'brand.logo': font.id } } })).status, 400, 'no per-display branding');
+});
+
+test('the bank\'s look (brand.*, theme.*, ticket.logo, their assets) is superadmin-only', async () => {
+  const locked = settingsRegistry.settings.filter((d) => d.editRole === 'superadmin').map((d) => d.key);
+  assert.ok(locked.length && locked.every((k) => /^(brand|theme)\./.test(k) || k === 'ticket.logo'), locked.join(', '));
+  assert.ok(settingsRegistry.settings.filter((d) => /^(brand|theme)\./.test(d.key)).every((d) => d.editRole === 'superadmin'));
+  assert.deepEqual((await api('GET', '/settings/schema')).body.items.find((d) => d.key === 'ticket.logo').editRole, 'superadmin');
+
+  const global = (values, as = 'admin') => api('PATCH', '/settings', { as, body: { scope: 'global', values } });
+  for (const values of [{ 'theme.primary': '#101010' }, { 'brand.name': { fr: 'Autre' } }, { 'ticket.logo': null }]) {
+    const r = await global(values);
+    assert.equal(r.status, 403, JSON.stringify(values));
+    assert.equal(r.body.error.code, 'forbidden');
+  }
+  assert.equal((await global({ 'kiosk.template': 'list', 'theme.primary': '#101010' })).status, 403, 'one locked key refuses the whole change');
+  assert.equal((await globalEffective())['kiosk.template'], 'grid', 'nothing saved');
+  assert.equal((await global({ 'kiosk.template': 'list', 'ticket.headerText': { fr: 'Bienvenue' } })).status, 200, 'the rest of kiosk and ticket stays bank_admin');
+
+  for (const [kind, buf] of [['logo', SVG], ['logoMono', SVG], ['background', PNG], ['font', TTF], ['ticketLogo', PNG]]) {
+    assert.equal((await upload({ kind }, buf)).status, 403, `${kind} upload`);
+  }
+  assert.equal((await upload({ kind: 'icon' }, SVG)).status, 201, 'service icons stay bank_admin+');
+  const ticketLogo = (await upload({ kind: 'ticketLogo' }, PNG, { as: 'super' })).body;
+  assert.equal((await global({ 'ticket.logo': ticketLogo.id }, 'super')).status, 200);
+  assert.equal((await api('DELETE', `/assets/${ticketLogo.id}`)).status, 403, 'a bank admin cannot delete the look either');
+  await global({ 'ticket.logo': null }, 'super');
+  assert.equal((await api('DELETE', `/assets/${ticketLogo.id}`, { as: 'super' })).status, 204);
 });
 
 test('text catalog: valid, defaults fit, printed texts have no Arabic', async () => {
@@ -814,7 +841,7 @@ test('assets reach devices in the snapshot and through assets.changed', async ()
 
 test('assets in use cannot be deleted; service icons must be icons', async () => {
   const icon = (await upload({ kind: 'icon' }, SVG)).body;
-  const logo = (await upload({ kind: 'logo' }, SVG)).body;
+  const logo = (await upload({ kind: 'logo' }, SVG, { as: 'super' })).body;
   assert.equal((await api('PATCH', '/services/svc_cash', { body: { icon: logo.id } })).status, 400, 'a logo is not an icon');
   const svc = await api('PATCH', '/services/svc_cash', { body: { icon: icon.id } });
   assert.equal(svc.status, 200);
@@ -842,10 +869,10 @@ const globalEffective = async () => (await api('GET', '/settings?scope=global'))
 const globalTexts = async () => (await api('GET', '/texts?scope=global')).body.effective;
 
 test('client profile: export, then import on a fresh server gives the same configuration', async () => {
-  const logo = (await upload({ kind: 'logo' }, SVG)).body;
+  const logo = (await upload({ kind: 'logo' }, SVG, { as: 'super' })).body;
   const icon = (await upload({ kind: 'icon' }, PNG)).body;
-  await api('PATCH', '/settings', { body: { scope: 'global', values: { 'brand.logo': logo.id, 'theme.primary': '#222222', 'kiosk.template': 'list' } } });
-  await setSettings({ 'theme.primary': '#333333' }); // branch value: not part of the profile
+  await api('PATCH', '/settings', { as: 'super', body: { scope: 'global', values: { 'brand.logo': logo.id, 'theme.primary': '#222222', 'kiosk.template': 'list' } } });
+  await setSettings({ 'theme.primary': '#333333' }, C, 'super'); // branch value: not part of the profile
   await api('PATCH', '/texts', { body: { scope: 'global', values: { 'kiosk.back': { fr: 'Précédent' } } } });
   await api('PATCH', '/services/svc_loans', { body: { icon: icon.id, color: '#000000' } });
   const settingsBefore = await globalEffective();
@@ -864,7 +891,12 @@ test('client profile: export, then import on a fresh server gives the same confi
 
   await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
   cookies = {};
-  const dry = await importProfileZip(bundle, { dryRun: true });
+  for (const dryRun of [true, false]) {
+    const refused = await importProfileZip(bundle, { dryRun });
+    assert.equal(refused.status, 403, 'a bank admin cannot bring in another look');
+    assert.match(refused.body.error.message, /brand\.logo.*theme\.primary.*logo assets/);
+  }
+  const dry = await importProfileZip(bundle, { dryRun: true, as: 'super' });
   assert.equal(dry.status, 200, JSON.stringify(dry.body));
   ok('ClientProfileImportResult', dry.body);
   assert.ok(dry.body.changes.some((c) => c.type === 'setting' && c.key === 'brand.logo' && c.action === 'add'));
@@ -873,7 +905,7 @@ test('client profile: export, then import on a fresh server gives the same confi
 
   const tv = await display('hall');
   await tv.type('snapshot');
-  const done = await importProfileZip(bundle);
+  const done = await importProfileZip(bundle, { as: 'super' });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(await globalEffective(), settingsBefore);
   assert.deepEqual(await globalTexts(), textsBefore);
@@ -886,7 +918,8 @@ test('client profile: export, then import on a fresh server gives the same confi
   assertIdsIncrease(tv.messages);
   tv.close();
 
-  const again = await importProfileZip(bundle);
+  const again = await importProfileZip(bundle); // bank admin: the look is unchanged, so this is allowed
+  assert.equal(again.status, 200, JSON.stringify(again.body));
   assert.ok(again.body.changes.every((c) => c.action === 'reuse'), 'importing twice changes nothing: ' + JSON.stringify(again.body.changes));
   assert.equal((await api('GET', '/assets')).body.items.length, 2);
 });

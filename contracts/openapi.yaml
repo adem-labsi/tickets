@@ -714,9 +714,12 @@ paths:
                   effective: { $ref: './models.schema.json#/$defs/EffectiveSettings' }
     patch:
       tags: [settings]
-      summary: Set or clear values at one scope (bank_admin+)
+      summary: Set or clear values at one scope (bank_admin+; keys with editRole superadmin need superadmin)
       description: |
         `null` clears the value at this scope (falls back to the parent scope).
+        A key whose `editRole` is above the caller's role (the bank's look:
+        `brand.*`, `theme.*`, `ticket.logo`) makes the whole request fail with
+        `403 forbidden`; nothing is saved.
         All changes are validated first; on any error nothing is saved.
         Rejected: keys with `replacedBy` (deprecated aliases), and for type
         `asset` an id that does not exist, is of a kind not in `assetKinds`,
@@ -1044,9 +1047,12 @@ paths:
                   items: { type: array, items: { $ref: './models.schema.json#/$defs/Asset' } }
     post:
       tags: [assets]
-      summary: Upload an asset (bank_admin+). Emits assets.changed to every branch.
+      summary: Upload an asset (bank_admin+; the bank's look needs superadmin). Emits assets.changed to every branch.
       description: |
         Allowed types per kind are listed on `AssetKind`. Max 20 MB.
+        - `403 forbidden`: kinds `logo`, `logoMono`, `background`, `font` and
+          `ticketLogo` are superadmin-only (they are only used by settings with
+          `editRole: superadmin`). `icon` and `voicePack` stay bank_admin+.
         - `415 unsupported_media`: wrong file type for the kind.
         - `400 validation_failed`: missing `language` for a voice pack, or a
           voice pack whose `pack.json` is missing, has another `lang`, or lists
@@ -1086,8 +1092,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [assets]
-      summary: Delete asset (bank_admin+). Emits assets.changed.
-      description: "`409 asset_in_use` when a setting (any scope) or a service still references it; `details` is `AssetReference[]`."
+      summary: Delete asset (bank_admin+; the bank's look needs superadmin, as for upload). Emits assets.changed.
+      description: "`403 forbidden` for a superadmin-only kind (see POST /assets). `409 asset_in_use` when a setting (any scope) or a service still references it; `details` is `AssetReference[]`."
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1131,8 +1137,11 @@ paths:
         (paths `settings.<key>`, `texts.<key>`, `services.<code>`,
         `assets.<id>`, `profile.json`). With `dryRun=true` the
         server only returns the changes it would make, so the admin can
-        review them. On success emits assets.changed, settings.changed and
-        texts.changed to every branch.
+        review them. A bank_admin whose profile would change a superadmin-only
+        setting (see `editRole`) or add an asset of a superadmin-only kind gets
+        `403 forbidden`, dry run included; a profile that leaves the bank's
+        look as it is imports fine. On success emits assets.changed,
+        settings.changed and texts.changed to every branch.
       parameters:
         - { name: dryRun, in: query, schema: { type: boolean, default: false } }
       requestBody:

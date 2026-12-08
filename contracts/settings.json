@@ -1324,6 +1324,7 @@
         "kiosk"
       ],
       "group": "ticket",
+      "editRole": "superadmin",
       "label": {
         "fr": "Logo imprimé",
         "en": "Printed logo",
@@ -1804,6 +1805,7 @@
         "counter"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Nom de la banque",
         "en": "Bank name",
@@ -1829,6 +1831,7 @@
         "counter"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Logo",
         "en": "Logo",
@@ -1857,6 +1860,7 @@
         "counter"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Logo monochrome",
         "en": "Single-colour logo",
@@ -1885,6 +1889,7 @@
         "kiosk"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Image de fond",
         "en": "Background image",
@@ -1913,6 +1918,7 @@
         "counter"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Police (français, anglais)",
         "en": "Font (French, English)",
@@ -1941,6 +1947,7 @@
         "counter"
       ],
       "group": "brand",
+      "editRole": "superadmin",
       "label": {
         "fr": "Police (arabe)",
         "en": "Font (Arabic)",
@@ -1970,6 +1977,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Couleur principale",
         "en": "Primary colour",
@@ -1991,6 +1999,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Couleur d'accent",
         "en": "Accent colour",
@@ -2017,6 +2026,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Fond",
         "en": "Background",
@@ -2038,6 +2048,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Surface (panneaux, cartes)",
         "en": "Surface (panels, cards)",
@@ -2059,6 +2070,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Texte sur le fond",
         "en": "Text on background",
@@ -2080,6 +2092,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Texte sur la couleur principale",
         "en": "Text on primary",
@@ -2101,6 +2114,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Texte sur la couleur d'accent",
         "en": "Text on accent",
@@ -2122,6 +2136,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Succès",
         "en": "Success",
@@ -2143,6 +2158,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Avertissement",
         "en": "Warning",
@@ -2164,6 +2180,7 @@
         "counter"
       ],
       "group": "theme",
+      "editRole": "superadmin",
       "label": {
         "fr": "Erreur, hors ligne",
         "en": "Error, offline",

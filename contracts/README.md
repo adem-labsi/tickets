@@ -82,6 +82,7 @@ Each bank chooses one, and can override it per service:
 - Definitions are in `settings.json` (80 settings) and served by `GET /settings/schema`. **The dashboard builds its forms from this list.**
 - **Resolution order:** service → branch → global → default.
 - **`audience`** controls who receives a value. **`dependsOn`** hides fields that don't apply.
+- **`editRole`** is the lowest role that may change a setting (absent = `bank_admin`). The bank's look (`brand.*`, `theme.*`, `ticket.logo`) is `superadmin`: the vendor sets it once, bank admins see it read-only. The same goes for the asset kinds only those settings use (`logo`, `logoMono`, `background`, `font`, `ticketLogo`).
 - **`variables`** lists the `{tokens}` a text setting may contain (e.g. `ticket.qrContent`: `{ticketId}`, `{number}`, `{branchCode}`, `{serviceCode}`, `{issuedAt}`). Other tokens are rejected (`unknown_variable`).
 - **`PATCH /settings` is atomic.** Sending `null` clears a value at that scope.
 - **Deprecated keys** carry `replacedBy`: they always read the new key's value and cannot be set. `display.primaryColor` / `display.accentColor` now follow `theme.primary` / `theme.accent`.
@@ -143,8 +144,8 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 | `viewer` | Read live state and stats of their branches |
 | `agent` | Counter actions on **their own** counter only |
 | `branch_manager` | All counters of their branches, queue reset, displays, ads, playlists, audit |
-| `bank_admin` | + branches, services, counters, priority categories, users, settings, UI texts, branding assets, **per-agent stats**, agent column in exports |
-| `superadmin` | + create other admins (us, the vendor) |
+| `bank_admin` | + branches, services, counters, priority categories, users, settings, UI texts, service icons, voice packs, client profile, **per-agent stats**, agent column in exports |
+| `superadmin` | + create other admins, **the bank's look**: settings with `editRole: superadmin` (`brand.*`, `theme.*`, `ticket.logo`) and their assets (us, the vendor) |
 
 ## 7. Notes for clients
 

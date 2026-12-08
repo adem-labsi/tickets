@@ -18,7 +18,7 @@ Requires Node 22 or newer. Run `npm run lint:openapi` to lint `openapi.yaml` wit
 
 | Who | How |
 |---|---|
-| Users | Password `demo` for all. `super`, `admin` (all branches), `manager` and `viewer` (Centrale), `manager2` (Est), `agent1`–`agent5` (Centrale, counters 1–5), `agent6`–`agent7` (Est). |
+| Users | Password `demo` for all. `super` (the vendor, the only one who can change the bank's look), `admin` (all branches), `manager` and `viewer` (Centrale), `manager2` (Est), `agent1`–`agent5` (Centrale, counters 1–5), `agent6`–`agent7` (Est). |
 | Display | No auth: `ws://localhost:8080/api/v1/ws?client=display&branchId=br_central&displayKey=dev-display-hall`. Any new key auto-registers a display. |
 | Kiosk | No auth: `POST /api/v1/tickets {"branchId":"br_central","serviceId":"svc_cash"}` |
 

@@ -2,8 +2,8 @@
 // overrides, services, assets) as one zip, so a new installation is set up
 // without touching code (Constitution Principle VI).
 import { createHash } from 'node:crypto';
-import { newId, bad, invalid } from './state.mjs';
-import { validateModel, checkTextValue, issue } from './contracts.mjs';
+import { newId, bad, invalid, ApiError } from './state.mjs';
+import { validateModel, checkTextValue, issue, settingEditRole, assetEditRole, mayEdit } from './contracts.mjs';
 import { zip, unzip } from './zip.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -34,9 +34,11 @@ export function exportProfile(store) {
 
 /**
  * Validate a profile zip completely, then apply it unless dryRun.
- * Returns ClientProfileImportResult. Throws 400 with every problem in details.
+ * Returns ClientProfileImportResult. Throws 400 with every problem in details,
+ * and 403 when the caller's role may not change part of what the profile changes
+ * (the bank's look is superadmin-only). role defaults to superadmin (demo profiles).
  */
-export function importProfile(store, buffer, { dryRun = false, userId = null } = {}) {
+export function importProfile(store, buffer, { dryRun = false, userId = null, role = 'superadmin' } = {}) {
   let files;
   try {
     files = unzip(buffer);
@@ -125,6 +127,14 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   }
 
   if (errors.length) throw invalid('invalid client profile', errors);
+
+  // ---- the caller must be allowed to change everything the profile changes
+  const lockedKeys = [...new Set([...Object.keys(currentSettings), ...Object.keys(settings)])]
+    .filter((k) => !mayEdit(role, settingEditRole(k)) && !same(currentSettings[k] ?? null, settings[k] ?? null));
+  const lockedKinds = [...new Set(toAdd.map((a) => a.kind).filter((k) => !mayEdit(role, assetEditRole(k))))];
+  if (lockedKeys.length || lockedKinds.length) {
+    throw new ApiError(403, 'forbidden', `only superadmin can change ${[...lockedKeys, ...lockedKinds.map((k) => `${k} assets`)].join(', ')}`);
+  }
   if (dryRun) return { dryRun: true, changes };
 
   // ---- apply (nothing above can fail any more)

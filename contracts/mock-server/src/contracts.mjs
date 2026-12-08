@@ -92,6 +92,24 @@ export const validateClientMessage = (msg) => check('ws-events.schema.json#/$def
 /** Validate the settings registry file itself */
 export const validateSettingsRegistry = () => check('settings.schema.json', settingsRegistry);
 
+// ---- who may change what (SettingDefinition.editRole)
+export const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
+const editRoles = new Map(settingsRegistry.settings.map((d) => [d.key, d.editRole ?? 'bank_admin']));
+/** Asset kinds that only superadmin-only settings accept (the bank's look): logo, logoMono, background, font, ticketLogo */
+const assetKindRoles = new Map();
+for (const d of settingsRegistry.settings) {
+  for (const kind of d.assetKinds ?? []) {
+    const role = editRoles.get(d.key);
+    const prev = assetKindRoles.get(kind);
+    assetKindRoles.set(kind, prev === undefined || RANK[role] < RANK[prev] ? role : prev);
+  }
+}
+/** Lowest role that may set or clear a setting (unknown keys: bank_admin, validation reports them) */
+export const settingEditRole = (key) => editRoles.get(key) ?? 'bank_admin';
+/** Lowest role that may upload or delete an asset of this kind */
+export const assetEditRole = (kind) => assetKindRoles.get(kind) ?? 'bank_admin';
+export const mayEdit = (userRole, role) => RANK[userRole] >= RANK[role];
+
 /** Validate the UI text catalog file itself */
 export const validateStringsCatalog = () => check('strings.schema.json', stringsCatalog);
 

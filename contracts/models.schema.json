@@ -779,6 +779,10 @@
           },
           "additionalProperties": false
         },
+        "editRole": {
+          "$ref": "#/$defs/Role",
+          "description": "Lowest role that may set or clear this setting. Absent = bank_admin. superadmin marks the bank's look (brand.*, theme.*, ticket.logo), which the vendor sets once: PATCH /settings answers 403 forbidden to anyone below, and dashboards show the field read-only."
+        },
         "replacedBy": {
           "type": "string",
           "description": "Deprecated key kept for older clients. Its effective value is always the effective value of this key; it cannot be set (PATCH /settings and layoutOverrides reject it), and the dashboard hides it."
@@ -1235,7 +1239,7 @@
       "additionalProperties": false
     },
     "AssetKind": {
-      "description": "logo, logoMono, ticketLogo, icon: image/png or image/svg+xml (ticketLogo: PNG only, printed in black). background: image/png or image/jpeg. font: font/ttf or font/otf. voicePack: application/zip holding pack.json at its root plus the clips it lists (same format as tv-display/voice/<lang>/pack.json); language is required and must match pack.json \"lang\".",
+      "description": "logo, logoMono, ticketLogo, icon: image/png or image/svg+xml (ticketLogo: PNG only, printed in black). background: image/png or image/jpeg. font: font/ttf or font/otf. voicePack: application/zip holding pack.json at its root plus the clips it lists (same format as tv-display/voice/<lang>/pack.json); language is required and must match pack.json \"lang\". Upload and delete need superadmin for logo, logoMono, background, font and ticketLogo (the bank's look), bank_admin for icon and voicePack.",
       "type": "string",
       "enum": [
         "logo",

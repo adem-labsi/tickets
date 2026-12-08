@@ -5,9 +5,7 @@ import { ApiError, newId, MAX_ASSET, bad, invalid } from './state.mjs';
 import { addAd, DEMO_PROFILES, demoProfile } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
 import { exportProfile, importProfile } from './profile.mjs';
-import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue, issue } from './contracts.mjs';
-
-const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
+import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue, issue, RANK, settingEditRole, assetEditRole, mayEdit } from './contracts.mjs';
 export const DEMO_PASSWORD = 'demo';
 const MAX_UPLOAD = 500 * 1024 * 1024;
 
@@ -417,7 +415,12 @@ export function createApi(store, hub, { mockControls }) {
     if (q.scope === 'branch') branchFor(who, scopeId);
     return [200, { values: store.settingsAt(q.scope, scopeId), effective: store.effectiveSettings('all', q.scope === 'branch' ? scopeId : q.branchId ?? null, q.scope === 'service' ? scopeId : null) }];
   });
-  route('PATCH', '/settings', async (req, res, p, q, who) => [200, store.patchSettings(await readJson(req), uid(who))], { role: 'bank_admin' });
+  route('PATCH', '/settings', async (req, res, p, q, who) => {
+    const body = await readJson(req);
+    const locked = Object.keys(body?.values ?? {}).filter((k) => !mayEdit(who.user.role, settingEditRole(k)));
+    if (locked.length) throw new ApiError(403, 'forbidden', `only superadmin can change ${locked.join(', ')}`);
+    return [200, store.patchSettings(body, uid(who))];
+  }, { role: 'bank_admin' });
 
   // ---------------------------------------------------------------- texts
   route('GET', '/texts/catalog', () => [200, { version: stringsCatalog.version, items: stringsCatalog.strings }]);
@@ -502,13 +505,19 @@ export function createApi(store, hub, { mockControls }) {
   route('GET', '/assets', (req, res, p, q) => [200, { items: [...store.assets.values()].filter((a) => !q.kind || a.kind === q.kind) }]);
   route('POST', '/assets', async (req, res, p, q, who) => {
     const { fields, file } = await readMultipart(req, MAX_ASSET, 'file exceeds 20 MB');
+    if (!mayEdit(who.user.role, assetEditRole(fields.kind))) throw new ApiError(403, 'forbidden', `only superadmin can upload ${fields.kind} assets`);
     const asset = store.addAsset({ kind: fields.kind, name: fields.name || file.filename, buffer: file.buffer, language: fields.language || null });
     store.addAudit(uid(who), null, 'asset.create', 'asset', asset.id, null, asset);
     store.emitAssets();
     return [201, asset];
   }, { role: 'bank_admin' });
   route('GET', '/assets/{assetId}', (req, res, p) => [200, must(store.assets, p.assetId, 'asset')]);
-  route('DELETE', '/assets/{assetId}', (req, res, p, q, who) => (store.deleteAsset(p.assetId, uid(who)), [204]), { role: 'bank_admin' });
+  route('DELETE', '/assets/{assetId}', (req, res, p, q, who) => {
+    const a = must(store.assets, p.assetId, 'asset');
+    if (!mayEdit(who.user.role, assetEditRole(a.kind))) throw new ApiError(403, 'forbidden', `only superadmin can delete ${a.kind} assets`);
+    store.deleteAsset(a.id, uid(who));
+    return [204];
+  }, { role: 'bank_admin' });
   route('GET', '/assets/{assetId}/file', (req, res, p) => {
     const a = must(store.assets, p.assetId, 'asset');
     sendFile(req, res, store.assetFiles.get(a.id), a);
@@ -520,7 +529,7 @@ export function createApi(store, hub, { mockControls }) {
   }, { role: 'bank_admin' });
   route('POST', '/client-profile/import', async (req, res, p, q, who) => {
     const { file } = await readMultipart(req, 200 * 1024 * 1024, 'file exceeds 200 MB');
-    return [200, importProfile(store, file.buffer, { dryRun: q.dryRun === 'true', userId: uid(who) })];
+    return [200, importProfile(store, file.buffer, { dryRun: q.dryRun === 'true', userId: uid(who), role: who.user.role })];
   }, { role: 'bank_admin' });
 
   const checkPlaylistItems = (b, items = []) => {
