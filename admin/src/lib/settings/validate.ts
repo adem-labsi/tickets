@@ -4,6 +4,7 @@
 // land on the same fields.
 import type { Asset, I18nText, SettingDefinition } from '$lib/api/types';
 import { issueMessage, type Message } from '$lib/i18n/errors';
+import { unknownTokens } from '$lib/preview/ticket';
 import type { FieldErrors } from '$lib/setup/validate';
 
 export type { FieldErrors };
@@ -35,15 +36,8 @@ export interface ValidateContext {
 const issue = (code: string, params?: Record<string, unknown>): Message => issueMessage({ code: code as never, params });
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** `{name}` tokens of a text that the setting does not offer. */
-function unknownVariables(def: Def, text: string): string[] {
-  if (!def.variables) return [];
-  const used = [...text.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1] ?? '');
-  return [...new Set(used.filter((v) => !def.variables!.includes(v)))];
-}
-
 function checkVariables(e: FieldErrors, def: Def, path: string, text: string): void {
-  const unknown = unknownVariables(def, text);
+  const unknown = unknownTokens(text, def.variables);
   if (unknown.length) e[path] = issue('unknown_variable', { unknown: unknown.map((u) => `{${u}}`), allowed: def.variables!.map((v) => `{${v}}`) });
 }
 

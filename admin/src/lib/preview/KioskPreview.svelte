@@ -1,21 +1,35 @@
 <script lang="ts">
-  // Kiosk screen preview (research R11): the default template (a grid of service buttons) with
-  // the bank's colours, logo, fonts and welcome text, and the branch's real services with their
-  // icons and colours. Follows unsaved edits.
+  // Kiosk screen preview (research R11, US7): the services screen in the layout of
+  // `kiosk.template` (button grid, list, large buttons) or the welcome screen of
+  // `kiosk.idleScreen`, with the bank's colours, logo, fonts and welcome text, and the branch's
+  // real services with their icons and colours. The language choice shows only when the kiosk
+  // offers more than one language. Follows unsaved edits.
   import { fontStack } from '$lib/branding/fonts';
   import { t } from '$lib/i18n/index.svelte';
   import { assetUrl, catalogText, color, inLang, isLang, langList, type PreviewData } from './model';
 
-  let { data }: { data: PreviewData } = $props();
+  type Screen = 'services' | 'welcome';
+  let { data, screen = 'services' }: { data: PreviewData; screen?: Screen } = $props();
+
+  const TEMPLATES = ['grid', 'list', 'largeButtons'] as const;
+  const IDLE = ['logo', 'background', 'services'] as const;
 
   const v = (k: string) => data.value(k);
   const langs = $derived(langList(v('kiosk.languages'), ['ar', 'fr']));
   const lang = $derived(isLang(v('kiosk.defaultLanguage')) && langs.includes(v('kiosk.defaultLanguage') as never) ? (v('kiosk.defaultLanguage') as (typeof langs)[number]) : langs[0]!);
   const dir = $derived(lang === 'ar' ? 'rtl' : 'ltr');
+  const template = $derived(TEMPLATES.find((x) => x === v('kiosk.template')) ?? 'grid');
+  const idle = $derived(IDLE.find((x) => x === v('kiosk.idleScreen')) ?? 'logo');
+  // A welcome screen of "services" is the services screen itself.
+  const shown = $derived<Screen>(screen === 'welcome' && idle !== 'services' ? 'welcome' : 'services');
   const logo = $derived(assetUrl(data.assets, v('brand.logo')) ?? assetUrl(data.assets, v('brand.logoMono')));
   const background = $derived(assetUrl(data.assets, v('brand.background')));
   const services = $derived([...data.services].filter((s) => s.active).sort((a, b) => a.sortOrder - b.sortOrder));
+  const columns = $derived(template === 'grid' ? (services.length > 6 ? 3 : 2) : 1);
   const primary = $derived(color(v('theme.primary'), '#0B3D91'));
+  const showCount = $derived(v('kiosk.showWaitingCount') !== false);
+  const showWait = $derived(v('kiosk.showEstimatedWait') === true);
+  const withImage = $derived(!!background && (shown === 'services' || idle === 'background'));
   const style = $derived(
     [
       `--p-primary:${primary}`,
@@ -25,35 +39,55 @@
       `--p-text:${color(v('theme.text'), '#FFFFFF')}`,
       `--p-on-primary:${color(v('theme.textOnPrimary'), '#FFFFFF')}`,
       `--p-font:${lang === 'ar' ? fontStack(data.fonts.arabic, data.fonts.latin) : fontStack(data.fonts.latin)}`,
-      background ? `--p-bg-image:url(${JSON.stringify(background)})` : '',
+      `--p-cols:${columns}`,
+      withImage ? `--p-bg-image:url(${JSON.stringify(background)})` : '',
     ]
       .filter(Boolean)
       .join(';'),
   );
 </script>
 
-<figure class="frame" aria-label={t('preview.kiosk')}>
-  <div class="screen" {style} {dir} lang={lang} data-testid="kiosk-preview">
-    <header class="bar" data-testid="kiosk-header">
-      {#if logo}<img class="logo" src={logo} alt="" data-testid="kiosk-logo" />{/if}
-      <span class="bank">{inLang(v('brand.name'), lang)}</span>
-    </header>
-    <p class="welcome">{inLang(v('kiosk.welcomeText'), lang)}</p>
-    <p class="choose">{catalogText(data.texts, 'kiosk.chooseService', lang)}</p>
-    <div class="grid">
-      {#each services as s (s.id)}
-        {@const icon = assetUrl(data.assets, s.icon)}
-        <div class="svc" style:background={s.color ?? primary} data-service={s.id}>
-          {#if icon}<img src={icon} alt="" class="icon" />{/if}
-          <span class="name">{inLang(s.name, lang)}</span>
-          {#if v('kiosk.showWaitingCount') !== false}<span class="count">{catalogText(data.texts, 'kiosk.peopleWaiting', lang, { count: 4 })}</span>{/if}
-        </div>
-      {/each}
+{#snippet languages(cls: string)}
+  {#if langs.length > 1}
+    <div class={cls} data-testid="kiosk-lang-choice">
+      {#each langs as l (l)}<span class:on={l === lang} lang={l} data-lang={l}>{t(`lang.${l}`)}</span>{/each}
     </div>
-    {#if langs.length > 1}
-      <footer class="langs">
-        {#each langs as l (l)}<span class:on={l === lang}>{t(`lang.${l}`)}</span>{/each}
-      </footer>
+  {/if}
+{/snippet}
+
+<figure class="frame" aria-label={t('preview.kiosk')}>
+  <div class="screen" {style} {dir} lang={lang} data-testid="kiosk-preview" data-template={template} data-screen={shown}>
+    {#if shown === 'welcome'}
+      <div class="welcome-screen" data-testid="kiosk-welcome" data-idle={idle}>
+        {#if idle === 'logo' && logo}<img class="big-logo" src={logo} alt="" data-testid="kiosk-logo" />{/if}
+        {#if idle === 'logo'}<p class="bank big">{inLang(v('brand.name'), lang)}</p>{/if}
+        <p class="welcome big">{inLang(v('kiosk.welcomeText'), lang)}</p>
+        {#if langs.length > 1}<p class="choose">{catalogText(data.texts, 'kiosk.chooseLanguage', lang)}</p>{/if}
+        {@render languages('lang-buttons')}
+      </div>
+    {:else}
+      <header class="bar" data-testid="kiosk-header">
+        {#if logo}<img class="logo" src={logo} alt="" data-testid="kiosk-logo" />{/if}
+        <span class="bank">{inLang(v('brand.name'), lang)}</span>
+      </header>
+      <p class="welcome">{inLang(v('kiosk.welcomeText'), lang)}</p>
+      <p class="choose">{catalogText(data.texts, 'kiosk.chooseService', lang)}</p>
+      <div class="services {template}" data-testid="kiosk-services">
+        {#each services as s (s.id)}
+          {@const icon = assetUrl(data.assets, s.icon)}
+          <div class="svc" style:background={s.color ?? primary} data-service={s.id}>
+            {#if icon}<img src={icon} alt="" class="icon" />{/if}
+            <span class="name">{inLang(s.name, lang)}</span>
+            {#if showCount || showWait}
+              <span class="meta">
+                {#if showCount}<span>{catalogText(data.texts, 'kiosk.peopleWaiting', lang, { count: 4 })}</span>{/if}
+                {#if showWait}<span>{catalogText(data.texts, 'kiosk.estimatedWait', lang, { minutes: 12 })}</span>{/if}
+              </span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      {@render languages('langs')}
     {/if}
   </div>
   <figcaption class="muted">{t('preview.kiosk')}</figcaption>
@@ -102,14 +136,15 @@
     margin: 0.2em 1em 0.6em;
     opacity: 0.85;
   }
-  .grid {
+  .services {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(var(--p-cols), 1fr);
     grid-auto-rows: 1fr;
     gap: 0.6em;
     padding: 0 1em 0.8em;
     min-block-size: 0;
+    overflow: hidden;
   }
   .svc {
     display: flex;
@@ -121,6 +156,39 @@
     color: var(--p-on-primary);
     padding: 0.4em;
     text-align: center;
+    min-block-size: 0;
+  }
+  .services.list {
+    gap: 0.4em;
+    grid-auto-rows: minmax(0, 3.2em);
+  }
+  .list .svc {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.8em;
+    padding-inline: 0.9em;
+    text-align: start;
+  }
+  .list .name {
+    flex: 1;
+  }
+  .list .meta {
+    flex-direction: row;
+    gap: 0.8em;
+  }
+  .largeButtons {
+    gap: 0.9em;
+    padding-inline: 2em;
+  }
+  .largeButtons .svc {
+    border-radius: 10px;
+  }
+  .largeButtons .name {
+    font-size: 1.8em;
+  }
+  .largeButtons .icon {
+    block-size: 3em;
+    inline-size: 3em;
   }
   .icon {
     block-size: 2em;
@@ -131,7 +199,10 @@
     font-weight: 700;
     font-size: 1.15em;
   }
-  .count {
+  .meta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     font-size: 0.85em;
     opacity: 0.9;
   }
@@ -145,6 +216,43 @@
   .langs .on {
     color: var(--p-accent);
     font-weight: 700;
+  }
+  .welcome-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6em;
+    text-align: center;
+    padding: 1em;
+  }
+  .big-logo {
+    max-block-size: 30%;
+    max-inline-size: 60%;
+    object-fit: contain;
+  }
+  .big {
+    margin: 0;
+    font-size: 2.2em;
+  }
+  .bank.big {
+    font-size: 1.6em;
+  }
+  .lang-buttons {
+    display: flex;
+    gap: 0.8em;
+  }
+  .lang-buttons span {
+    padding: 0.6em 1.4em;
+    border-radius: 8px;
+    background: var(--p-primary);
+    color: var(--p-on-primary);
+    font-weight: 700;
+    font-size: 1.2em;
+  }
+  .lang-buttons .on {
+    box-shadow: 0 0 0 2px var(--p-accent);
   }
   figcaption {
     margin-block-start: 0.35rem;

@@ -199,15 +199,15 @@ fixtures that every story uses.
 
 **Independent Test**: switch kiosk layout and ticket blocks; previews and the effective settings a kiosk receives follow.
 
-- [ ] T085 [P] [US7] Write `admin/tests/e2e/us07-kiosk-ticket.spec.ts`: "large buttons" preview shows real services; one language → no language choice; reorder/remove ticket blocks → preview follows at 58 and 80 mm; preview never contains Arabic even with `ar` in kiosk languages; QR content `{foo}` → refused with the allowed variables; as `admin`, `ticket.logo` is read-only and the other ticket fields editable (US7 AS6); a `kiosk` ws client receives `settings.changed`
-- [ ] T086 [P] [US7] Ticket helpers: preview languages = `ticket.languages ∩ {fr, en}`, blocks list from data-model.md `TicketBlocks` (`ticket.fields` order with on/off), QR tokens checked against the definition's `variables` (data-model.md `QrContent`, CR-5) in `admin/src/lib/preview/ticket.ts` + test `admin/tests/unit/ticket.test.ts`
-- [ ] T087 [US7] Add kiosk templates (grid, list, large buttons per `kiosk.template`), language choice and welcome screen to `admin/src/lib/preview/KioskPreview.svelte`
-- [ ] T088 [US7] Add block order/visibility, QR placeholder and header/footer texts to `admin/src/lib/preview/TicketPreview.svelte`
-- [ ] T089 [P] [US7] `TicketBlocksField.svelte` (sortable on/off list) and `QrContentField.svelte` (lists allowed variables, inline error) in `admin/src/lib/settings/fields/`, mapped for `ticket.fields` and `ticket.qrContent`
-- [ ] T090 [US7] Kiosk page (`kiosk.*` via `SettingsForm` + `KioskPreview`) in `admin/src/routes/kiosk/+page.svelte`
-- [ ] T091 [US7] Ticket page (`ticket.*` via `SettingsForm` + `TicketPreview`) in `admin/src/routes/ticket/+page.svelte`
-- [ ] T092 [US7] Add US7 strings; extend role matrix
-- [ ] T093 [US7] Run checks and e2e `us07`; commit and push (end of US7)
+- [X] T085 [P] [US7] Write `admin/tests/e2e/us07-kiosk-ticket.spec.ts`: "large buttons" preview shows real services; one language → no language choice; reorder/remove ticket blocks → preview follows at 58 and 80 mm; preview never contains Arabic even with `ar` in kiosk languages; QR content `{foo}` → refused with the allowed variables; as `admin`, `ticket.logo` is read-only and the other ticket fields editable (US7 AS6); a `kiosk` ws client receives `settings.changed`
+- [X] T086 [P] [US7] Ticket helpers: preview languages = `ticket.languages ∩ {fr, en}`, blocks list from data-model.md `TicketBlocks` (`ticket.fields` order with on/off), QR tokens checked against the definition's `variables` (data-model.md `QrContent`, CR-5) in `admin/src/lib/preview/ticket.ts` + test `admin/tests/unit/ticket.test.ts`
+- [X] T087 [US7] Add kiosk templates (grid, list, large buttons per `kiosk.template`), language choice and welcome screen to `admin/src/lib/preview/KioskPreview.svelte`
+- [X] T088 [US7] Add block order/visibility, QR placeholder and header/footer texts to `admin/src/lib/preview/TicketPreview.svelte`
+- [X] T089 [P] [US7] `TicketBlocksField.svelte` (sortable on/off list) and `QrContentField.svelte` (lists allowed variables, inline error) in `admin/src/lib/settings/fields/`, mapped for `ticket.fields` and `ticket.qrContent`
+- [X] T090 [US7] Kiosk page (`kiosk.*` via `SettingsForm` + `KioskPreview`) in `admin/src/routes/kiosk/+page.svelte`
+- [X] T091 [US7] Ticket page (`ticket.*` via `SettingsForm` + `TicketPreview`) in `admin/src/routes/ticket/+page.svelte`
+- [X] T092 [US7] Add US7 strings; extend role matrix
+- [X] T093 [US7] Run checks and e2e `us07`; commit and push (end of US7)
 
 ---
 

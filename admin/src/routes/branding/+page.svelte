@@ -6,17 +6,14 @@
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
   import { page } from '$app/state';
-  import { api, call } from '$lib/api/client';
-  import type { Asset, AssetKind, Counter, EffectiveTexts, Service } from '$lib/api/types';
+  import type { AssetKind } from '$lib/api/types';
   import { canEditAssetKind, canEditSetting } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
   import AssetUploader from '$lib/branding/AssetUploader.svelte';
   import { contrastWarnings, formatRatio, MIN_RATIO } from '$lib/branding/contrast';
-  import { loadPreviewFont } from '$lib/branding/fonts';
   import { localized, t } from '$lib/i18n/index.svelte';
-  import { branchStore } from '$lib/live/branchStore.svelte';
   import KioskPreview from '$lib/preview/KioskPreview.svelte';
-  import type { PreviewData, PreviewFonts } from '$lib/preview/model';
+  import { previewSource } from '$lib/preview/source.svelte';
   import TicketPreview from '$lib/preview/TicketPreview.svelte';
   import TvPreview from '$lib/preview/TvPreview.svelte';
   import { SettingsForm as FormState } from '$lib/settings/form.svelte';
@@ -46,72 +43,15 @@
     return branchId ? { scope, scopeId: branchId, branchId } : null;
   });
 
-  let assets = $state<Asset[]>([]);
-  let services = $state<Service[]>([]);
-  let counters = $state<Counter[]>([]);
-  let texts = $state<EffectiveTexts>({});
-  let fonts = $state<PreviewFonts>({ latin: null, arabic: null });
+  const source = previewSource(form);
+  const assets = $derived(source.assets);
 
   $effect(() => {
     if (target) void form.load(target);
   });
 
-  function loadAssets() {
-    call(api.GET('/assets'))
-      .then((r) => {
-        assets = r.items;
-        form.context = { assets: r.items };
-      })
-      .catch(() => {});
-  }
-  function loadTexts(id: string | null) {
-    call(api.GET('/texts', { params: { query: id ? { scope: 'branch', scopeId: id } : { scope: 'global' } } }))
-      .then((r) => (texts = r.effective))
-      .catch(() => {});
-  }
-  $effect(loadAssets);
-  $effect(() => {
-    call(api.GET('/services'))
-      .then((r) => (services = r.items))
-      .catch(() => {});
-  });
-  $effect(() => {
-    const id = branchId;
-    loadTexts(id);
-    if (!id) return;
-    call(api.GET('/counters', { params: { query: { branchId: id } } }))
-      .then((r) => (counters = r.items))
-      .catch(() => (counters = []));
-  });
-
-  // Changes by others: settings (R9), files, texts.
-  $effect(() => branchStore.on('settings.changed', (keys) => void form.changed(keys)));
-  $effect(() => branchStore.on('assets.changed', () => loadAssets()));
-  $effect(() => branchStore.on('texts.changed', () => loadTexts(branchId)));
-
-  // The bank's fonts, as chosen now (unsaved choice included).
-  const fontIds = $derived([form.value('brand.fontLatin'), form.value('brand.fontArabic')]);
-  $effect(() => {
-    const [latin, arabic] = fontIds.map((id) => assets.find((a) => a.id === id));
-    let stale = false;
-    void Promise.all([loadPreviewFont(latin), loadPreviewFont(arabic)]).then(([l, a]) => {
-      if (!stale) fonts = { latin: l, arabic: a };
-    });
-    return () => (stale = true);
-  });
-
   const warnings = $derived(form.loaded ? contrastWarnings((k) => form.value(k), form.byKey) : []);
   const label = (key: string) => localized(form.byKey.get(key)?.label) || key;
-
-  const preview = $derived<PreviewData>({
-    value: (k) => form.value(k),
-    texts,
-    services,
-    counters,
-    assets,
-    branchName: session.selectedBranch?.name ?? null,
-    fonts,
-  });
 
   function pick(next: Scope) {
     const q = new URLSearchParams(page.url.searchParams);
@@ -155,7 +95,7 @@
       {#if uploadKinds.length}
         <details class="upload" data-testid="branding-upload">
           <summary>{t('branding.upload')}</summary>
-          <AssetUploader kinds={uploadKinds} onuploaded={loadAssets} />
+          <AssetUploader kinds={uploadKinds} onuploaded={source.reloadAssets} />
         </details>
       {/if}
       <p class="muted"><a href={libraryHref}>{t('branding.toLibrary')}</a></p>
@@ -170,9 +110,9 @@
     <aside class="previews" aria-label={t('preview.title')}>
       <h2>{t('preview.title')}</h2>
       <p class="muted small">{form.dirty ? t('preview.unsaved') : t('preview.saved')}</p>
-      <TvPreview data={preview} />
-      <KioskPreview data={preview} />
-      <TicketPreview data={preview} />
+      <TvPreview data={source.data} />
+      <KioskPreview data={source.data} />
+      <TicketPreview data={source.data} />
     </aside>
   </div>
 {/if}

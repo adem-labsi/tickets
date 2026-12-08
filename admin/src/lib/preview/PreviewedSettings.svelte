@@ -1,0 +1,110 @@
+<script lang="ts">
+  // A page of settings with live previews (US7: kiosk, ticket): the settings of some groups at
+  // bank or branch level through the settings form, next to previews that follow unsaved edits.
+  // The level is in the URL (`?scope=branch`).
+  import type { Snippet } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { base } from '$app/paths';
+  import { page } from '$app/state';
+  import { session } from '$lib/auth/session.svelte';
+  import { t } from '$lib/i18n/index.svelte';
+  import { SettingsForm as FormState } from '$lib/settings/form.svelte';
+  import type { Scope } from '$lib/settings/resolve';
+  import ScopePicker from '$lib/settings/ScopePicker.svelte';
+  import SettingsForm from '$lib/settings/SettingsForm.svelte';
+  import { say } from '$lib/setup/text';
+  import Button from '$lib/ui/Button.svelte';
+  import type { PreviewData } from './model';
+  import { previewSource } from './source.svelte';
+
+  interface Props {
+    /** Page path, for the level in the URL (`/kiosk`). */
+    path: string;
+    /** Settings groups shown, in order. */
+    groups: string[];
+    intro: string;
+    previews: Snippet<[PreviewData]>;
+  }
+  let { path, groups, intro, previews }: Props = $props();
+
+  const form = new FormState();
+  const source = previewSource(form);
+
+  const scope = $derived<Scope>(page.url.searchParams.get('scope') === 'branch' ? 'branch' : 'global');
+  const branchId = $derived(session.selectedBranchId);
+  const definitions = $derived(groups.flatMap((g) => form.definitions.filter((d) => d.group === g)));
+  const scopes = $derived((['global', 'branch'] as Scope[]).filter((s) => definitions.some((d) => d.scopes.includes(s))));
+
+  const target = $derived.by(() => {
+    if (scope === 'global') return { scope, scopeId: null, branchId };
+    return branchId ? { scope, scopeId: branchId, branchId } : null;
+  });
+
+  $effect(() => {
+    if (target) void form.load(target);
+  });
+
+  function pick(next: Scope) {
+    const q = new URLSearchParams(page.url.searchParams);
+    if (next === 'global') q.delete('scope');
+    else q.set('scope', next);
+    const s = q.toString();
+    void goto(`${base}${path}${s ? `?${s}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
+  }
+</script>
+
+<p class="muted">{intro}</p>
+
+{#if form.loadError}
+  <p class="alert-error" role="alert">{say(form.loadError)} <Button onclick={() => target && form.load(target)}>{t('common.retry')}</Button></p>
+{:else if !form.loaded}
+  <p class="muted">{t('common.loading')}</p>
+{:else}
+  <div class="layout">
+    <section class="edit">
+      <ScopePicker {scope} serviceId={null} {scopes} branch={session.selectedBranch} services={[]} disabled={form.dirty || form.saving} onchange={(s) => pick(s)} />
+      {#if target && form.scope === target.scope && form.scopeId === target.scopeId}
+        <SettingsForm {form} {definitions} assets={source.assets} />
+      {:else}
+        <p class="muted">{t('common.loading')}</p>
+      {/if}
+    </section>
+
+    <aside class="previews" aria-label={t('preview.title')}>
+      <h2>{t('preview.title')}</h2>
+      <p class="muted small">{form.dirty ? t('preview.unsaved') : t('preview.saved')}</p>
+      {@render previews(source.data)}
+    </aside>
+  </div>
+{/if}
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .previews {
+    position: sticky;
+    inset-block-start: 0.5rem;
+    max-block-size: calc(100vh - 1rem);
+    overflow-y: auto;
+    padding-inline-end: 0.25rem;
+    display: grid;
+    gap: 1rem;
+  }
+  .previews h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+  .small {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+</style>

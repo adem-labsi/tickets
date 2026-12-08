@@ -76,6 +76,27 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
     else await expect(nowServing, `${role} texts edit`).toHaveAttribute('readonly', '');
     await expect(page.getByTestId('texts-save'), `${role} texts save`).toHaveCount(can(role, 'texts.edit') ? 1 : 0);
 
+    // US7: admins set the kiosk and the ticket; the printed logo is superadmin's (CR-6).
+    if (canOpen(role, '/kiosk')) {
+      await page.goto('kiosk?branch=br_central');
+      await expect(page.getByTestId('settings-form')).toBeVisible();
+      await expect(page.getByTestId('kiosk-preview')).toBeVisible();
+      const template = page.locator('[name="kiosk.template"]');
+      if (can(role, 'settings.edit')) await expect(template, `${role} kiosk edit`).toBeEnabled();
+      else await expect(template, `${role} kiosk edit`).toBeDisabled();
+    }
+    if (canOpen(role, '/ticket')) {
+      await page.goto('ticket?branch=br_central');
+      await expect(page.getByTestId('settings-form')).toBeVisible();
+      await expect(page.getByTestId('ticket-preview')).toBeVisible();
+      const qr = page.locator('[name="ticket.qrContent"]');
+      if (can(role, 'settings.edit')) await expect(qr, `${role} ticket edit`).toBeEnabled();
+      else await expect(qr, `${role} ticket edit`).toBeDisabled();
+      const logo = page.locator('[name="ticket.logo"]');
+      if (canEditSetting(role, { editRole: 'superadmin' })) await expect(logo, `${role} ticket logo`).toBeEnabled();
+      else await expect(logo, `${role} ticket logo`).toBeDisabled();
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

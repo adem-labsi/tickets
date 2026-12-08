@@ -4,7 +4,7 @@
   import type { Asset, SettingDefinition } from '$lib/api/types';
   import { localized, t } from '$lib/i18n/index.svelte';
   import { say } from '$lib/setup/text';
-  import { FIELDS, GROUPED } from './fields';
+  import { fieldOf, GROUPED } from './fields';
   import type { SettingsForm } from './form.svelte';
   import { parentScope } from './resolve';
 
@@ -20,7 +20,7 @@
   let { def, form, readonly, lockedReason, assets }: Props = $props();
 
   const id = $derived(`set-${def.key.replace(/\./g, '-')}`);
-  const Control = $derived(FIELDS[def.type]);
+  const Control = $derived(fieldOf(def));
   const value = $derived(form.value(def.key));
   const source = $derived(form.source(def.key));
   const edited = $derived(form.edited(def.key));

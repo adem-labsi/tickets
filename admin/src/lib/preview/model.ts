@@ -16,6 +16,8 @@ export interface PreviewData {
   counters: readonly Counter[];
   assets: readonly Asset[];
   branchName: I18nText | null;
+  /** Code of the selected branch (QR content `{branchCode}`). */
+  branchCode?: string | null;
   fonts: PreviewFonts;
 }
 
