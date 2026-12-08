@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { acceptFor, MAX_ASSET_BYTES, newUpload, precheckAsset, sniffType, uploadAsset, type Sender, type SendRequest } from '../../src/lib/api/upload';
+import {
+  acceptFor, acceptOf, AD_TYPES, MAX_AD_BYTES, MAX_ASSET_BYTES, newAdUpload, newUpload, precheckAd, precheckAsset, sniffType, uploadAd, uploadAsset, type Sender, type SendRequest,
+} from '../../src/lib/api/upload';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
 const TTF = new Uint8Array([0x00, 0x01, 0x00, 0x00, 0, 0]);
 const OTF = new TextEncoder().encode('OTTO\0\0');
 const ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]);
+// MP4: box size, then `ftyp`.
+const MP4 = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
 const SVG = new TextEncoder().encode('\n<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 
 const file = (bytes: Uint8Array, name = 'f.bin') => new File([bytes as BlobPart], name);
@@ -19,6 +23,7 @@ describe('sniffType', () => {
     expect(sniffType(OTF)).toBe('font/otf');
     expect(sniffType(ZIP)).toBe('application/zip');
     expect(sniffType(SVG)).toBe('image/svg+xml');
+    expect(sniffType(MP4)).toBe('video/mp4');
     expect(sniffType(new TextEncoder().encode('<html></html>'))).toBeNull();
     expect(sniffType(new Uint8Array())).toBeNull();
   });
@@ -160,5 +165,45 @@ describe('uploadAsset', () => {
     calls[0]!.reject(new TypeError('network'));
     expect(await done).toBeNull();
     expect(u.error).toEqual({ key: 'error.unreachable' });
+  });
+});
+
+describe('ads (US8)', () => {
+  it('accepts PNG, JPEG and MP4 up to 500 MB', async () => {
+    for (const bytes of [PNG, JPEG, MP4]) expect(await precheckAd(file(bytes))).toBeNull();
+    expect(await precheckAd(file(SVG, 'ad.png'))).toEqual({ key: 'upload.wrongType', params: { allowed: 'PNG, JPG, MP4' } });
+    const big = { size: MAX_AD_BYTES + 1, slice: () => { throw new Error('read'); } } as unknown as Blob;
+    expect(await precheckAd(big)).toEqual({ key: 'upload.tooLarge', params: { max: '500 MB' } });
+    expect(await precheckAd(file(new Uint8Array()))).toEqual({ key: 'upload.empty' });
+    expect(acceptOf(AD_TYPES)).toBe('.png,image/png,.jpg,.jpeg,image/jpeg,.mp4,video/mp4');
+  });
+
+  it('sends branch, title, duration and file, and gives the ad', async () => {
+    const { sender, calls } = fakeSender();
+    const u = newAdUpload(new File([MP4 as BlobPart], 'promo été.mp4'), 'br_central', 15);
+    const { done } = uploadAd(u, sender);
+    await until(() => calls.length > 0);
+    const body = calls[0]!.req.body;
+    expect(calls[0]!.req.url).toBe('/api/v1/ads');
+    expect(body.get('branchId')).toBe('br_central');
+    expect(body.get('title')).toBe('promo été');
+    expect(body.get('durationSec')).toBe('15');
+    expect((body.get('file') as File).name).toBe('promo été.mp4');
+    const ad = { id: 'ad_1', kind: 'video' };
+    calls[0]!.resolve({ status: 201, body: ad });
+    expect(await done).toEqual(ad);
+    expect(u).toMatchObject({ state: 'done', progress: 1, ad });
+  });
+
+  it('an image has no duration; cancel aborts', async () => {
+    const { sender, calls } = fakeSender();
+    const u = newAdUpload(new File([PNG as BlobPart], 'a.png'), 'br_central');
+    const { done, cancel } = uploadAd(u, sender);
+    await until(() => calls.length > 0);
+    expect(calls[0]!.req.body.has('durationSec')).toBe(false);
+    cancel();
+    expect(await done).toBeNull();
+    expect(calls[0]!.aborted).toBe(true);
+    expect(u.state).toBe('cancelled');
   });
 });

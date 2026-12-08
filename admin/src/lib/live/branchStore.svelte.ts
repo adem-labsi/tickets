@@ -3,7 +3,7 @@
 // the socket and opens a new one. Pages subscribe to settings/texts/assets changes (R9).
 import { API_BASE, api, call } from '$lib/api/client';
 import { ApiError } from '$lib/api/errors';
-import type { Schemas, ServerMessage } from '$lib/api/types';
+import type { Display, Schemas, ServerMessage } from '$lib/api/types';
 import { serverClock } from '$lib/time/serverClock';
 import { reduce, type Effect, type LiveData } from './reducer';
 import { TicketLoader, type FetchPage } from './tickets';
@@ -23,6 +23,11 @@ export interface BranchStoreHooks {
 
 export type AgentRef = Schemas['AgentRef'];
 export type FetchAgents = (branchId: string) => Promise<AgentRef[]>;
+export type FetchDisplays = (branchId: string) => Promise<Display[]>;
+
+/** The branch's TVs with their live status (US8). */
+export const fetchDisplays: FetchDisplays = async (branchId) =>
+  (await call(api.GET('/displays', { params: { query: { branchId } } }), { quiet: true })).items;
 
 /** CR-7: names of the branch's agents, for every staff role. */
 export const fetchAgents: FetchAgents = async (branchId) =>
@@ -66,14 +71,25 @@ export class BranchStore {
   #agentsGeneration = 0;
   /** Unknown agent ids already asked for since the last read (one re-read per id). */
   #agentsAsked = new Set<string>();
+  #fetchDisplays: FetchDisplays;
+  #displaysGeneration = 0;
+  /** Unknown display ids already asked for since the last snapshot (one re-read per id). */
+  #displaysAsked = new Set<string>();
 
   constructor(
-    opts: { createSocket?: SocketOptions['createSocket']; checkAuth?: AuthCheck; fetchTicketPage?: FetchPage; fetchAgents?: FetchAgents } = {},
+    opts: {
+      createSocket?: SocketOptions['createSocket'];
+      checkAuth?: AuthCheck;
+      fetchTicketPage?: FetchPage;
+      fetchAgents?: FetchAgents;
+      fetchDisplays?: FetchDisplays;
+    } = {},
   ) {
     this.#socketFactory = opts.createSocket;
     this.#checkAuth = opts.checkAuth ?? checkSession;
     this.#tickets = new TicketLoader(opts.fetchTicketPage);
     this.#fetchAgents = opts.fetchAgents ?? fetchAgents;
+    this.#fetchDisplays = opts.fetchDisplays ?? fetchDisplays;
   }
 
   setHooks(hooks: BranchStoreHooks): void {
@@ -107,6 +123,8 @@ export class BranchStore {
     this.#tickets.cancel();
     this.#agentsGeneration++;
     this.#agentsAsked.clear();
+    this.#displaysGeneration++;
+    this.#displaysAsked.clear();
     this.agents = new Map();
     this.ticketsError = null;
     this.#socket?.close();
@@ -152,6 +170,24 @@ export class BranchStore {
     }
   }
 
+  /** Read the branch's displays again (a new TV connected, or a page changed one). */
+  async reloadDisplays(): Promise<void> {
+    const branchId = this.branchId;
+    if (!branchId) return;
+    const generation = ++this.#displaysGeneration;
+    try {
+      const displays = await this.#fetchDisplays(branchId);
+      if (generation === this.#displaysGeneration && branchId === this.branchId) this.update((d) => ({ ...d, displays }));
+    } catch {
+      /* the next status change or snapshot tries again */
+    }
+  }
+
+  /** Put one display as the server answered it (after a PATCH), or drop it (`null`, after a DELETE). */
+  putDisplay(id: string, display: Display | null): void {
+    this.update((d) => ({ ...d, displays: display ? d.displays.map((x) => (x.id === id ? display : x)) : d.displays.filter((x) => x.id !== id) }));
+  }
+
   /** Listen to a kind of change; returns the unsubscribe function. */
   on(kind: ChangeKind, fn: ChangeListener): () => void {
     let set = this.#listeners.get(kind);
@@ -186,6 +222,8 @@ export class BranchStore {
         void this.reloadTickets();
         this.#agentsAsked.clear();
         void this.reloadAgents();
+        this.#displaysGeneration++; // a read started before this snapshot is older than it
+        this.#displaysAsked.clear();
         this.#hooks.onSnapshot?.(this);
         break;
       }
@@ -199,6 +237,12 @@ export class BranchStore {
         if (e.agentUserId && !this.agents.has(e.agentUserId) && !this.#agentsAsked.has(e.agentUserId)) {
           this.#agentsAsked.add(e.agentUserId);
           void this.reloadAgents();
+        }
+        break;
+      case 'displays.unknown':
+        if (!this.#displaysAsked.has(e.displayId)) {
+          this.#displaysAsked.add(e.displayId);
+          void this.reloadDisplays();
         }
         break;
       case 'settings.changed':

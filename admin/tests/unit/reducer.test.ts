@@ -128,4 +128,26 @@ describe('reducer', () => {
   it('a snapshot starts with the tickets not loaded', () => {
     expect(start().ticketsLoaded).toBe(false);
   });
+
+  describe('display.status (US8)', () => {
+    const tv = (over: object = {}) => ({ id: 'dsp_hall', branchId: 'br_central', key: 'k', name: 'Hall', location: '', status: 'online', lastSeenAt: '2026-12-08T08:00:00Z', playlistId: null, layoutOverrides: {}, appVersion: null, isNew: false, ...over });
+    const withTv = () => reduce(null, snap({ displays: [tv(), tv({ id: 'dsp_floor', name: 'Étage' })] as never })).state!;
+
+    it('updates status and last seen of that display only, without an id check', () => {
+      const s = withTv();
+      const r = reduce(s, msg({ type: 'display.status', data: { displayId: 'dsp_hall', status: 'offline', lastSeenAt: '2026-12-08T09:05:00Z' } }));
+      expect(r.effects).toEqual([]);
+      expect(r.state?.displays[0]).toMatchObject({ id: 'dsp_hall', status: 'offline', lastSeenAt: '2026-12-08T09:05:00Z', name: 'Hall' });
+      expect(r.state?.displays[1]).toBe(s.displays[1]);
+      expect(r.state?.lastEventId).toBe(s.lastEventId);
+      expect(s.displays[0]?.status).toBe('online'); // input untouched
+    });
+
+    it('an unknown display asks for GET /displays and changes nothing', () => {
+      const s = withTv();
+      const r = reduce(s, msg({ type: 'display.status', data: { displayId: 'dsp_new', status: 'online', lastSeenAt: '2026-12-08T09:05:00Z' } }));
+      expect(r.state).toBe(s);
+      expect(r.effects).toEqual([{ type: 'displays.unknown', displayId: 'dsp_new' }]);
+    });
+  });
 });

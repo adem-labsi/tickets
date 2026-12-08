@@ -217,15 +217,15 @@ fixtures that every story uses.
 
 **Independent Test**: with a display connected, rename it, switch its playlist, send identify; online status follows when it disconnects.
 
-- [ ] T094 [P] [US8] Write `admin/tests/e2e/us08-displays.spec.ts`: a `display` ws client with a new key → listed as new; rename clears it; identify reaches the client; offline TV has no commands; client closes → offline with last seen within 30 s; image ad upload; playlist item weight 3 with weekday-morning schedule → `playlist.changed` reaches the client; image without duration refused; delete used ad / assigned playlist refused with reason; `callsOnly` override for one display only
-- [ ] T095 [P] [US8] Reducer: `display.status` updates `status`/`lastSeenAt`, unknown `displayId` asks for `GET /displays` (data-model.md `Display.status`, `Display.isNew`), in `admin/src/lib/live/reducer.ts` + cases in `admin/tests/unit/reducer.test.ts`
-- [ ] T096 [P] [US8] Playlist checks per data-model.md `PlaylistItem.durationSec`, `PlaylistItem.weight`, `PlaylistItem.schedule` (and same-branch ads) in `admin/src/lib/playlists/validate.ts` + test `admin/tests/unit/playlists-validate.test.ts`
-- [ ] T097 [P] [US8] Layout override draft (definitions with `audience ∋ display`, no `asset`, no `replacedBy`; "same as branch" comparison) per data-model.md `LayoutOverrideDraft` in `admin/src/lib/displays/overrides.ts` + test `admin/tests/unit/overrides.test.ts`
-- [ ] T098 [US8] Displays page: list with name, location, online/offline, last seen, new badge; edit name/location/playlist; layout overrides with settings fields; commands (identify, reload, restart, clearCache) only when online; delete with confirm, in `admin/src/routes/displays/+page.svelte`
-- [ ] T099 [US8] Ads page: upload images/videos (PNG/JPEG/MP4, 500 MB, per data-model.md `Ad` and `Upload.state`) with progress and cancel, list, delete with `ad_in_use` → playlists named, in `admin/src/routes/ads/+page.svelte`
-- [ ] T100 [US8] Playlists page: create/edit/delete, items (ad, duration, weight, schedule dates/weekdays/hours) with `SortableList`, `playlist_in_use` → displays named, in `admin/src/routes/playlists/+page.svelte`
-- [ ] T101 [US8] Add US8 strings; extend role matrix with display/ad/playlist actions
-- [ ] T102 [US8] Run checks and e2e `us08`; commit and push (end of US8)
+- [X] T094 [P] [US8] Write `admin/tests/e2e/us08-displays.spec.ts`: a `display` ws client with a new key → listed as new; rename clears it; identify reaches the client; offline TV has no commands; client closes → offline with last seen within 30 s; image ad upload; playlist item weight 3 with weekday-morning schedule → `playlist.changed` reaches the client; image without duration refused; delete used ad / assigned playlist refused with reason; `callsOnly` override for one display only
+- [X] T095 [P] [US8] Reducer: `display.status` updates `status`/`lastSeenAt`, unknown `displayId` asks for `GET /displays` (data-model.md `Display.status`, `Display.isNew`), in `admin/src/lib/live/reducer.ts` + cases in `admin/tests/unit/reducer.test.ts`
+- [X] T096 [P] [US8] Playlist checks per data-model.md `PlaylistItem.durationSec`, `PlaylistItem.weight`, `PlaylistItem.schedule` (and same-branch ads) in `admin/src/lib/playlists/validate.ts` + test `admin/tests/unit/playlists-validate.test.ts`
+- [X] T097 [P] [US8] Layout override draft (definitions with `audience ∋ display`, no `asset`, no `replacedBy`; "same as branch" comparison) per data-model.md `LayoutOverrideDraft` in `admin/src/lib/displays/overrides.ts` + test `admin/tests/unit/overrides.test.ts`
+- [X] T098 [US8] Displays page: list with name, location, online/offline, last seen, new badge; edit name/location/playlist; layout overrides with settings fields; commands (identify, reload, restart, clearCache) only when online; delete with confirm, in `admin/src/routes/displays/+page.svelte`
+- [X] T099 [US8] Ads page: upload images/videos (PNG/JPEG/MP4, 500 MB, per data-model.md `Ad` and `Upload.state`) with progress and cancel, list, delete with `ad_in_use` → playlists named, in `admin/src/routes/ads/+page.svelte`
+- [X] T100 [US8] Playlists page: create/edit/delete, items (ad, duration, weight, schedule dates/weekdays/hours) with `SortableList`, `playlist_in_use` → displays named, in `admin/src/routes/playlists/+page.svelte`
+- [X] T101 [US8] Add US8 strings; extend role matrix with display/ad/playlist actions
+- [X] T102 [US8] Run checks and e2e `us08`; commit and push (end of US8)
 
 **Checkpoint**: P2 complete.
 

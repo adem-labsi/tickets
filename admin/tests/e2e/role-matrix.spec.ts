@@ -97,6 +97,19 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       else await expect(logo, `${role} ticket logo`).toBeDisabled();
     }
 
+    // US8: managers and above manage the TVs, the ads and the playlists.
+    if (can(role, 'displays.edit')) {
+      await page.goto('displays?branch=br_central');
+      await expect(page.locator('tr', { has: page.locator('[data-display="dsp_hall"]') }).getByTestId('edit'), `${role} displays edit`).toBeVisible();
+    }
+    if (can(role, 'ads.edit')) {
+      await page.goto('ads?branch=br_central');
+      await expect(page.locator('input[name=ad-file]'), `${role} ads upload`).toHaveCount(1);
+      await expect(page.getByTestId('ad-delete').first(), `${role} ads delete`).toBeVisible();
+      await page.goto('playlists?branch=br_central');
+      await expect(page.getByTestId('playlist-new'), `${role} playlists new`).toBeVisible();
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

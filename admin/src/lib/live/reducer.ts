@@ -33,6 +33,8 @@ export type Effect =
   | { type: 'day.closed' }
   /** A counter changed: the store reads the agents again if it names one it does not know. */
   | { type: 'counter'; agentUserId: string | null }
+  /** A `display.status` named a display the state does not know: read `GET /displays` again (CR-3). */
+  | { type: 'displays.unknown'; displayId: string }
   | { type: 'error'; code: string; message: string };
 
 export interface Result {
@@ -123,6 +125,13 @@ function applyEvent(state: LiveData, msg: ServerMessage): { state: LiveData; eff
     case 'day.closed':
       s.tickets = new Map();
       return { state: s, effects: [{ type: 'day.closed' }] };
+    case 'display.status': {
+      // Presence of a TV (id-less): only status and last seen change.
+      const { displayId, status, lastSeenAt } = msg.data;
+      if (!state.displays.some((d) => d.id === displayId)) return { state, effects: [{ type: 'displays.unknown', displayId }] };
+      s.displays = state.displays.map((d) => (d.id === displayId ? { ...d, status, lastSeenAt } : d));
+      return { state: s, effects: [] };
+    }
     default:
       return { state: s, effects: [] };
   }

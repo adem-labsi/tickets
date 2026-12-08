@@ -1,13 +1,13 @@
 <script lang="ts">
   // One upload in progress (research R13): file name, progress, cancel while sending, and the
   // reason when it failed.
-  import type { Upload } from '$lib/api/upload';
+  import type { UploadProgressState } from '$lib/api/upload';
   import { t } from '$lib/i18n/index.svelte';
   import { say } from '$lib/setup/text';
   import Button from './Button.svelte';
 
   interface Props {
-    upload: Upload;
+    upload: UploadProgressState;
     oncancel?: () => void;
     ondismiss?: () => void;
   }
