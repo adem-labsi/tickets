@@ -6,6 +6,7 @@ import { ApiError } from '$lib/api/errors';
 import type { ServerMessage } from '$lib/api/types';
 import { serverClock } from '$lib/time/serverClock';
 import { reduce, type Effect, type LiveData } from './reducer';
+import { TicketLoader, type FetchPage } from './tickets';
 import { openSocket, type AuthCheck, type LiveSocket, type SocketOptions } from './socket';
 
 export type LiveStatus = 'connecting' | 'live' | 'offline';
@@ -16,7 +17,7 @@ export interface BranchStoreHooks {
   onUnauthorized?: () => void;
   /** A snapshot arrived after the connection had been lost (refresh the session, R5). */
   onReconnected?: () => void;
-  /** Called after each snapshot (today's tickets are read here, US2). */
+  /** Called after each snapshot. */
   onSnapshot?: (store: BranchStore) => void;
 }
 
@@ -41,6 +42,8 @@ export class BranchStore {
   offlineSince = $state<number | null>(null);
   /** Replaced, never mutated: `$state.raw` keeps big lists out of deep proxies. */
   data = $state.raw<LiveData | null>(null);
+  /** The last read of today's tickets failed (the page offers to try again). */
+  ticketsError = $state.raw<unknown>(null);
 
   #socket: LiveSocket | null = null;
   #hadSnapshot = false;
@@ -49,10 +52,12 @@ export class BranchStore {
   #hooks: BranchStoreHooks = {};
   #socketFactory: SocketOptions['createSocket'];
   #checkAuth: AuthCheck;
+  #tickets: TicketLoader;
 
-  constructor(opts: { createSocket?: SocketOptions['createSocket']; checkAuth?: AuthCheck } = {}) {
+  constructor(opts: { createSocket?: SocketOptions['createSocket']; checkAuth?: AuthCheck; fetchTicketPage?: FetchPage } = {}) {
     this.#socketFactory = opts.createSocket;
     this.#checkAuth = opts.checkAuth ?? checkSession;
+    this.#tickets = new TicketLoader(opts.fetchTicketPage);
   }
 
   setHooks(hooks: BranchStoreHooks): void {
@@ -83,6 +88,8 @@ export class BranchStore {
   }
 
   stop(): void {
+    this.#tickets.cancel();
+    this.ticketsError = null;
     this.#socket?.close();
     this.#socket = null;
     this.branchId = null;
@@ -95,9 +102,22 @@ export class BranchStore {
     this.#socket?.resync();
   }
 
-  /** Replace the data (ticket loader, US2). */
+  /** Replace the data. */
   update(fn: (d: LiveData) => LiveData): void {
     if (this.data) this.data = fn(this.data);
+  }
+
+  /** Read today's tickets again (after each snapshot, or when the user retries). */
+  async reloadTickets(): Promise<void> {
+    const branchId = this.branchId;
+    if (!branchId) return;
+    this.ticketsError = null;
+    try {
+      const tickets = await this.#tickets.load(branchId);
+      if (tickets && branchId === this.branchId) this.update((d) => ({ ...d, tickets, ticketsLoaded: true }));
+    } catch (e) {
+      if (branchId === this.branchId) this.ticketsError = e;
+    }
   }
 
   /** Listen to a kind of change; returns the unsubscribe function. */
@@ -131,9 +151,16 @@ export class BranchStore {
         this.status = 'live';
         this.offlineSince = null;
         if (reconnected) this.#hooks.onReconnected?.();
+        void this.reloadTickets();
         this.#hooks.onSnapshot?.(this);
         break;
       }
+      case 'ticket':
+        this.#tickets.seen(e.ticket);
+        break;
+      case 'day.closed':
+        this.#tickets.dayClosed();
+        break;
       case 'settings.changed':
       case 'texts.changed':
         for (const fn of this.#listeners.get(e.type) ?? []) fn(e.keys);

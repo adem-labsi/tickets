@@ -1,7 +1,7 @@
 // SC-007: for every role, the menu and every page of routes-and-roles.md follow permissions.ts.
 // Later stories extend this file with their action buttons.
-import { canOpen, menuFor } from '../../src/lib/auth/permissions';
-import { expect, loginAs, test, USERS, type Username } from './fixtures';
+import { can, canOpen, menuFor } from '../../src/lib/auth/permissions';
+import { expect, loginAs, MOCK, test, USERS, type Username } from './fixtures';
 
 const ROUTES = [
   '/live', '/setup/branches', '/setup/services', '/setup/priorities', '/setup/counters', '/setup/users',
@@ -24,6 +24,18 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       if (canOpen(role, route)) await expect(blocked, `${role} ${route}`).toHaveCount(0);
       else await expect(blocked, `${role} ${route}`).toBeVisible();
     }
+
+    // US2: cancel and reset on the live view.
+    const res = await fetch(`${MOCK}/tickets`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ branchId: 'br_central', serviceId: 'svc_cash' }),
+    });
+    const { number } = await res.json();
+    await page.goto('live?branch=br_central');
+    await expect(page.getByTestId('ticket-number').getByText(number, { exact: true })).toBeVisible();
+    await expect(page.getByTestId('cancel-ticket'), `${role} cancel`).toHaveCount(can(role, 'ticket.cancel') ? 1 : 0);
+    await expect(page.getByTestId('reset-queue').first(), `${role} reset`).toHaveCount(can(role, 'queue.reset') ? 1 : 0);
   });
 }
 

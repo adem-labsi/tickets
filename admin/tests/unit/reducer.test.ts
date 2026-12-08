@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { msg, snap } from './helpers/live';
+import { msg, snap, ticket } from './helpers/live';
 import { reduce, type LiveData } from '../../src/lib/live/reducer';
 
 function start(): LiveData {
@@ -64,5 +64,67 @@ describe('reducer', () => {
   it('ignores events before the first snapshot', () => {
     const r = reduce(null, msg({ type: 'assets.changed', id: 3, data: { assets: [] } }));
     expect(r.state).toBeNull();
+  });
+
+  const ticketEvents = [
+    ['ticket.created', {}],
+    ['ticket.called', { counter: { id: 'ctr_c1', number: 1 } }],
+    ['ticket.recalled', { counter: { id: 'ctr_c1', number: 1 }, auto: false }],
+    ['ticket.serving', {}],
+    ['ticket.done', {}],
+    ['ticket.missed', { policy: 'grace', requeued: false, reason: 'noShow' }],
+    ['ticket.cancelled', { reason: 'manual' }],
+    ['ticket.transferred', { fromServiceId: 'svc_a', toServiceId: 'svc_b' }],
+  ] as const;
+
+  it.each(ticketEvents)('%s upserts data.ticket and reports it', (type, extra) => {
+    const s = start();
+    s.tickets.set('tk_1', ticket({ status: 'waiting' }));
+    const t = ticket({ status: 'called', counterId: 'ctr_c1' });
+    const r = reduce(s, msg({ type, id: 11, data: { ticket: t, ...extra } }));
+    expect(r.state?.tickets.get('tk_1')).toEqual(t);
+    expect(r.state?.lastEventId).toBe(11);
+    expect(r.effects).toEqual([{ type: 'ticket', ticket: t }]);
+    expect(s.tickets.get('tk_1')?.status).toBe('waiting'); // input untouched
+
+    const n = reduce(s, msg({ type, id: 12, data: { ticket: ticket({ id: 'tk_2' }), ...extra } }));
+    expect(n.state?.tickets.size).toBe(2); // unknown ticket added
+  });
+
+  it('applying the same ticket twice gives the same state', () => {
+    const t = ticket({ status: 'serving' });
+    const once = reduce(start(), msg({ type: 'ticket.serving', id: 11, data: { ticket: t } })).state!;
+    const twice = reduce({ ...once, lastEventId: 10 }, msg({ type: 'ticket.serving', id: 11, data: { ticket: t } })).state!;
+    expect([...twice.tickets]).toEqual([...once.tickets]);
+  });
+
+  it('queue.updated replaces the summary of that service only', () => {
+    const qa = { branchId: 'br_central', serviceId: 'svc_a', waitingCount: 1, estimatedWaitSec: 60, nextTickets: [] as [], lastCall: null };
+    const qb = { ...qa, serviceId: 'svc_b', waitingCount: 4 };
+    const s = reduce(null, snap({ queues: [qa, qb] })).state!;
+    const r = reduce(s, msg({ type: 'queue.updated', id: 11, data: { queue: { ...qa, waitingCount: 2 } } })).state!;
+    expect(r.queues.map((q) => q.waitingCount)).toEqual([2, 4]);
+    const added = reduce(r, msg({ type: 'queue.updated', id: 12, data: { queue: { ...qa, serviceId: 'svc_c' } } })).state!;
+    expect(added.queues).toHaveLength(3);
+  });
+
+  it('counter.updated replaces that counter only', () => {
+    const c1 = { id: 'ctr_c1', branchId: 'br_central', number: 1, name: { fr: 'Guichet 1' }, serviceIds: [], status: 'open', currentTicketId: null, agentUserId: 'usr_agent1', active: true };
+    const c2 = { ...c1, id: 'ctr_c2', number: 2 };
+    const s = reduce(null, snap({ counters: [c1, c2] as never })).state!;
+    const r = reduce(s, msg({ type: 'counter.updated', id: 11, data: { counter: { ...c1, status: 'paused' } } })).state!;
+    expect(r.counters.map((c) => c.status)).toEqual(['paused', 'open']);
+  });
+
+  it('day.closed clears the tickets', () => {
+    const s = start();
+    s.tickets.set('tk_1', ticket());
+    const r = reduce(s, msg({ type: 'day.closed', id: 11, data: { date: '2026-12-08' } }));
+    expect(r.state?.tickets.size).toBe(0);
+    expect(r.effects).toEqual([{ type: 'day.closed' }]);
+  });
+
+  it('a snapshot starts with the tickets not loaded', () => {
+    expect(start().ticketsLoaded).toBe(false);
   });
 });

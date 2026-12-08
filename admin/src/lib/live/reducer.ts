@@ -18,6 +18,8 @@ export interface LiveData {
   displays: Display[];
   /** Today's tickets by id: not in the snapshot, read from GET /tickets then kept by events. */
   tickets: Map<string, Ticket>;
+  /** The tickets read after the last snapshot has finished (data-model §3). */
+  ticketsLoaded: boolean;
 }
 
 export type Effect =
@@ -26,6 +28,9 @@ export type Effect =
   | { type: 'settings.changed'; keys: string[] }
   | { type: 'texts.changed'; keys: string[] }
   | { type: 'assets.changed' }
+  /** A ticket event was applied: the tickets loader buffers it while it reads (R4). */
+  | { type: 'ticket'; ticket: Ticket }
+  | { type: 'day.closed' }
   | { type: 'error'; code: string; message: string };
 
 export interface Result {
@@ -48,6 +53,7 @@ export function fromSnapshot(s: Snapshot, previousTickets?: Map<string, Ticket>)
     assets: s.assets,
     displays: s.displays ?? [],
     tickets: previousTickets ?? new Map(),
+    ticketsLoaded: false,
   };
 }
 
@@ -89,7 +95,37 @@ function applyEvent(state: LiveData, msg: ServerMessage): { state: LiveData; eff
     case 'assets.changed':
       s.assets = msg.data.assets;
       return { state: s, effects: [{ type: 'assets.changed' }] };
+    case 'ticket.created':
+    case 'ticket.called':
+    case 'ticket.recalled':
+    case 'ticket.serving':
+    case 'ticket.done':
+    case 'ticket.missed':
+    case 'ticket.cancelled':
+    case 'ticket.transferred': {
+      // Every ticket event carries the whole Ticket: upsert, so applying it twice is harmless.
+      const ticket = msg.data.ticket;
+      s.tickets = new Map(state.tickets).set(ticket.id, ticket);
+      return { state: s, effects: [{ type: 'ticket', ticket }] };
+    }
+    case 'queue.updated': {
+      const q = msg.data.queue;
+      s.queues = replaceOrAdd(state.queues, q, (x) => x.serviceId === q.serviceId);
+      return { state: s, effects: [] };
+    }
+    case 'counter.updated': {
+      const c = msg.data.counter;
+      s.counters = replaceOrAdd(state.counters, c, (x) => x.id === c.id);
+      return { state: s, effects: [] };
+    }
+    case 'day.closed':
+      s.tickets = new Map();
+      return { state: s, effects: [{ type: 'day.closed' }] };
     default:
       return { state: s, effects: [] };
   }
+}
+
+function replaceOrAdd<T>(list: T[], item: T, same: (x: T) => boolean): T[] {
+  return list.some(same) ? list.map((x) => (same(x) ? item : x)) : [...list, item];
 }

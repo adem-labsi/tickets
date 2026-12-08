@@ -94,16 +94,16 @@ fixtures that every story uses.
 
 **Independent Test**: with the simulator, the live view follows within 2 s without reload; cancel and reset work.
 
-- [ ] T033 [P] [US2] Write `admin/tests/e2e/us02-live.spec.ts`: issue a ticket via REST → waiting count and list update < 2 s (SC-001); call/serve via REST → counter row updates; cancel with confirmation → cancelled; reset service A → count of cancelled shown; drop the socket with `page.routeWebSocket` → "not live" badge, data kept, live again after it reconnects; search by number and filter by service/status; viewer sees no cancel/reset buttons
-- [ ] T034 [P] [US2] Extend `admin/tests/unit/reducer.test.ts`: every `ticket.*` event upserts `data.ticket`, `queue.updated`, `counter.updated`, `day.closed` clears tickets (data-model.md `LiveState.tickets`)
-- [ ] T035 [P] [US2] Test `admin/tests/unit/tickets.test.ts`: read all pages of `GET /tickets` (`limit=500`), buffer events during the read and apply after, upsert by id, duplicate application harmless (data-model.md `LiveState.ticketsLoaded`)
-- [ ] T036 [US2] Apply ticket, queue, counter and day events in `admin/src/lib/live/reducer.ts`
-- [ ] T037 [US2] Implement today's tickets loader with buffering in `admin/src/lib/live/tickets.ts` and call it after each snapshot from `admin/src/lib/live/branchStore.svelte.ts` (R4)
-- [ ] T038 [P] [US2] Derived view models (per service `{waiting, estimatedWait, lastCall}`, per counter `{status, agent, currentTicket}`, ticket filter by number exact/prefix, service, status) in `admin/src/lib/live/view.ts` + test `admin/tests/unit/live-view.test.ts` (dm §3)
-- [ ] T039 [P] [US2] `LiveBadge` (connecting / live / offline since …, server time) in `admin/src/lib/ui/LiveBadge.svelte`
-- [ ] T040 [US2] Live page: service cards, counters table, today's tickets table with search and filters, cancel (`POST /tickets/{id}/cancel`, waiting/called/missed only) and reset (`POST /services/{id}/reset`, shows number cancelled) behind `ConfirmDialog` and `can(role, 'ticket.cancel' | 'queue.reset')`, in `admin/src/routes/live/+page.svelte`
-- [ ] T041 [US2] Add US2 strings to the three dictionaries; extend `admin/tests/e2e/role-matrix.spec.ts` with cancel/reset buttons
-- [ ] T042 [US2] Run checks and e2e `us02`; commit and push (end of US2)
+- [X] T033 [P] [US2] Write `admin/tests/e2e/us02-live.spec.ts`: issue a ticket via REST → waiting count and list update < 2 s (SC-001); call/serve via REST → counter row updates; cancel with confirmation → cancelled; reset service A → count of cancelled shown; drop the socket with `page.routeWebSocket` → "not live" badge, data kept, live again after it reconnects; search by number and filter by service/status; viewer sees no cancel/reset buttons
+- [X] T034 [P] [US2] Extend `admin/tests/unit/reducer.test.ts`: every `ticket.*` event upserts `data.ticket`, `queue.updated`, `counter.updated`, `day.closed` clears tickets (data-model.md `LiveState.tickets`)
+- [X] T035 [P] [US2] Test `admin/tests/unit/tickets.test.ts`: read all pages of `GET /tickets` (`limit=500`), buffer events during the read and apply after, upsert by id, duplicate application harmless (data-model.md `LiveState.ticketsLoaded`)
+- [X] T036 [US2] Apply ticket, queue, counter and day events in `admin/src/lib/live/reducer.ts`
+- [X] T037 [US2] Implement today's tickets loader with buffering in `admin/src/lib/live/tickets.ts` and call it after each snapshot from `admin/src/lib/live/branchStore.svelte.ts` (R4)
+- [X] T038 [P] [US2] Derived view models (per service `{waiting, estimatedWait, lastCall}`, per counter `{status, agent, currentTicket}`, ticket filter by number exact/prefix, service, status) in `admin/src/lib/live/view.ts` + test `admin/tests/unit/live-view.test.ts` (dm §3)
+- [X] T039 [P] [US2] `LiveBadge` (connecting / live / offline since …, server time) in `admin/src/lib/ui/LiveBadge.svelte`
+- [X] T040 [US2] Live page: service cards, counters table, today's tickets table with search and filters, cancel (`POST /tickets/{id}/cancel`, waiting/called/missed only) and reset (`POST /services/{id}/reset`, shows number cancelled) behind `ConfirmDialog` and `can(role, 'ticket.cancel' | 'queue.reset')`, in `admin/src/routes/live/+page.svelte`
+- [X] T041 [US2] Add US2 strings to the three dictionaries; extend `admin/tests/e2e/role-matrix.spec.ts` with cancel/reset buttons
+- [X] T042 [US2] Run checks and e2e `us02`; commit and push (end of US2)
 
 **Checkpoint**: live view follows the simulator over a full simulated day.
 
