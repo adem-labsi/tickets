@@ -110,6 +110,15 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       await expect(page.getByTestId('playlist-new'), `${role} playlists new`).toBeVisible();
     }
 
+    // US9: the voice page uploads a pack per language for those who may change voices.
+    if (canOpen(role, '/voice')) {
+      const { items: defs } = await (await page.request.get('/api/v1/settings/schema')).json();
+      await page.goto('voice?branch=br_central');
+      await expect(page.locator('[data-testid=voice-lang]')).toHaveCount(3);
+      const mayUpload = can(role, 'voice.edit') && canEditAssetKind(role, 'voicePack', defs);
+      await expect(page.locator('input[name=voice-file]'), `${role} voice upload`).toHaveCount(mayUpload ? 3 : 0);
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

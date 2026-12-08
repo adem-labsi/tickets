@@ -157,6 +157,20 @@ describe('uploadAsset', () => {
     }
   });
 
+  it('keeps every invalid field of a refused voice pack (US9 AS1)', async () => {
+    const { sender, calls } = fakeSender();
+    const u = newUpload(new File([ZIP as BlobPart], 'pack.zip'), 'voicePack', 'fr');
+    expect(u.issues).toEqual([]);
+    const { done } = uploadAsset(u, sender);
+    await until(() => calls.length > 0);
+    const details = ['guichet.wav', '45.wav'].map((clip) => ({ path: clip, code: 'voice_clip_missing', message: 'x', params: { clip } }));
+    calls[0]!.resolve({ status: 400, body: { error: { code: 'validation_failed', message: 'x', details } } });
+    expect(await done).toBeNull();
+    const isolated = (clip: string) => ({ key: 'issue.voice_clip_missing', params: { clip: `\u2068${clip}\u2069` } });
+    expect(u.error).toEqual(isolated('guichet.wav'));
+    expect(u.issues).toEqual([isolated('guichet.wav'), isolated('45.wav')]);
+  });
+
   it('says the server is unreachable on a network error', async () => {
     const { sender, calls } = fakeSender();
     const u = newUpload(file(PNG), 'logo');

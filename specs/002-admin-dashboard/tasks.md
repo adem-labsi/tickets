@@ -237,14 +237,14 @@ fixtures that every story uses.
 
 **Independent Test**: upload a valid and an invalid French pack; errors listed; sample plays; activation reaches a connected TV.
 
-- [ ] T103 [P] [US9] Fixture generator for voice packs (valid FR, FR missing clips, valid FR used as AR) built from `specs/001-tv-display/contracts/voice-pack.md` with short silent WAV clips in `admin/tests/e2e/fixtures/voice-packs.ts`
-- [ ] T104 [P] [US9] Write `admin/tests/e2e/us09-voice.spec.ts`: missing clips listed by name; FR pack as AR refused; valid pack sample builds the expected clip list (audio playback stubbed); activate → `display` ws client receives `settings.changed`; remove → setting `null`
-- [ ] T105 [P] [US9] Zip reader (central directory, stored and `deflate-raw` via `DecompressionStream`) in `admin/src/lib/voice/unzip.ts` + test `admin/tests/unit/unzip.test.ts` (R14)
-- [ ] T106 [P] [US9] Announcement sequence (letter, number with `useJoiner`/`hundredsFirst`, counter) ported from `specs/001-tv-display/contracts/voice-pack.md` in `admin/src/lib/voice/sequence.ts` + test `admin/tests/unit/sequence.test.ts` against the 001 examples
-- [ ] T107 [US9] Player (object URLs, `HTMLAudioElement` one after another, stop) in `admin/src/lib/voice/player.ts`
-- [ ] T108 [US9] Voice page: per language upload (`kind=voicePack`, `language`), issues listed (`voice_clip_missing`, `voice_pack_language`), sample play, active pack via `announcement.voicePack.<lang>` per data-model.md `VoicePack` (remove sends `null`), in `admin/src/routes/voice/+page.svelte`
-- [ ] T109 [US9] Add US9 strings; extend role matrix
-- [ ] T110 [US9] Run checks and e2e `us09`; commit and push (end of US9)
+- [X] T103 [P] [US9] Fixture generator for voice packs (valid FR, FR missing clips, valid FR used as AR) built from `specs/001-tv-display/contracts/voice-pack.md` with short silent WAV clips in `admin/tests/e2e/fixtures/voice-packs.ts`
+- [X] T104 [P] [US9] Write `admin/tests/e2e/us09-voice.spec.ts`: missing clips listed by name; FR pack as AR refused; valid pack sample builds the expected clip list (audio playback stubbed); activate → `display` ws client receives `settings.changed`; remove → setting `null`
+- [X] T105 [P] [US9] Zip reader (central directory, stored and `deflate-raw` via `DecompressionStream`) in `admin/src/lib/voice/unzip.ts` + test `admin/tests/unit/unzip.test.ts` (R14)
+- [X] T106 [P] [US9] Announcement sequence (letter, number with `useJoiner`/`hundredsFirst`, counter) ported from `specs/001-tv-display/contracts/voice-pack.md` in `admin/src/lib/voice/sequence.ts` + test `admin/tests/unit/sequence.test.ts` against the 001 examples
+- [X] T107 [US9] Player (object URLs, `HTMLAudioElement` one after another, stop) in `admin/src/lib/voice/player.ts`
+- [X] T108 [US9] Voice page: per language upload (`kind=voicePack`, `language`), issues listed (`voice_clip_missing`, `voice_pack_language`), sample play, active pack via `announcement.voicePack.<lang>` per data-model.md `VoicePack` (remove sends `null`), in `admin/src/routes/voice/+page.svelte`
+- [X] T109 [US9] Add US9 strings; extend role matrix
+- [X] T110 [US9] Run checks and e2e `us09`; commit and push (end of US9)
 
 ---
 

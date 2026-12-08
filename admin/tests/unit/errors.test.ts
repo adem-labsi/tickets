@@ -80,6 +80,18 @@ describe('issueMessage', () => {
     expect(translate('fr', long.key, long.params)).toBe('Trop long (maximum 40).');
   });
 
+  it('names the expected language of a voice pack in that language', () => {
+    const m = issueMessage({ code: 'voice_pack_language', params: { expected: 'ar' } });
+    expect(translate('fr', m.key, m.params)).toBe('Ce pack de voix n’est pas en العربية (voir la langue dans pack.json).');
+    const a = issueMessage({ code: 'asset_language', params: { expected: 'fr' } });
+    expect(translate('en', a.key, a.params)).toBe('The file must be in Français.');
+  });
+
+  it('isolates a missing clip name so it reads the same in Arabic', () => {
+    const m = issueMessage({ code: 'voice_clip_missing', params: { clip: '45.wav' } });
+    expect(translate('ar', m.key, m.params)).toBe('ملف صوتي مفقود: \u206845.wav\u2069.');
+  });
+
   it('says "invalid value" for an unknown issue code', () => {
     expect(issueMessage({ code: 'brand_new_code' as never }).key).toBe('issue.invalid_value');
   });

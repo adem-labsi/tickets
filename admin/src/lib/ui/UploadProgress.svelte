@@ -27,6 +27,14 @@
     <span class="ok" role="status">{t('upload.done')}</span>
   {:else if upload.state === 'cancelled'}
     <span class="muted" role="status">{t('upload.cancelled')}</span>
+  {:else if upload.issues.length > 1}
+    <!-- Every problem of the file at once (a voice pack lists each missing recording). -->
+    <div class="err issues" role="alert" data-testid="upload-error">
+      <span>{t('upload.issues', { count: upload.issues.length })}</span>
+      <ul>
+        {#each upload.issues as issue, i (i)}<li data-testid="upload-issue">{say(issue)}</li>{/each}
+      </ul>
+    </div>
   {:else}
     <span class="err" role="alert" data-testid="upload-error">{say(upload.error) || t('error.generic')}</span>
   {/if}
@@ -57,5 +65,13 @@
   }
   .err {
     color: var(--danger);
+  }
+  .issues {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .issues ul {
+    margin: 0.2rem 0 0;
+    padding-inline-start: 1.1rem;
   }
 </style>

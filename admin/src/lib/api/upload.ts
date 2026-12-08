@@ -129,6 +129,8 @@ export interface UploadProgressState {
   progress: number;
   state: UploadState;
   error: Message | null;
+  /** Every invalid field of a refused file (a voice pack lists each missing clip); `error` is the first. */
+  issues: Message[];
 }
 
 /** An asset upload. */
@@ -146,11 +148,11 @@ export interface AdUpload extends UploadProgressState {
 }
 
 export function newUpload(file: File, kind: AssetKind, language: Lang | null = null): Upload {
-  return { file, kind, language: kind === 'voicePack' ? language : null, progress: 0, state: 'checking', error: null, asset: null };
+  return { file, kind, language: kind === 'voicePack' ? language : null, progress: 0, state: 'checking', error: null, issues: [], asset: null };
 }
 
 export function newAdUpload(file: File, branchId: string, durationSec: number | null = null): AdUpload {
-  return { file, branchId, durationSec, progress: 0, state: 'checking', error: null, ad: null };
+  return { file, branchId, durationSec, progress: 0, state: 'checking', error: null, issues: [], ad: null };
 }
 
 /** Message for a failed upload: the first invalid field of a 400, else the error code. */
@@ -203,6 +205,7 @@ function run<T>(upload: UploadProgressState, precheck: () => Promise<Message | n
       reportAuthError(error);
       upload.state = 'failed';
       upload.error = uploadError(error);
+      upload.issues = error.issues.map(issueMessage);
       return null;
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {

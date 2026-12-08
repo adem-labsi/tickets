@@ -32,6 +32,9 @@ export interface Message {
 const known = new Set<string>(ERROR_CODES);
 const knownIssues = new Set<string>(ISSUE_CODES);
 
+/** Each content language in its own name (as `lang.*` in every dictionary). */
+const ENDONYMS: Record<string, string> = { fr: 'Français', en: 'English', ar: 'العربية' };
+
 /** Lists become "a, b, c". */
 function flatten(params: unknown): Params {
   const out: Params = {};
@@ -70,6 +73,13 @@ export function issueMessage(issue: Pick<ValidationIssue, 'code' | 'params'>): M
       return { key: 'issue.too_short', params: { ...p, min: p.minLength ?? p.minItems ?? '' } };
     case 'placeholders_mismatch':
       return p.expected ? { key: 'issue.placeholders_mismatch', params: p } : { key: 'issue.placeholders_none' };
+    case 'asset_language':
+    case 'voice_pack_language':
+      // A language code ("ar") reads as the language's own name, the same in every UI language.
+      return { key: `issue.${issue.code}`, params: { ...p, expected: ENDONYMS[p.expected as string] ?? p.expected ?? '' } };
+    case 'voice_clip_missing':
+      // A file name keeps its own direction inside Arabic text ("45.wav", not "wav.45").
+      return { key: 'issue.voice_clip_missing', params: { ...p, clip: `\u2068${p.clip ?? ''}\u2069` } };
     case 'too_long':
       return { key: 'issue.too_long', params: { ...p, max: p.maxLength ?? p.maxItems ?? '' } };
     default:
