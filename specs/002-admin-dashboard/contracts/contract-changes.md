@@ -1,14 +1,14 @@
 # Contract changes needed by the admin dashboard
 
-**Status**: committed on `rania018/client-config-contract` with the mock (CR-1..CR-6; 49 tests
+**Status**: CR-1..CR-6 committed on `rania018/client-config-contract` with the mock (49 tests
 green, rechecked at the start of implementation; `rania018/admin` is stacked on it), not
-yet agreed with the backend side.
+yet agreed with the backend side. CR-7 is a draft, found during US2: not yet in `contracts/`.
 
 Constitution Principle I: a gap is fixed in `contracts/` first, with the mock and its tests in
 the same change, and agreed with the backend side before the dashboard relies on it.
 These changes go on `rania018/client-config-contract`; `rania018/admin` is then rebased on it.
 
-All changes are additive, except CR-1, which gives a shape to a field (`details`) that was
+All changes are additive (CR-7 adds an endpoint), except CR-1, which gives a shape to a field (`details`) that was
 free-form, and CR-6, which takes the bank's look away from bank admins. No existing client
 parses `validation_failed.details` (the TV and the kiosk do not call the endpoints that return
 it), and no client but this dashboard changes settings or assets, so nothing breaks.
@@ -144,6 +144,72 @@ in `PATCH /settings`, `POST/DELETE /assets`, `importProfile`. **Tests**: refusal
 on brand/theme/ticket.logo and the five asset kinds, bank admin still sets `kiosk.*` and
 `ticket.headerText` and uploads icons; profile import refused for bank admin, allowed for super
 and for a bank admin re-importing an unchanged look.
+
+## CR-7. Agent names on the live view (draft)
+
+**Gap**: FR-010 asks the live view to show each counter's agent, for every role that opens
+it (viewer and up). `Counter` carries only `agentUserId`, and the one way to turn it into a
+name, `GET /users`, is for bank admins and above. Branch managers and viewers can only see
+that an agent is signed in. Found while building US2; until this lands the dashboard shows the
+name to bank admins (from `GET /users?branchId=`) and "agent signed in" to other roles.
+
+**Change** (`openapi.yaml`, `models.schema.json`): a read-only list of the agents of a branch,
+with only what the live view needs.
+
+```yaml
+/agents:
+  get:
+    tags: [users]
+    summary: Agents of a branch, by name (viewer+, branches they can access)
+    parameters: [{ $ref: '#/components/parameters/branchId' }]
+    responses:
+      '200': { content: { application/json: { schema:
+        { type: object, required: [items],
+          properties: { items: { type: array, items: { $ref: './models.schema.json#/$defs/AgentRef' } } } } } } }
+      '403': { $ref: '#/components/responses/Forbidden' }   # agent role, or branch not accessible
+```
+
+```jsonc
+"AgentRef": {
+  "type": "object",
+  "required": ["id", "displayName", "counterId"],
+  "properties": {
+    "id": { "$ref": "#/$defs/Id" },
+    "displayName": { "type": "string" },
+    "counterId": { "$ref": "#/$defs/NullableId", "description": "Counter assigned to this agent, if any" }
+  },
+  "additionalProperties": false
+}
+```
+
+- Lists active users with role `agent` who have access to `branchId`. Nothing else of the user
+  (no username, role, last sign-in): the list says who sits where, nothing more.
+- Roles: `viewer`, `branch_manager`, `bank_admin`, `superadmin`, for branches they can access
+  (same check as `GET /tickets`). `agent` → `403`. README §6 role table: `viewer` "read live
+  state, **agents' names** and stats of their branches".
+- No new WebSocket event. As for displays ("Not changed" below), the dashboard reads the list
+  after each snapshot, and again when a `counter.updated` names an `agentUserId` it does not
+  know. A renamed agent shows the new name after the next snapshot.
+
+**Why not elsewhere**:
+- *`agentName` on `Counter`*: `Counter` is in every snapshot, including TVs and kiosks, which
+  do not sign in. README §6 promises that devices on the LAN get no personal data.
+- *`Snapshot.agents` for dashboard clients only* (like `displays`): a new agent or a rename
+  would still need a REST read or a new event to show without reconnecting.
+- *Open `GET /users` to managers and viewers*: it returns usernames, roles and last sign-in,
+  more than the live view needs, and the list is for managing users (bank admins).
+- Per-agent **figures** stay bank-admin-only (stats, exports); this shows only names.
+
+**Mock**: `GET /agents` in `http.mjs` (store users filtered by role, `active` and
+`branchIds`), `branchFor()` access check, `agent` refused. **Tests**: viewer and manager of
+Centrale get its five agents with `counterId`; manager2 asking for Centrale → `403`; agent →
+`403`; a deactivated agent is not listed; the body validates against the schema.
+
+**Dashboard after it lands**: `view.ts` / live page read `GET /agents` for every role instead
+of `GET /users`; the "agent signed in" fallback stays only for an id missing from the list.
+
+**To agree with the backend side**: the endpoint name and the decision that viewers see
+agents' names.
 
 ## Not changed (checked)
 
