@@ -39,24 +39,44 @@ if ls /cdrom/custom-debs/*.deb >/dev/null 2>&1; then
     rm -rf /target/tmp/debs
 fi
 
+# Build and install the Qt ticket reservation app -> /usr/local/bin/ticket-reservation
+# (build dir outside the source: files copied from the CD are read-only)
+if cp -r /cdrom/apps/ticket-reservation /target/tmp/; then
+    in-target sh -c '
+        {
+            cmake -S /tmp/ticket-reservation -B /tmp/ticket-reservation-build \
+                -DCMAKE_BUILD_TYPE=Release &&
+            cmake --build /tmp/ticket-reservation-build -j"$(nproc)" &&
+            cmake --install /tmp/ticket-reservation-build --prefix /usr/local
+        } > /var/log/ticket-reservation-build.log 2>&1
+    ' || rc=1
+    rm -rf /target/tmp/ticket-reservation /target/tmp/ticket-reservation-build
+else
+    rc=1
+fi
+
 # Update initramfs
 in-target update-initramfs -u || true
 
-# Return the installation status
-[ "$rc" -eq 0 ]
-
-
 # Setup Cage
 
-cp -r /cdrom/cage/ /target/tmp/
+if cp -r /cdrom/cage/ /target/tmp/; then
+    in-target sh -c '
+        # Kiosk user for cage: no password (locked), no sudo.
+        # Group lp: write access to USB printers (/dev/usb/lpN).
+        useradd -m -s /bin/bash -G lp kiosk &&
+        cp /tmp/cage/cage@.service /etc/systemd/system/ &&
+        cp /tmp/cage/pam-cage /etc/pam.d/cage &&
+        systemctl enable cage@tty1.service &&
+        systemctl set-default graphical.target
+    ' || rc=1
+    rm -rf /target/tmp/cage
+else
+    rc=1
+fi
 
-in-target sh -c '
-    # Kiosk user for cage: no password (locked), no sudo
-    useradd -m -s /bin/bash kiosk
-    cp /tmp/cage/cage@.service /etc/systemd/system/
-    cp /tmp/cage/pam-cage /etc/pam.d/cage
-    systemctl enable cage@tty1.service
-    systemctl set-default graphical.target
-'
+
+# Return the installation status (non-zero = installer shows an error)
+exit "$rc"
 
 

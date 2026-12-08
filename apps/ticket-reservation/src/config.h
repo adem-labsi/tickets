@@ -21,6 +21,9 @@ constexpr int kRefreshIntervalMs = 2000;
 // How long a port check may take before the app counts as not running (ms).
 constexpr int kPortTimeoutMs = 1500;
 
+// USB receipt printers appear as <dir>/lpN (Linux usblp driver).
+constexpr const char *kPrinterDeviceDir = "/dev/usb";
+
 // Services offered on the ticket reservation page (prefix, label).
 struct Service {
     QString prefix;

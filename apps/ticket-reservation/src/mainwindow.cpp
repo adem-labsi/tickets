@@ -11,10 +11,12 @@
 
 #include "reservationpage.h"
 #include "setupwizard.h"
+#include "ticketprinter.h"
 
 MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
     , m_stack(new QStackedLayout(this))
+    , m_printer(new TicketPrinter(this))
 {
     // Follow the primary screen if it changes (e.g. main monitor replugged).
     connect(qApp, &QGuiApplication::primaryScreenChanged, this, &MainWindow::placeOnPrimaryScreen);
@@ -39,7 +41,7 @@ QString MainWindow::wizardDoneFlagPath()
 
 void MainWindow::showWizard()
 {
-    auto *wizard = new SetupWizard(this);
+    auto *wizard = new SetupWizard(m_printer, this);
     m_stack->addWidget(wizard);
     m_stack->setCurrentWidget(wizard);
 
@@ -60,7 +62,7 @@ void MainWindow::showWizard()
 
 void MainWindow::showReservation()
 {
-    auto *page = new ReservationPage(this);
+    auto *page = new ReservationPage(m_printer, this);
     m_stack->addWidget(page);
     m_stack->setCurrentWidget(page);
 }

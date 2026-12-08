@@ -22,7 +22,9 @@ After=getty@%i.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/cage /usr/bin/xterm
+# Qt app as a native Wayland client (needs qt6-wayland)
+Environment=QT_QPA_PLATFORM=wayland
+ExecStart=/usr/bin/cage /usr/local/bin/ticket-reservation
 ExecStartPost=+sh -c "tty_name='%i'; exec chvt $${tty_name#tty}"
 Restart=always
 User=kiosk

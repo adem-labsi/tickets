@@ -11,6 +11,7 @@ mkdir -p isofiles
 ### Prepair Post Install Scripts
 cp -vr ./scripts/ ./isofiles
 cp -vr ./cage/ ./isofiles
+cp -vr ./apps/ ./isofiles
 
 
 ### Custom packages (not on the DVD) -> isofiles/custom-debs
@@ -21,7 +22,7 @@ cp -vr ./cage/ ./isofiles
 # Else
 # Downloaded with all their dependencies; packages of a minimal Debian
 # (already on the installed system) are left out.
-CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,xwayland,xterm,dbus,libpam-systemd,kbd"
+CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,dbus,libpam-systemd,kbd,libqt6network6,qt6-wayland,cmake,make,g++,qt6-base-dev"
 MIRROR=http://deb.debian.org/debian
 
 sudo rm -rf debs-dl debs-base

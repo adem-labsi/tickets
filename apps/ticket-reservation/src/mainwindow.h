@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class QStackedLayout;
+class TicketPrinter;
 
 // One fullscreen window, always on the primary screen.
 // First boot: setup wizard -> ticket reservation. Later boots: reservation only.
@@ -23,4 +24,5 @@ private:
     static QString wizardDoneFlagPath();
 
     QStackedLayout *m_stack;
+    TicketPrinter *m_printer; // shared by the wizard and the reservation page
 };
