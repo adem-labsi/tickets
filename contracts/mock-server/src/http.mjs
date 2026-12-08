@@ -1,11 +1,11 @@
 // REST API of the mock (see ../../openapi.yaml). Tiny router, no framework.
 import { randomUUID } from 'node:crypto';
 import busboy from 'busboy';
-import { ApiError, newId, MAX_ASSET } from './state.mjs';
+import { ApiError, newId, MAX_ASSET, bad, invalid } from './state.mjs';
 import { addAd, DEMO_PROFILES, demoProfile } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
 import { exportProfile, importProfile } from './profile.mjs';
-import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue } from './contracts.mjs';
+import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue, issue } from './contracts.mjs';
 
 const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
 export const DEMO_PASSWORD = 'demo';
@@ -19,7 +19,11 @@ function send(res, status, body, headers = {}) {
 }
 export function sendError(res, err) {
   if (err instanceof ApiError) {
-    send(res, err.status, { error: { code: err.code, message: err.message, ...(err.details !== undefined && { details: err.details }) } });
+    const body = { error: { code: err.code, message: err.message, ...(err.details !== undefined && { details: err.details }) } };
+    // Catch drift between the mock's errors and the contract's Error model
+    const r = validateModel('Error', body);
+    if (!r.ok) console.error(`[mock] error body breaks the contract: ${r.errors}`, JSON.stringify(body));
+    send(res, err.status, body);
   } else {
     console.error(err);
     send(res, 500, { error: { code: 'internal', message: 'internal error' } });
@@ -40,15 +44,14 @@ async function readJson(req) {
     throw new ApiError(400, 'invalid_json', 'body is not valid JSON');
   }
 }
-const bad = (message, details) => new ApiError(400, 'validation_failed', message, details);
 function validate(model, body) {
   const r = validateModel(model, body);
-  if (!r.ok) throw bad('invalid request body', r.errors);
+  if (!r.ok) throw invalid(`invalid request body: ${r.errors}`, r.issues);
   return body;
 }
 function requireFields(q, ...names) {
   const missing = names.filter((n) => !q[n]);
-  if (missing.length) throw bad(`missing query parameter(s): ${missing.join(', ')}`);
+  if (missing.length) throw invalid(`missing query parameter(s): ${missing.join(', ')}`, missing.map((n) => issue(n, 'required', `${n} is required`)));
 }
 export function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k]) => k).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
@@ -66,7 +69,7 @@ function readMultipart(req, limit, tooLarge) {
     try {
       bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: limit } });
     } catch {
-      return reject(bad('multipart/form-data expected'));
+      return reject(bad('', 'invalid_body', 'multipart/form-data expected'));
     }
     const fields = {};
     let file = null;
@@ -78,10 +81,10 @@ function readMultipart(req, limit, tooLarge) {
       stream.on('limit', () => (error = new ApiError(413, 'too_large', tooLarge)));
       stream.on('end', () => (file = { buffer: Buffer.concat(chunks), mimeType: info.mimeType, filename: info.filename }));
     });
-    bb.on('error', () => reject(bad('bad multipart body')));
+    bb.on('error', () => reject(bad('', 'invalid_body', 'bad multipart body')));
     bb.on('close', () => {
       if (error) return reject(error);
-      if (!file) return reject(bad('file field required'));
+      if (!file) return reject(bad('file', 'required', 'file field required'));
       resolve({ fields, file });
     });
     req.pipe(bb);
@@ -131,7 +134,7 @@ export function createApi(store, hub, { mockControls }) {
   const branchFor = (who, branchId) => {
     if (!branchId) {
       if (store.branches.size === 1) branchId = store.branches.keys().next().value;
-      else throw bad('branchId is required (this server hosts several branches)');
+      else throw bad('branchId', 'required', 'branchId is required (this server hosts several branches)');
     }
     const b = store.branch(branchId);
     if (who.user && !canAccessBranch(who.user, b.id)) throw new ApiError(403, 'forbidden', 'no access to this branch');
@@ -160,10 +163,13 @@ export function createApi(store, hub, { mockControls }) {
   };
   const checkIcon = (icon) => {
     if (icon == null) return;
-    if (store.assets.get(icon)?.kind !== 'icon') throw bad(`icon ${icon} is not an asset of kind icon`);
+    const a = store.assets.get(icon);
+    if (!a) throw bad('icon', 'asset_not_found', `icon ${icon} is not an asset`);
+    if (a.kind !== 'icon') throw bad('icon', 'asset_kind', `icon ${icon} is not an asset of kind icon`, { allowed: ['icon'] });
   };
   const checkBranchIds = (ids = []) => {
-    for (const id of ids) if (!store.branches.has(id)) throw bad(`unknown branch ${id}`);
+    const errors = ids.flatMap((id, i) => (store.branches.has(id) ? [] : [issue(`branchIds.${i}`, 'unknown_reference', `unknown branch ${id}`, { entity: 'branch' })]));
+    if (errors.length) throw invalid('unknown branches', errors);
   };
 
   // ---------------------------------------------------------------- system & auth
@@ -202,7 +208,7 @@ export function createApi(store, hub, { mockControls }) {
       try {
         new Intl.DateTimeFormat('en', { timeZone: body.timezone });
       } catch {
-        throw bad('unknown timezone');
+        throw bad('timezone', 'invalid_format', 'unknown timezone', { format: 'timezone' });
       }
     }
     const before = b.info();
@@ -279,7 +285,8 @@ export function createApi(store, hub, { mockControls }) {
   // ---------------------------------------------------------------- counters (per branch)
   route('GET', '/counters', (req, res, p, q, who) => [200, { items: [...branchFor(who, q.branchId).counters.values()].sort((a, b) => a.number - b.number) }]);
   const checkCounterBody = (b, body, selfId) => {
-    for (const id of body.serviceIds ?? []) if (!store.services.has(id)) throw bad(`unknown service ${id}`);
+    const errors = (body.serviceIds ?? []).flatMap((id, i) => (store.services.has(id) ? [] : [issue(`serviceIds.${i}`, 'unknown_reference', `unknown service ${id}`, { entity: 'service' })]));
+    if (errors.length) throw invalid('unknown services', errors);
     if (body.number !== undefined && [...b.counters.values()].some((c) => c.number === body.number && c.id !== selfId)) throw new ApiError(409, 'duplicate_number', 'counter number already used in this branch');
   };
   route('POST', '/counters', async (req, res, p, q, who) => {
@@ -300,7 +307,7 @@ export function createApi(store, hub, { mockControls }) {
   route('PATCH', '/counters/{counterId}', async (req, res, p, q, who) => {
     const [b, c] = owned(who, 'counters', p.counterId, 'counter');
     const body = await readJson(req);
-    if ('branchId' in body && body.branchId !== b.id) throw bad('a counter cannot move to another branch');
+    if ('branchId' in body && body.branchId !== b.id) throw bad('branchId', 'immutable', 'a counter cannot move to another branch');
     validate('CounterInput', { branchId: b.id, number: c.number, serviceIds: c.serviceIds, ...body });
     checkCounterBody(b, body, c.id);
     const before = { ...c };
@@ -329,7 +336,7 @@ export function createApi(store, hub, { mockControls }) {
   counterAction('close', (b, id) => b.setCounterStatus(id, 'closed'));
   counterAction('call-next', (b, id) => b.callNext(id));
   counterAction('call-ticket', (b, id, body) => {
-    if (!body.ticketId) throw bad('ticketId required');
+    if (!body.ticketId) throw bad('ticketId', 'required', 'ticketId required');
     return b.callTicket(id, body.ticketId);
   });
   counterAction('recall', (b, id) => b.recall(id));
@@ -337,8 +344,8 @@ export function createApi(store, hub, { mockControls }) {
   counterAction('complete', (b, id) => b.complete(id));
   counterAction('miss', (b, id) => b.miss(id));
   counterAction('transfer', (b, id, body) => {
-    if (!body.toServiceId) throw bad('toServiceId required');
-    if (body.position !== undefined && !['front', 'back'].includes(body.position)) throw bad('position must be front or back');
+    if (!body.toServiceId) throw bad('toServiceId', 'required', 'toServiceId required');
+    if (body.position !== undefined && !['front', 'back'].includes(body.position)) throw bad('position', 'not_in_options', 'position must be front or back', { allowed: ['front', 'back'] });
     return b.transfer(id, body.toServiceId, body.position);
   });
 
@@ -415,7 +422,7 @@ export function createApi(store, hub, { mockControls }) {
   // ---------------------------------------------------------------- texts
   route('GET', '/texts/catalog', () => [200, { version: stringsCatalog.version, items: stringsCatalog.strings }]);
   route('GET', '/texts', (req, res, p, q, who) => {
-    if (!['global', 'branch'].includes(q.scope)) throw bad('scope must be global or branch');
+    if (!['global', 'branch'].includes(q.scope)) throw bad('scope', 'not_in_options', 'scope must be global or branch', { allowed: ['global', 'branch'] });
     const scopeId = q.scope === 'global' ? null : branchFor(who, q.scopeId).id;
     return [200, { values: store.textsAt(q.scope, scopeId), effective: store.effectiveTexts('all', scopeId) }];
   });
@@ -427,13 +434,17 @@ export function createApi(store, hub, { mockControls }) {
   route('PATCH', '/displays/{displayId}', async (req, res, p, q, who) => {
     const [b, d] = owned(who, 'displays', p.displayId, 'display');
     const body = validate('DisplayInput', await readJson(req));
-    if (body.playlistId && !b.playlists.has(body.playlistId)) throw bad('unknown playlist for this branch');
+    const errors = [];
+    if (body.playlistId && !b.playlists.has(body.playlistId)) errors.push(issue('playlistId', 'unknown_reference', 'unknown playlist for this branch', { entity: 'playlist' }));
     for (const k of Object.keys(body.layoutOverrides ?? {})) {
       const def = store.defs.get(k);
-      if (!def?.audience.includes('display') || def.replacedBy || def.type === 'asset') throw bad(`${k} cannot be overridden per display`);
-      const e = checkSettingValue(def, body.layoutOverrides[k]);
-      if (e) throw bad(e);
+      const path = `layoutOverrides.${k}`;
+      if (!def) errors.push(issue(path, 'unknown_key', `${k}: unknown setting`));
+      else if (def.replacedBy) errors.push(issue(path, 'deprecated_key', `${k}: deprecated, set ${def.replacedBy} instead`, { replacedBy: def.replacedBy }));
+      else if (!def.audience.includes('display') || def.type === 'asset') errors.push(issue(path, 'not_overridable', `${k} cannot be overridden per display`));
+      else errors.push(...checkSettingValue(def, body.layoutOverrides[k], 'layoutOverrides'));
     }
+    if (errors.length) throw invalid('invalid display', errors);
     const before = { ...d };
     Object.assign(d, body);
     b.audit(uid(who), 'display.update', 'display', d.id, before, d);
@@ -512,13 +523,17 @@ export function createApi(store, hub, { mockControls }) {
   }, { role: 'bank_admin' });
 
   const checkPlaylistItems = (b, items = []) => {
-    for (const i of items) {
+    const errors = [];
+    items.forEach((i, n) => {
+      const at = `items.${n}`;
       const ad = b.ads.get(i.adId);
-      if (!ad) throw bad(`unknown ad ${i.adId} in this branch`);
-      if (ad.kind === 'image' && !i.durationSec) throw bad(`image ad ${i.adId} needs durationSec`);
+      if (!ad) errors.push(issue(`${at}.adId`, 'unknown_reference', `unknown ad ${i.adId} in this branch`, { entity: 'ad' }));
+      else if (ad.kind === 'image' && !i.durationSec) errors.push(issue(`${at}.durationSec`, 'duration_required', `image ad ${i.adId} needs durationSec`));
       const s = i.schedule;
-      if (s?.startTime && s?.endTime && s.startTime >= s.endTime) throw bad(`ad ${i.adId}: startTime must be before endTime`);
-    }
+      if (s?.startTime && s?.endTime && s.startTime >= s.endTime) errors.push(issue(`${at}.schedule.endTime`, 'range_order', `ad ${i.adId}: startTime must be before endTime`));
+      if (s?.startDate && s?.endDate && s.startDate > s.endDate) errors.push(issue(`${at}.schedule.endDate`, 'range_order', `ad ${i.adId}: startDate must not be after endDate`));
+    });
+    if (errors.length) throw invalid('invalid playlist items', errors);
   };
   const normItems = (items) => items?.map((i) => ({ weight: 1, schedule: null, ...i }));
   const notifyPlaylistUsers = (b, playlistId) => {
@@ -540,7 +555,7 @@ export function createApi(store, hub, { mockControls }) {
   route('PATCH', '/playlists/{playlistId}', async (req, res, p, q, who) => {
     const [b, pl] = owned(who, 'playlists', p.playlistId, 'playlist');
     const body = await readJson(req);
-    if ('branchId' in body && body.branchId !== b.id) throw bad('a playlist cannot move to another branch');
+    if ('branchId' in body && body.branchId !== b.id) throw bad('branchId', 'immutable', 'a playlist cannot move to another branch');
     if (body.items) body.items = normItems(body.items);
     validate('PlaylistInput', { branchId: b.id, name: pl.name, items: pl.items, ...body });
     checkPlaylistItems(b, body.items);
@@ -570,7 +585,7 @@ export function createApi(store, hub, { mockControls }) {
   route('GET', '/stats/export', (req, res, p, q, who) => {
     requireFields(q, 'from', 'to');
     const format = q.format ?? 'xlsx';
-    if (!['xlsx', 'csv'].includes(format)) throw bad('format must be xlsx or csv');
+    if (!['xlsx', 'csv'].includes(format)) throw bad('format', 'not_in_options', 'format must be xlsx or csv', { allowed: ['xlsx', 'csv'] });
     const { cols, rows } = store.exportRows(statsQuery(q, who), { includeAgent: RANK[who.user.role] >= RANK.bank_admin });
     const name = `tickets_${q.from.slice(0, 10)}_${q.to.slice(0, 10)}`;
     if (format === 'xlsx') {

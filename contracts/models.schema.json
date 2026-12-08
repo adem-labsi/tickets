@@ -1747,9 +1747,106 @@
               "type": "string",
               "description": "English, for logs; UIs translate by code"
             },
-            "details": {}
+            "details": {
+              "description": "Depends on code. validation_failed: ValidationIssue[] (every invalid field). Other codes document their own details, if any."
+            }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "validation_failed"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/ValidationIssue"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ValidationIssueCode": {
+      "description": "Why a field is invalid (validation_failed). New codes may be added: clients MUST show a generic 'invalid value' message for a code they do not know. Meaning: required = missing or empty; invalid_type = wrong JSON type (params.expected); invalid_value = not acceptable, no finer code; invalid_format = does not match the expected format (params.format: color, time, date, date-time, timezone, or a pattern); invalid_body = body is not the expected encoding (e.g. multipart); out_of_range = number outside params.min / params.max; too_short / too_long = length outside params.minLength / params.maxLength (or minItems / maxItems); not_in_options = not one of params.allowed; duplicate_item = a list holds the same value twice; unknown_key = no such setting, text or field; unknown_reference = an id that does not exist where it must (params.entity); immutable = this field cannot be changed (e.g. branchId of a counter); deprecated_key = a replacedBy key (params.replacedBy); scope_not_allowed = setting not settable at that scope (params.scopes); not_overridable = not allowed in a display's layoutOverrides; range_order = start is not before end; range_overlap = two time ranges overlap; range_too_large = query period too long for the interval; placeholders_mismatch = text must use exactly params.expected placeholders; language_not_allowed = no text in this language (params.allowed), e.g. Arabic on printed tickets; unknown_variable = {token} not in params.allowed; asset_not_found / asset_kind (params.allowed) / asset_language (params.expected) = asset reference problems; duration_required = image playlist item without durationSec; voice_pack_invalid = zip or pack.json unreadable; voice_pack_language = pack.json lang differs (params.expected); voice_clip_missing = a clip listed in pack.json is not in the zip (params.clip); profile_unreadable = client profile zip or profile.json unreadable; profile_version = unsupported profile format (params.supported); file_missing = a file the profile lists is not in the zip; checksum_mismatch = a file does not match its sha256.",
+      "type": "string",
+      "enum": [
+        "required",
+        "invalid_type",
+        "invalid_value",
+        "invalid_format",
+        "invalid_body",
+        "out_of_range",
+        "too_short",
+        "too_long",
+        "not_in_options",
+        "duplicate_item",
+        "unknown_key",
+        "unknown_reference",
+        "immutable",
+        "deprecated_key",
+        "scope_not_allowed",
+        "not_overridable",
+        "range_order",
+        "range_overlap",
+        "range_too_large",
+        "placeholders_mismatch",
+        "language_not_allowed",
+        "unknown_variable",
+        "asset_not_found",
+        "asset_kind",
+        "asset_language",
+        "duration_required",
+        "voice_pack_invalid",
+        "voice_pack_language",
+        "voice_clip_missing",
+        "profile_unreadable",
+        "profile_version",
+        "file_missing",
+        "checksum_mismatch"
+      ]
+    },
+    "ValidationIssue": {
+      "description": "One invalid field, in error.details of a 400 validation_failed. All issues of a request are returned at once.",
+      "type": "object",
+      "required": [
+        "path",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Dotted path of the invalid field. Request bodies: the field (e.g. code, name.fr, items.2.durationSec). PATCH /settings and /texts: the setting or text key, plus .<lang> for one language of a text (e.g. tv.nowCalling.ar) or the inner path of a structured value (e.g. hours.weekly.1.0 = Monday's first range). Display layoutOverrides: layoutOverrides.<key>. Query parameters: their name. Uploads: file, kind, language, or the clip file name in a voice pack. Client profile import: settings.<key>, texts.<key>, services.<code>, assets.<id>, or profile.json. Empty string = the whole request."
+        },
+        "code": {
+          "$ref": "#/$defs/ValidationIssueCode"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Values for the message; keys depend on the code (see ValidationIssueCode)"
+        },
+        "message": {
+          "type": "string",
+          "description": "English, for logs; UIs translate by code"
         }
       },
       "additionalProperties": false

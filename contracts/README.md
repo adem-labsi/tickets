@@ -40,6 +40,7 @@ Some banks run **a server in each branch**; others run **one central server** th
 5. **Targeted messages have no `id`:** `playlist.changed`, `display.command`, `display.status`, `pong`, `error`.
 6. **Envelope:** `{ "v": 1, "type": "...", "id": 42, "ts": "RFC3339", "branchId": "...", "data": { … } }`.
 7. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
+   - `400 validation_failed`: `details` is a list of `ValidationIssue` (`path`, `code`, `params`), one per invalid field, all at once. UIs point at the field by `path` and translate by issue `code` (with `params` such as `min`/`max`, `allowed`, `maxLength`). Unknown issue codes get a generic "invalid value" message.
 8. **Time: there is no NTP** (timesyncd is disabled). The server clock is the only reference.
    - Every timestamp is set by the server.
    - Displays use `snapshot.serverTime` and `pong.serverTime` to correct their clock for the on-screen time and for ad schedules.

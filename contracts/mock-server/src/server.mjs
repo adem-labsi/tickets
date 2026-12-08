@@ -4,7 +4,7 @@
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { Store, ApiError } from './state.mjs';
+import { Store, ApiError, bad } from './state.mjs';
 import { seed, DEV_DISPLAYS } from './seed.mjs';
 import { createApi, DEMO_PASSWORD } from './http.mjs';
 import { createHub } from './ws.mjs';
@@ -28,7 +28,7 @@ export async function startServer({ port = 8080, host = '0.0.0.0', speed = 10, s
       connected: hub.clients.size,
     }),
     sim({ running, speed: s }) {
-      if (s !== undefined && (typeof s !== 'number' || s <= 0)) throw new ApiError(400, 'validation_failed', 'speed must be a positive number');
+      if (s !== undefined && (typeof s !== 'number' || s <= 0)) throw bad('speed', 'out_of_range', 'speed must be a positive number', { min: 0 });
       if (s) {
         simulator.stop();
         store.speed = s;

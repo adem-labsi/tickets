@@ -4,7 +4,7 @@
 //   'targeted' { type, ts, branchId, data, to: { client, displayId? } } → no id
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
-import { settingsRegistry, stringsCatalog, checkSettingValue, checkTextValue } from './contracts.mjs';
+import { settingsRegistry, stringsCatalog, checkSettingValue, checkTextValue, issue } from './contracts.mjs';
 import { unzip } from './zip.mjs';
 
 export class ApiError extends Error {
@@ -17,7 +17,10 @@ export class ApiError extends Error {
 }
 const notFound = (what) => new ApiError(404, 'not_found', `${what} not found`);
 const conflict = (code, message) => new ApiError(409, code, message);
-const bad = (message, details) => new ApiError(400, 'validation_failed', message, details);
+/** 400 validation_failed; issues = ValidationIssue[] (models.schema.json) */
+export const invalid = (message, issues) => new ApiError(400, 'validation_failed', message, issues);
+/** 400 validation_failed for one field */
+export const bad = (path, code, message, params) => invalid(message, [issue(path, code, message, params)]);
 
 export const iso = (ms) => new Date(ms).toISOString();
 const isoOrNull = (ms) => (ms == null ? null : iso(ms));
@@ -60,20 +63,20 @@ export function checkVoicePack(buf, language) {
   try {
     files = unzip(buf);
   } catch (e) {
-    return [`not a readable zip: ${e.message}`];
+    return [issue('file', 'voice_pack_invalid', `not a readable zip: ${e.message}`)];
   }
   const raw = files.get('pack.json');
-  if (!raw) return ['pack.json missing at the root of the zip'];
+  if (!raw) return [issue('pack.json', 'voice_pack_invalid', 'pack.json missing at the root of the zip')];
   let pack;
   try {
     pack = JSON.parse(raw.toString('utf8'));
   } catch {
-    return ['pack.json is not valid JSON'];
+    return [issue('pack.json', 'voice_pack_invalid', 'pack.json is not valid JSON')];
   }
   const errors = [];
-  if (pack.lang !== language) errors.push(`pack.json lang is ${JSON.stringify(pack.lang)}, expected ${language}`);
-  if (!pack.clips || typeof pack.clips !== 'object') errors.push('pack.json has no clips');
-  for (const f of clipFiles(pack.clips)) if (!files.has(f)) errors.push(`missing clip ${f}`);
+  if (pack.lang !== language) errors.push(issue('pack.json', 'voice_pack_language', `pack.json lang is ${JSON.stringify(pack.lang)}, expected ${language}`, { expected: language }));
+  if (!pack.clips || typeof pack.clips !== 'object') errors.push(issue('pack.json', 'voice_pack_invalid', 'pack.json has no clips'));
+  for (const f of clipFiles(pack.clips)) if (!files.has(f)) errors.push(issue(f, 'voice_clip_missing', `missing clip ${f}`, { clip: f }));
   return errors;
 }
 const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -188,23 +191,12 @@ export class Store extends EventEmitter {
     return values;
   }
   patchSettings({ scope, scopeId = null, values }, userId) {
-    if (!['global', 'branch', 'service'].includes(scope)) throw bad('invalid scope');
+    this.checkScope(scope, scopeId, ['global', 'branch', 'service']);
     if (scope === 'global') scopeId = null;
-    if (scope === 'branch' && !this.branches.has(scopeId)) throw bad('unknown branch scopeId');
-    if (scope === 'service' && !this.services.has(scopeId)) throw bad('unknown service scopeId');
-    if (!values || typeof values !== 'object') throw bad('values must be an object');
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw bad('values', 'invalid_type', 'values must be an object', { expected: 'object' });
     const errors = [];
-    for (const [key, value] of Object.entries(values)) {
-      const def = this.defs.get(key);
-      if (!def) errors.push(`${key}: unknown setting`);
-      else if (def.replacedBy) errors.push(`${key}: deprecated, set ${def.replacedBy} instead`);
-      else if (!def.scopes.includes(scope)) errors.push(`${key}: not settable at scope ${scope}`);
-      else if (value !== null) {
-        const e = checkSettingValue(def, value) ?? this.checkAssetRef(def, value);
-        if (e) errors.push(e);
-      }
-    }
-    if (errors.length) throw bad('invalid settings', errors);
+    for (const [key, value] of Object.entries(values)) errors.push(...this.checkSettingEntry(key, value, scope));
+    if (errors.length) throw invalid('invalid settings', errors);
     const before = Object.fromEntries(Object.keys(values).map((k) => [k, this.settingValues.get(this.settingKey(scope, scopeId, k))?.value ?? null]));
     for (const [key, value] of Object.entries(values)) {
       const k = this.settingKey(scope, scopeId, key);
@@ -221,14 +213,35 @@ export class Store extends EventEmitter {
     return { values: this.settingsAt(scope, scopeId), effective: this.effectiveSettings('all', scope === 'branch' ? scopeId : null, scope === 'service' ? scopeId : null) };
   }
 
-  /** For settings of type asset: the id must exist and be of an allowed kind */
-  checkAssetRef(def, value, assets = this.assets) {
-    if (def.type !== 'asset') return null;
+  /** scope / scopeId of a PATCH /settings or /texts body */
+  checkScope(scope, scopeId, allowed) {
+    if (!allowed.includes(scope)) throw bad('scope', 'not_in_options', `scope must be one of ${allowed.join(', ')}`, { allowed });
+    if (scope === 'branch' && !this.branches.has(scopeId)) throw bad('scopeId', 'unknown_reference', 'unknown branch scopeId', { entity: 'branch' });
+    if (scope === 'service' && !this.services.has(scopeId)) throw bad('scopeId', 'unknown_reference', 'unknown service scopeId', { entity: 'service' });
+  }
+  /**
+   * One key/value of a settings change at a scope. Returns ValidationIssue[].
+   * prefix is prepended to paths (e.g. 'settings' for a client profile).
+   */
+  checkSettingEntry(key, value, scope, { prefix = '', assets = this.assets } = {}) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const def = this.defs.get(key);
+    if (!def) return [issue(path, 'unknown_key', `${path}: unknown setting`)];
+    if (def.replacedBy) return [issue(path, 'deprecated_key', `${path}: deprecated, set ${def.replacedBy} instead`, { replacedBy: def.replacedBy })];
+    if (!def.scopes.includes(scope)) return [issue(path, 'scope_not_allowed', `${path}: not settable at scope ${scope}`, { scopes: def.scopes })];
+    if (value === null) return [];
+    const errors = checkSettingValue(def, value, prefix);
+    return errors.length ? errors : this.checkAssetRef(def, value, assets, prefix);
+  }
+  /** For settings of type asset: the id must exist and be of an allowed kind. Returns ValidationIssue[]. */
+  checkAssetRef(def, value, assets = this.assets, prefix = '') {
+    if (def.type !== 'asset' || value === null) return [];
+    const path = prefix ? `${prefix}.${def.key}` : def.key;
     const a = assets.get(value);
-    if (!a) return `${def.key}: unknown asset ${value}`;
-    if (!def.assetKinds.includes(a.kind)) return `${def.key}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`;
-    if (def.assetLanguage && a.language !== def.assetLanguage) return `${def.key}: asset ${value} speaks ${a.language}, expected ${def.assetLanguage}`;
-    return null;
+    if (!a) return [issue(path, 'asset_not_found', `${path}: unknown asset ${value}`)];
+    if (!def.assetKinds.includes(a.kind)) return [issue(path, 'asset_kind', `${path}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`, { allowed: def.assetKinds })];
+    if (def.assetLanguage && a.language !== def.assetLanguage) return [issue(path, 'asset_language', `${path}: asset ${value} speaks ${a.language}, expected ${def.assetLanguage}`, { expected: def.assetLanguage })];
+    return [];
   }
 
   // ------------------------------------------------------------------ UI texts
@@ -256,17 +269,16 @@ export class Store extends EventEmitter {
     return values;
   }
   patchTexts({ scope, scopeId = null, values }, userId) {
-    if (!['global', 'branch'].includes(scope)) throw bad('invalid scope');
+    this.checkScope(scope, scopeId, ['global', 'branch']);
     if (scope === 'global') scopeId = null;
-    if (scope === 'branch' && !this.branches.has(scopeId)) throw bad('unknown branch scopeId');
-    if (!values || typeof values !== 'object') throw bad('values must be an object');
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw bad('values', 'invalid_type', 'values must be an object', { expected: 'object' });
     const errors = [];
     for (const [key, value] of Object.entries(values)) {
       const def = this.textDefs.get(key);
-      if (!def) errors.push(`${key}: unknown text`);
+      if (!def) errors.push(issue(key, 'unknown_key', `${key}: unknown text`));
       else if (value !== null) errors.push(...checkTextValue(def, value));
     }
-    if (errors.length) throw bad('invalid texts', errors);
+    if (errors.length) throw invalid('invalid texts', errors);
     const before = Object.fromEntries(Object.keys(values).map((k) => [k, this.textValues.get(this.settingKey(scope, scopeId, k))?.value ?? null]));
     for (const [key, value] of Object.entries(values)) {
       const k = this.settingKey(scope, scopeId, key);
@@ -282,14 +294,14 @@ export class Store extends EventEmitter {
   // ------------------------------------------------------------------ assets
   /** Validate an asset file for a kind. Throws ApiError; returns { mimeType, language }. */
   checkAsset(kind, buffer, language = null) {
-    if (!ASSET_MIME[kind]) throw bad(`unknown asset kind ${kind}`);
+    if (!ASSET_MIME[kind]) throw bad('kind', kind ? 'not_in_options' : 'required', `unknown asset kind ${kind}`, kind ? { allowed: Object.keys(ASSET_MIME) } : undefined);
     if (buffer.length > MAX_ASSET) throw new ApiError(413, 'too_large', 'file exceeds 20 MB');
     const mimeType = sniffMime(buffer);
     if (!ASSET_MIME[kind].includes(mimeType)) throw new ApiError(415, 'unsupported_media', `${kind} must be ${ASSET_MIME[kind].join(' or ')}`);
     if (kind !== 'voicePack') return { mimeType, language: null };
-    if (!['fr', 'en', 'ar'].includes(language)) throw bad('language (fr, en or ar) is required for a voice pack');
+    if (!['fr', 'en', 'ar'].includes(language)) throw bad('language', language ? 'not_in_options' : 'required', 'language (fr, en or ar) is required for a voice pack', language ? { allowed: ['fr', 'en', 'ar'] } : undefined);
     const errors = checkVoicePack(buffer, language);
-    if (errors.length) throw bad('invalid voice pack', errors);
+    if (errors.length) throw invalid('invalid voice pack', errors);
     return { mimeType, language };
   }
   /** Validate and store an asset. Pure data in, no HTTP. Returns the Asset. */
@@ -346,7 +358,8 @@ export class Store extends EventEmitter {
   statsTickets({ from, to, branchIds, serviceId, counterId }) {
     const f = Date.parse(from);
     const tt = Date.parse(to);
-    if (Number.isNaN(f) || Number.isNaN(tt)) throw bad('from/to must be date-time');
+    const dates = [['from', f], ['to', tt]].filter(([, v]) => Number.isNaN(v)).map(([k]) => issue(k, 'invalid_format', `${k} must be date-time`, { format: 'date-time' }));
+    if (dates.length) throw invalid('from/to must be date-time', dates);
     const out = [];
     for (const b of this.branches.values()) {
       if (branchIds && !branchIds.includes(b.id)) continue;
@@ -376,13 +389,14 @@ export class Store extends EventEmitter {
     return { from: iso(Date.parse(q.from)), to: iso(Date.parse(q.to)), branchId: q.branchId ?? null, ...Store.kpis(this.statsTickets(q)) };
   }
   statsTimeseries(q) {
-    if (!['issued', 'served', 'missed', 'avgWaitSec', 'avgServiceSec'].includes(q.metric)) throw bad('invalid metric');
-    if (!['hour', 'day'].includes(q.interval)) throw bad('invalid interval');
+    const metrics = ['issued', 'served', 'missed', 'avgWaitSec', 'avgServiceSec'];
+    if (!metrics.includes(q.metric)) throw bad('metric', 'not_in_options', 'invalid metric', { allowed: metrics });
+    if (!['hour', 'day'].includes(q.interval)) throw bad('interval', 'not_in_options', 'invalid interval', { allowed: ['hour', 'day'] });
     const step = q.interval === 'hour' ? 3_600_000 : 86_400_000;
     const list = this.statsTickets(q);
     const start = Math.floor(Date.parse(q.from) / step) * step;
     const end = Date.parse(q.to);
-    if ((end - start) / step > 2000) throw bad('range too large for interval');
+    if ((end - start) / step > 2000) throw bad('interval', 'range_too_large', 'range too large for interval', { maxPoints: 2000 });
     const points = [];
     for (let t = start; t < end; t += step) {
       points.push({ t: iso(t), value: Store.kpis(list.filter((x) => x.issuedAt >= t && x.issuedAt < t + step))[q.metric] });
@@ -405,7 +419,7 @@ export class Store extends EventEmitter {
         return [h, `${h}:00`];
       },
     }[q.by];
-    if (!keyOf) throw bad('invalid by');
+    if (!keyOf) throw bad('by', 'not_in_options', 'invalid by', { allowed: ['branch', 'service', 'counter', 'agent', 'hourOfDay'] });
     const groups = new Map();
     for (const t of list) {
       const k = keyOf(t);
@@ -608,7 +622,7 @@ export class Branch {
     if (!s) throw notFound('service');
     if (!s.active) throw conflict('service_inactive', 'service is inactive');
     if (!this.active) throw conflict('branch_inactive', 'branch is inactive');
-    if (priorityCategoryId && !this.store.priorityCategories.get(priorityCategoryId)?.active) throw bad('unknown priority category');
+    if (priorityCategoryId && !this.store.priorityCategories.get(priorityCategoryId)?.active) throw bad('priorityCategoryId', 'unknown_reference', 'unknown priority category', { entity: 'priorityCategory' });
     if (this.setting('hours.enforce')) {
       const st = this.openState();
       if (!st.open) throw new ApiError(409, 'branch_closed', 'branch is closed', { reason: st.reason });
@@ -802,7 +816,7 @@ export class Branch {
 
   transfer(counterId, toServiceId, position) {
     if (!this.setting('transfer.enabled')) throw new ApiError(403, 'transfer_disabled', 'transfers are disabled');
-    if (!this.store.services.get(toServiceId)?.active) throw bad('unknown or inactive target service');
+    if (!this.store.services.get(toServiceId)?.active) throw bad('toServiceId', 'unknown_reference', 'unknown or inactive target service', { entity: 'service' });
     const [c, t] = this.requireCurrent(counterId, ['called', 'serving']);
     const from = t.serviceId;
     this.store.cancelTimer(t.timer);

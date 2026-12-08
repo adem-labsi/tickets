@@ -2,11 +2,10 @@
 // overrides, services, assets) as one zip, so a new installation is set up
 // without touching code (Constitution Principle VI).
 import { createHash } from 'node:crypto';
-import { ApiError, newId } from './state.mjs';
-import { validateModel, checkSettingValue, checkTextValue } from './contracts.mjs';
+import { newId, bad, invalid } from './state.mjs';
+import { validateModel, checkTextValue, issue } from './contracts.mjs';
 import { zip, unzip } from './zip.mjs';
 
-const bad = (message, details) => new ApiError(400, 'validation_failed', message, details);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const SERVICE_FIELDS = ['code', 'name', 'active', 'sortOrder', 'color', 'icon'];
 
@@ -42,16 +41,17 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   try {
     files = unzip(buffer);
   } catch (e) {
-    throw bad(`not a readable zip: ${e.message}`);
+    throw bad('file', 'profile_unreadable', `not a readable zip: ${e.message}`);
   }
   let profile;
   try {
     profile = JSON.parse(files.get('profile.json')?.toString('utf8'));
   } catch {
-    throw bad('profile.json missing or not valid JSON');
+    throw bad('profile.json', 'profile_unreadable', 'profile.json missing or not valid JSON');
   }
+  if (profile?.format !== 1) throw bad('profile.json', 'profile_version', `unsupported profile format ${JSON.stringify(profile?.format)}`, { supported: [1] });
   const shape = validateModel('ClientProfile', profile);
-  if (!shape.ok) throw bad('invalid profile.json', [shape.errors]);
+  if (!shape.ok) throw invalid(`invalid profile.json: ${shape.errors}`, shape.issues);
 
   const errors = [];
   const changes = [];
@@ -63,12 +63,12 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   for (const meta of profile.assets) {
     const buf = files.get(`assets/${meta.id}`);
     if (!buf) {
-      errors.push(`asset ${meta.id}: file assets/${meta.id} missing`);
+      errors.push(issue(`assets.${meta.id}`, 'file_missing', `asset ${meta.id}: file assets/${meta.id} missing`));
       continue;
     }
     const sha256 = createHash('sha256').update(buf).digest('hex');
     if (sha256 !== meta.sha256) {
-      errors.push(`asset ${meta.id}: sha256 does not match the file`);
+      errors.push(issue(`assets.${meta.id}`, 'checksum_mismatch', `asset ${meta.id}: sha256 does not match the file`));
       continue;
     }
     const existing = [...store.assets.values()].find((a) => a.sha256 === sha256 && a.kind === meta.kind && a.language === meta.language);
@@ -80,7 +80,8 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
     try {
       store.checkAsset(meta.kind, buf, meta.language);
     } catch (e) {
-      errors.push(`asset ${meta.id}: ${e.message}${e.details ? ` (${[].concat(e.details).join('; ')})` : ''}`);
+      if (e.details) errors.push(...e.details.map((d) => ({ ...d, path: `assets.${meta.id}${d.path ? `.${d.path}` : ''}` })));
+      else errors.push(issue(`assets.${meta.id}`, e.code === 'unsupported_media' ? 'asset_kind' : 'invalid_value', `asset ${meta.id}: ${e.message}`));
       continue;
     }
     const id = store.assets.has(meta.id) ? newId('ast') : meta.id;
@@ -94,16 +95,10 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   // ---- settings (global scope, replaced as a whole)
   const settings = {};
   for (const [key, raw] of Object.entries(profile.settings)) {
-    const def = store.defs.get(key);
-    if (!def) errors.push(`${key}: unknown setting`);
-    else if (def.replacedBy) errors.push(`${key}: deprecated, use ${def.replacedBy}`);
-    else if (!def.scopes.includes('global')) errors.push(`${key}: not a bank-wide setting`);
-    else {
-      const value = def.type === 'asset' ? remap(raw) : raw;
-      const e = checkSettingValue(def, value) ?? (value === null ? null : store.checkAssetRef(def, value, lookup));
-      if (e) errors.push(e);
-      else settings[key] = value;
-    }
+    const value = store.defs.get(key)?.type === 'asset' ? remap(raw) : raw;
+    const e = store.checkSettingEntry(key, value, 'global', { prefix: 'settings', assets: lookup });
+    if (e.length) errors.push(...e);
+    else settings[key] = value;
   }
   const currentSettings = globals(store.settingValues);
   diff('setting', currentSettings, settings, changes);
@@ -111,8 +106,8 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   // ---- texts (global overrides, replaced as a whole)
   for (const [key, value] of Object.entries(profile.texts)) {
     const def = store.textDefs.get(key);
-    if (!def) errors.push(`${key}: unknown text`);
-    else errors.push(...checkTextValue(def, value));
+    if (!def) errors.push(issue(`texts.${key}`, 'unknown_key', `texts.${key}: unknown text`));
+    else errors.push(...checkTextValue(def, value, 'texts'));
   }
   diff('text', globals(store.textValues), profile.texts, changes);
 
@@ -120,15 +115,16 @@ export function importProfile(store, buffer, { dryRun = false, userId = null } =
   const services = profile.services.map((s) => ({ ...s, icon: remap(s.icon ?? null) }));
   const codes = new Set();
   for (const s of services) {
-    if (codes.has(s.code)) errors.push(`service ${s.code}: listed twice`);
+    if (codes.has(s.code)) errors.push(issue(`services.${s.code}`, 'duplicate_item', `service ${s.code}: listed twice`));
     codes.add(s.code);
-    if (s.icon != null && lookup.get(s.icon)?.kind !== 'icon') errors.push(`service ${s.code}: icon is not an asset of kind icon`);
+    if (s.icon != null && !lookup.has(s.icon)) errors.push(issue(`services.${s.code}.icon`, 'asset_not_found', `service ${s.code}: icon is not a known asset`));
+    else if (s.icon != null && lookup.get(s.icon).kind !== 'icon') errors.push(issue(`services.${s.code}.icon`, 'asset_kind', `service ${s.code}: icon is not an asset of kind icon`, { allowed: ['icon'] }));
     const cur = [...store.services.values()].find((x) => x.code === s.code);
     if (!cur) changes.push({ type: 'service', key: s.code, action: 'add' });
     else if (SERVICE_FIELDS.some((f) => f in s && !same(cur[f] ?? null, s[f]))) changes.push({ type: 'service', key: s.code, action: 'change' });
   }
 
-  if (errors.length) throw bad('invalid client profile', errors);
+  if (errors.length) throw invalid('invalid client profile', errors);
   if (dryRun) return { dryRun: true, changes };
 
   // ---- apply (nothing above can fail any more)

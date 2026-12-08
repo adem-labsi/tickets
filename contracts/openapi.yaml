@@ -12,6 +12,9 @@ info:
     Conventions:
     - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are opaque strings.
     - Errors: `{ "error": { "code", "message", "details"? } }` with a stable `code`.
+      For `400 validation_failed`, `details` lists every invalid field as a
+      `ValidationIssue` (`path`, `code`, `params`): UIs point at the field and
+      translate by issue code. All issues of a request are returned at once.
     - Lists: `{ "items": [...], "nextCursor": string|null }` when paginated.
     - Auth: users (dashboard, counter UI) → session cookie `bq_session` from
       `/auth/login`. Displays and kiosks are **not authenticated** (they are on
@@ -1046,7 +1049,7 @@ paths:
         - `415 unsupported_media`: wrong file type for the kind.
         - `400 validation_failed`: missing `language` for a voice pack, or a
           voice pack whose `pack.json` is missing, has another `lang`, or lists
-          clips that are not in the zip (`details` names them).
+          clips that are not in the zip (one `voice_clip_missing` issue per clip).
       requestBody:
         required: true
         content:
@@ -1123,7 +1126,9 @@ paths:
       description: |
         Everything is validated first (same rules as PATCH /settings,
         PATCH /texts, POST /assets and services); on any error nothing
-        changes and `details` lists the problems. With `dryRun=true` the
+        changes and `details` lists every problem as a `ValidationIssue`
+        (paths `settings.<key>`, `texts.<key>`, `services.<code>`,
+        `assets.<id>`, `profile.json`). With `dryRun=true` the
         server only returns the changes it would make, so the admin can
         review them. On success emits assets.changed, settings.changed and
         texts.changed to every branch.
@@ -1346,5 +1351,5 @@ components:
       description: State conflict; see error.code
       content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } }
     ValidationFailed:
-      description: "`validation_failed`; details lists the invalid fields"
+      description: "`validation_failed`; `details` is `ValidationIssue[]`: one entry (path, code, params) per invalid field"
       content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } }

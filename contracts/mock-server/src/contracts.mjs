@@ -37,14 +37,54 @@ function getValidator(ref) {
   return cache.get(ref);
 }
 
-function check(ref, data) {
+function check(ref, data, prefix = '') {
   const fn = getValidator(ref);
-  if (fn(data)) return { ok: true, errors: null };
-  return { ok: false, errors: ajv.errorsText(fn.errors, { dataVar: ref.split('/').pop() }) };
+  if (fn(data)) return { ok: true, errors: null, issues: [] };
+  return { ok: false, errors: ajv.errorsText(fn.errors, { dataVar: ref.split('/').pop() }), issues: ajvIssues(fn.errors, prefix) };
+}
+
+/** A ValidationIssue (models.schema.json), for error.details of validation_failed */
+export function issue(path, code, message, params) {
+  return { path, code, ...(params && { params }), message: message ?? (path ? `${path}: ${code}` : code) };
+}
+const joinPath = (...parts) => parts.filter((p) => p !== '' && p !== undefined && p !== null).join('.');
+
+/** Ajv errors → ValidationIssue[]. prefix is prepended to every path. */
+export function ajvIssues(errors, prefix = '') {
+  const COMBINERS = ['oneOf', 'anyOf', 'if', 'not'];
+  const specific = errors.filter((e) => !COMBINERS.includes(e.keyword));
+  const list = specific.length ? specific : errors;
+  const out = [];
+  const seen = new Set();
+  for (const e of list) {
+    const at = joinPath(prefix, ...e.instancePath.split('/').slice(1));
+    const p = e.params;
+    let item;
+    switch (e.keyword) {
+      case 'required': item = issue(joinPath(at, p.missingProperty), 'required', e.message); break;
+      case 'type': item = issue(at, 'invalid_type', e.message, { expected: p.type }); break;
+      case 'minimum': case 'exclusiveMinimum': item = issue(at, 'out_of_range', e.message, { min: p.limit }); break;
+      case 'maximum': case 'exclusiveMaximum': item = issue(at, 'out_of_range', e.message, { max: p.limit }); break;
+      case 'enum': item = issue(at, 'not_in_options', e.message, { allowed: p.allowedValues }); break;
+      case 'const': item = issue(at, 'not_in_options', e.message, { allowed: [p.allowedValue] }); break;
+      case 'pattern': item = issue(at, 'invalid_format', e.message, { format: p.pattern }); break;
+      case 'format': item = issue(at, 'invalid_format', e.message, { format: p.format }); break;
+      case 'minLength': item = p.limit <= 1 ? issue(at, 'required', e.message) : issue(at, 'too_short', e.message, { minLength: p.limit }); break;
+      case 'maxLength': item = issue(at, 'too_long', e.message, { maxLength: p.limit }); break;
+      case 'minItems': item = p.limit <= 1 ? issue(at, 'required', e.message) : issue(at, 'too_short', e.message, { minItems: p.limit }); break;
+      case 'maxItems': item = issue(at, 'too_long', e.message, { maxItems: p.limit }); break;
+      case 'uniqueItems': item = issue(at, 'duplicate_item', e.message); break;
+      case 'additionalProperties': item = issue(joinPath(at, p.additionalProperty), 'unknown_key', e.message); break;
+      default: item = issue(at, 'invalid_value', e.message);
+    }
+    const k = `${item.path}|${item.code}`;
+    if (!seen.has(k)) (seen.add(k), out.push(item));
+  }
+  return out;
 }
 
 /** Validate a domain object, e.g. validateModel('Ticket', t) */
-export const validateModel = (name, data) => check(`models.schema.json#/$defs/${name}`, data);
+export const validateModel = (name, data, prefix = '') => check(`models.schema.json#/$defs/${name}`, data, prefix);
 /** Validate a server→client WebSocket message */
 export const validateServerMessage = (msg) => check('ws-events.schema.json#/$defs/ServerMessage', msg);
 /** Validate a client→server WebSocket message */
@@ -58,68 +98,81 @@ export const validateStringsCatalog = () => check('strings.schema.json', strings
 /** {placeholders} used in a text, sorted */
 export const placeholders = (text) => [...new Set(text.match(/\{[a-zA-Z]+\}/g) ?? [])].sort();
 
-/** Validate a text override against its definition. Returns a list of errors. */
-export function checkTextValue(def, value) {
-  const r = validateModel('I18nTextPartial', value);
-  if (!r.ok) return [`${def.key}: ${r.errors}`];
-  const errors = [];
+/** Validate a text override against its definition. Returns ValidationIssue[] (empty = valid). */
+export function checkTextValue(def, value, prefix = '') {
+  const base = joinPath(prefix, def.key);
+  const r = validateModel('I18nTextPartial', value, base);
+  if (!r.ok) return r.issues;
+  const out = [];
+  const allowed = Object.keys(def.default);
+  const want = placeholders(def.default.fr);
   for (const [lang, text] of Object.entries(value)) {
-    if (!(lang in def.default)) errors.push(`${def.key}: no ${lang} text (printed tickets are never in Arabic)`);
-    if (text.length > def.maxLength) errors.push(`${def.key}.${lang}: longer than ${def.maxLength} characters`);
-    const want = placeholders(def.default.fr).join(' ');
-    if (placeholders(text).join(' ') !== want) errors.push(`${def.key}.${lang}: must use exactly these placeholders: ${want || 'none'}`);
+    const path = `${base}.${lang}`;
+    if (!allowed.includes(lang)) out.push(issue(path, 'language_not_allowed', `${path}: no ${lang} text (printed tickets are never in Arabic)`, { allowed }));
+    if (text.length > def.maxLength) out.push(issue(path, 'too_long', `${path}: longer than ${def.maxLength} characters`, { maxLength: def.maxLength }));
+    if (placeholders(text).join(' ') !== want.join(' ')) out.push(issue(path, 'placeholders_mismatch', `${path}: must use exactly these placeholders: ${want.join(' ') || 'none'}`, { expected: want }));
   }
-  return errors;
+  return out;
 }
 
-/** Validate a single setting value against its definition. Returns an error string or null. */
-export function checkSettingValue(def, value) {
-  const fail = (m) => `${def.key}: ${m}`;
+/**
+ * Validate a single setting value against its definition.
+ * Returns ValidationIssue[] (empty = valid). prefix is prepended to the key in paths.
+ */
+export function checkSettingValue(def, value, prefix = '') {
+  const path = joinPath(prefix, def.key);
+  const one = (code, message, params) => [issue(path, code, `${path}: ${message}`, params)];
   switch (def.type) {
     case 'boolean':
-      return typeof value === 'boolean' ? null : fail('expected boolean');
+      return typeof value === 'boolean' ? [] : one('invalid_type', 'expected boolean', { expected: 'boolean' });
     case 'integer':
     case 'number': {
-      if (typeof value !== 'number' || Number.isNaN(value)) return fail('expected number');
-      if (def.type === 'integer' && !Number.isInteger(value)) return fail('expected integer');
-      if (def.min !== undefined && value < def.min) return fail(`must be >= ${def.min}`);
-      if (def.max !== undefined && value > def.max) return fail(`must be <= ${def.max}`);
-      return null;
+      if (typeof value !== 'number' || Number.isNaN(value)) return one('invalid_type', 'expected number', { expected: 'number' });
+      if (def.type === 'integer' && !Number.isInteger(value)) return one('invalid_type', 'expected integer', { expected: 'integer' });
+      const range = { ...(def.min !== undefined && { min: def.min }), ...(def.max !== undefined && { max: def.max }) };
+      if (def.min !== undefined && value < def.min) return one('out_of_range', `must be >= ${def.min}`, range);
+      if (def.max !== undefined && value > def.max) return one('out_of_range', `must be <= ${def.max}`, range);
+      return [];
     }
     case 'string':
-      return typeof value === 'string' ? null : fail('expected string');
-    case 'enum':
-      return def.options.some((o) => o.value === value) ? null : fail(`must be one of ${def.options.map((o) => o.value).join(', ')}`);
-    case 'enumList':
-      if (!Array.isArray(value) || value.length === 0) return fail('expected non-empty array');
-      if (new Set(value).size !== value.length) return fail('duplicate values');
-      return value.every((v) => def.options.some((o) => o.value === v)) ? null : fail('contains unknown value');
+      return typeof value === 'string' ? [] : one('invalid_type', 'expected string', { expected: 'string' });
+    case 'enum': {
+      const allowed = def.options.map((o) => o.value);
+      return allowed.includes(value) ? [] : one('not_in_options', `must be one of ${allowed.join(', ')}`, { allowed });
+    }
+    case 'enumList': {
+      const allowed = def.options.map((o) => o.value);
+      if (!Array.isArray(value)) return one('invalid_type', 'expected array', { expected: 'array' });
+      if (value.length === 0) return one('required', 'expected non-empty array');
+      if (new Set(value).size !== value.length) return one('duplicate_item', 'duplicate values');
+      return value.every((v) => allowed.includes(v)) ? [] : one('not_in_options', 'contains unknown value', { allowed });
+    }
     case 'i18nText':
-      return validateModel('I18nText', value).ok ? null : fail('expected { fr, en?, ar? }');
+      return validateModel('I18nText', value, path).issues;
     case 'color':
-      return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value) ? null : fail('expected #RRGGBB');
+      return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value) ? [] : one('invalid_format', 'expected #RRGGBB', { format: 'color' });
     case 'time':
-      return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : fail('expected HH:MM');
+      return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? [] : one('invalid_format', 'expected HH:MM', { format: 'time' });
     case 'weeklyHours': {
-      const r = validateModel('WeeklyHours', value);
-      if (!r.ok) return fail(r.errors);
+      const r = validateModel('WeeklyHours', value, path);
+      if (!r.ok) return r.issues;
+      const out = [];
       for (const [day, ranges] of Object.entries(value)) {
-        const sorted = [...ranges].sort((a, b) => a.from.localeCompare(b.from));
-        for (let i = 0; i < sorted.length; i++) {
-          if (sorted[i].from >= sorted[i].to) return fail(`day ${day}: "from" must be before "to"`);
-          if (i && sorted[i].from < sorted[i - 1].to) return fail(`day ${day}: overlapping ranges`);
+        const sorted = ranges.map((x, i) => ({ ...x, i })).sort((a, b) => a.from.localeCompare(b.from));
+        for (let n = 0; n < sorted.length; n++) {
+          const at = `${path}.${day}.${sorted[n].i}`;
+          if (sorted[n].from >= sorted[n].to) out.push(issue(at, 'range_order', `${at}: "from" must be before "to"`));
+          else if (n && sorted[n].from < sorted[n - 1].to) out.push(issue(at, 'range_overlap', `${at}: overlaps another range of ${day}`));
         }
       }
-      return null;
+      return out;
     }
     case 'asset':
       // Existence and kind are checked by the store, which knows the assets.
-      return value === null || (typeof value === 'string' && value.length > 0) ? null : fail('expected an asset id or null');
-    case 'holidays': {
-      const r = validateModel('Holidays', value);
-      return r.ok ? null : fail(r.errors);
-    }
+      return value === null || (typeof value === 'string' && value.length > 0) ? [] : one('invalid_type', 'expected an asset id or null', { expected: 'string' });
+    case 'holidays':
+      return validateModel('Holidays', value, path).issues;
     default:
-      return fail(`unknown type ${def.type}`);
+      return one('invalid_value', `unknown type ${def.type}`);
   }
 }

@@ -38,11 +38,19 @@ async function api(method, path, { as = 'admin', body } = {}) {
   if (as) headers.cookie = await login(as);
   const r = await fetch(`${srv.url}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
-  return { status: r.status, body: text && r.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text, headers: r.headers };
+  const out = { status: r.status, body: text && r.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text, headers: r.headers };
+  if (r.status >= 400) ok('Error', out.body); // every error body follows the contract
+  return out;
 }
 const ok = (model, data) => {
   const r = validateModel(model, data);
   assert.ok(r.ok, `${model}: ${r.errors}`);
+};
+/** [path, code] pairs of a validation_failed response, sorted */
+const issues = (r) => {
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.equal(r.body.error.code, 'validation_failed');
+  return r.body.error.details.map((d) => [d.path, d.code]).sort();
 };
 const setSettings = (values, branchId = C) => api('PATCH', '/settings', { body: { scope: 'branch', scopeId: branchId, values } });
 /** Kiosk: no auth */
@@ -98,7 +106,7 @@ const assertIdsIncrease = (messages) => {
 // ------------------------------------------------------------------ contract basics
 test('settings registry is valid and every default passes its own definition', async () => {
   assert.ok(validateSettingsRegistry().ok, validateSettingsRegistry().errors);
-  for (const d of settingsRegistry.settings) assert.equal(checkSettingValue(d, d.default), null, d.key);
+  for (const d of settingsRegistry.settings) assert.deepEqual(checkSettingValue(d, d.default), [], d.key);
   const r = await api('GET', '/settings/schema');
   for (const d of r.body.items) ok('SettingDefinition', d);
   const tl = r.body.items.find((d) => d.key === 'ticket.languages');
@@ -175,6 +183,19 @@ test('Excel export is a valid zip with the expected parts', async () => {
   const buf = Buffer.from(await r.arrayBuffer());
   assert.equal(buf.subarray(0, 4).toString('hex'), '504b0304');
   for (const part of ['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']) assert.ok(buf.includes(Buffer.from(part)), part);
+});
+
+test('request bodies: every invalid field is reported with its path and code', async () => {
+  const r = await api('POST', '/services', { body: { code: 'abc', name: { de: 'x' }, sortOrder: -1, extra: true } });
+  assert.deepEqual(issues(r), [['code', 'invalid_format'], ['extra', 'unknown_key'], ['name.de', 'unknown_key'], ['name.fr', 'required'], ['sortOrder', 'out_of_range']]);
+  assert.equal(r.body.error.details.find((d) => d.path === 'sortOrder').params.min, 0);
+  assert.deepEqual(issues(await api('POST', '/users', { body: { username: 'ab', displayName: 'x', role: 'boss', branchIds: ['br_nope'] } })),
+    [['role', 'not_in_options'], ['username', 'too_short']]);
+  assert.deepEqual(issues(await api('POST', '/users', { body: { username: 'abc', displayName: 'x', role: 'viewer', branchIds: ['br_nope'] } })), [['branchIds.0', 'unknown_reference']]);
+  assert.deepEqual(issues(await api('PATCH', `/branches/${C}`, { body: { timezone: 'Mars/Olympus' } })), [['timezone', 'invalid_format']]);
+  assert.deepEqual(issues(await api('GET', '/stats/summary')), [['from', 'required'], ['to', 'required']]);
+  assert.deepEqual(issues(await api('GET', `/stats/breakdown?${RANGE}&by=weather`)), [['by', 'not_in_options']]);
+  assert.deepEqual(issues(await api('GET', '/counters')), [['branchId', 'required']]);
 });
 
 test('admin can create and edit a branch', async () => {
@@ -397,12 +418,19 @@ test('service-level setting overrides branch-level; branch-level does not leak t
 });
 
 test('settings validation rejects bad values atomically', async () => {
-  const r = await setSettings({ 'display.recentCallsCount': 99, 'display.showClock': false });
-  assert.equal(r.status, 400);
-  assert.equal(r.body.error.code, 'validation_failed');
+  const r = await setSettings({ 'display.recentCallsCount': 99, 'display.showClock': false, 'display.layout': 'nope', 'theme.primary': 'blue', 'retention.ticketsDays': 30, 'nope.key': 1 });
+  assert.deepEqual(issues(r), [
+    ['display.layout', 'not_in_options'], ['display.recentCallsCount', 'out_of_range'], ['nope.key', 'unknown_key'],
+    ['retention.ticketsDays', 'scope_not_allowed'], ['theme.primary', 'invalid_format'],
+  ]);
+  const range = r.body.error.details.find((d) => d.code === 'out_of_range');
+  assert.ok(range.params.max >= 1 && 'min' in range.params, 'range params for the message');
+  assert.ok(r.body.error.details.find((d) => d.code === 'not_in_options').params.allowed.includes('callsOnly'));
   assert.equal((await api('GET', `/settings?scope=branch&scopeId=${C}`)).body.effective['display.showClock'], true, 'nothing saved');
-  const overlap = { 0: [{ from: '08:00', to: '12:00' }, { from: '11:00', to: '15:00' }], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
-  assert.equal((await setSettings({ 'hours.weekly': overlap })).status, 400);
+  const overlap = { 0: [{ from: '08:00', to: '12:00' }, { from: '11:00', to: '15:00' }], 1: [{ from: '12:00', to: '09:00' }], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  assert.deepEqual(issues(await setSettings({ 'hours.weekly': overlap })), [['hours.weekly.0.1', 'range_overlap'], ['hours.weekly.1.0', 'range_order']]);
+  const missingDay = { 0: [{ from: '8:00', to: '12:00' }] };
+  assert.deepEqual(issues(await setSettings({ 'hours.weekly': missingDay })).filter(([p]) => p.endsWith('.1') || p.includes('from')), [['hours.weekly.0.0.from', 'invalid_format'], ['hours.weekly.1', 'required']]);
 });
 
 // ------------------------------------------------------------------ hours, numbering, queue rules
@@ -519,8 +547,16 @@ test('ad upload, playlist weights and schedules', async () => {
   assert.equal(pl.status, 201, JSON.stringify(pl.body));
   ok('Playlist', pl.body);
   assert.equal(pl.body.items[1].weight, 1, 'weight defaults to 1');
-  assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'x', items: [{ adId: 'ad_c_blue', durationSec: null }] } })).status, 400, 'image without duration');
-  assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'x', items: [{ adId: 'ad_e_blue', durationSec: 5 }] } })).status, 400, 'ad from another branch');
+  const late = { startDate: '2026-02-01', endDate: '2026-01-01', daysOfWeek: [], startTime: '12:00', endTime: '08:00' };
+  const badItems = await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'x', items: [
+    { adId: 'ad_c_blue', durationSec: null }, // image without duration
+    { adId: 'ad_e_blue', durationSec: 5 }, // ad from another branch
+    { adId: ad.id, durationSec: null, schedule: late },
+  ] } });
+  assert.deepEqual(issues(badItems), [
+    ['items.0.durationSec', 'duration_required'], ['items.1.adId', 'unknown_reference'],
+    ['items.2.schedule.endDate', 'range_order'], ['items.2.schedule.endTime', 'range_order'],
+  ]);
   assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: E, name: 'x', items: [] } })).status, 403);
 
   const tv = await display('hall');
@@ -607,9 +643,12 @@ test('theme colours reach every device; the old display colours follow them', as
 
   const dep = await setSettings({ 'display.primaryColor': '#000000' });
   assert.equal(dep.status, 400);
-  assert.match(dep.body.error.details.join(), /set theme.primary instead/);
-  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.primaryColor': '#000000' } } })).status, 400);
-  assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.layout': 'nope' } } })).status, 400, 'override values are validated');
+  assert.deepEqual(dep.body.error.details.map((d) => [d.path, d.code, d.params.replacedBy]), [['display.primaryColor', 'deprecated_key', 'theme.primary']]);
+  const dsp = (layoutOverrides) => api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides } });
+  assert.deepEqual(issues(await dsp({ 'display.primaryColor': '#000000' })), [['layoutOverrides.display.primaryColor', 'deprecated_key']]);
+  assert.deepEqual(issues(await dsp({ 'display.layout': 'nope', 'brand.logo': null, 'kiosk.template': 'list' })), [
+    ['layoutOverrides.brand.logo', 'not_overridable'], ['layoutOverrides.display.layout', 'not_in_options'], ['layoutOverrides.kiosk.template', 'not_overridable'],
+  ], 'override values are validated');
   tv.close();
   kiosk.close();
 });
@@ -693,8 +732,14 @@ test('text overrides are validated atomically', async () => {
     'tv.ticket': { fr: '' },
     'tv.waiting': { fr: 'Patientez' }, // valid, but must not be saved
   });
-  assert.equal(r.status, 400);
-  assert.equal(r.body.error.details.length, 6, JSON.stringify(r.body.error.details));
+  assert.deepEqual(issues(r), [
+    ['kiosk.back.fr', 'too_long'], ['kiosk.opensAt.fr', 'placeholders_mismatch'], ['kiosk.peopleWaiting.en', 'placeholders_mismatch'],
+    ['ticket.service.ar', 'language_not_allowed'], ['tv.nope', 'unknown_key'], ['tv.ticket.fr', 'required'],
+  ]);
+  const byPath = Object.fromEntries(r.body.error.details.map((d) => [d.path, d]));
+  assert.equal(byPath['kiosk.back.fr'].params.maxLength, 16);
+  assert.deepEqual(byPath['kiosk.peopleWaiting.en'].params.expected, ['{count}']);
+  assert.deepEqual(byPath['ticket.service.ar'].params.allowed, ['fr', 'en']);
   assert.deepEqual((await api('GET', '/texts?scope=global')).body.values, []);
   assert.equal((await patch({ 'tv.waiting': { fr: 'Patientez' } }, 'manager')).status, 403);
   const okR = await patch({ 'kiosk.peopleWaiting': { fr: '{count} personnes' }, 'ticket.service': { en: 'Department' } });
@@ -703,13 +748,11 @@ test('text overrides are validated atomically', async () => {
 });
 
 test('assets: voice packs are checked against pack.json', async () => {
-  assert.equal((await upload({ kind: 'voicePack' }, voicePack('fr'))).status, 400, 'language required');
+  assert.deepEqual(issues(await upload({ kind: 'voicePack' }, voicePack('fr'))), [['language', 'required']]);
   const wrongLang = await upload({ kind: 'voicePack', language: 'ar' }, voicePack('fr'));
-  assert.equal(wrongLang.status, 400);
-  assert.match(wrongLang.body.error.details.join(), /expected ar/);
+  assert.deepEqual(wrongLang.body.error.details.map((d) => [d.path, d.code, d.params.expected]), [['pack.json', 'voice_pack_language', 'ar']]);
   const missing = await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr', { drop: 'n1.wav' }));
-  assert.equal(missing.status, 400);
-  assert.deepEqual(missing.body.error.details, ['missing clip n1.wav']);
+  assert.deepEqual(missing.body.error.details.map((d) => [d.path, d.code, d.params.clip]), [['n1.wav', 'voice_clip_missing', 'n1.wav']]);
   assert.equal((await upload({ kind: 'voicePack', language: 'fr' }, PNG)).status, 415);
   const okPack = await upload({ kind: 'voicePack', language: 'fr' }, voicePack('fr'));
   assert.equal(okPack.status, 201, JSON.stringify(okPack.body));
@@ -822,13 +865,16 @@ test('client profile import is validated as a whole; nothing changes on error', 
     assets: [{ id: 'ast_x', kind: 'icon', name: 'x', mimeType: 'image/png', sizeBytes: 1, sha256: '0'.repeat(64), language: null, url: '/x', createdAt: new Date().toISOString() }],
   };
   const r = await importProfileZip(zip([['profile.json', JSON.stringify(profile)]]));
-  assert.equal(r.status, 400);
-  const details = r.body.error.details.join('\n');
-  for (const want of ['assets/ast_x missing', 'theme.primary', 'deprecated', 'unknown asset ast_ghost', 'kiosk.back', 'service Z']) assert.ok(details.includes(want), `${want} in\n${details}`);
+  assert.deepEqual(issues(r), [
+    ['assets.ast_x', 'file_missing'], ['services.Z.icon', 'asset_not_found'], ['settings.brand.logo', 'asset_not_found'],
+    ['settings.display.primaryColor', 'deprecated_key'], ['settings.theme.primary', 'invalid_format'], ['texts.kiosk.back.fr', 'too_long'],
+  ]);
   assert.equal((await globalEffective())['kiosk.template'], 'grid', 'nothing applied');
   assert.ok(!(await api('GET', '/services')).body.items.some((x) => x.code === 'Z'));
-  assert.equal((await importProfileZip(Buffer.from('not a zip'))).status, 400);
-  assert.equal((await importProfileZip(zip([['profile.json', '{"format":2}']]))).status, 400);
+  assert.deepEqual(issues(await importProfileZip(Buffer.from('not a zip'))), [['file', 'profile_unreadable']]);
+  const v2 = await importProfileZip(zip([['profile.json', '{"format":2}']]));
+  assert.deepEqual(issues(v2), [['profile.json', 'profile_version']]);
+  assert.deepEqual(v2.body.error.details[0].params.supported, [1]);
 });
 
 test('demo banks: switching client is data only', async () => {
