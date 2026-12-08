@@ -8,7 +8,10 @@ TECH:
 
 * Sveltkit:
     - Ghuchet
-    - Admin
+    - Admin                (rania018)
+
+* TV display "Monitor Preview" (Qt Quick, rania018)
+* API contract + mock server: contracts/ (rania018)
 
 * Debian 13
 
