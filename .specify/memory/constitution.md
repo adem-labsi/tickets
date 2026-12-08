@@ -1,11 +1,16 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0
-- Principles added: VI. Client-Agnostic
-- Product Constraints: one installation serves exactly one client (bank)
+- Version change: 1.1.0 → 2.0.0
+- Principles redefined: III. "REST Changes State, WebSocket Reports It" becomes
+  "REST Changes State, /events Says What Changed" (Server-Sent Events naming the changed
+  table, then GET /live), to match the Go API.
+- Principle I: ws-events.schema.json → events.schema.json. Principle II: the clock comes
+  from /live and /health serverTime (no pong).
+- Product Constraints: SPA users authenticate with a Bearer token, not the bq_session cookie.
 - Removed sections: none
 - Templates: plan/spec/tasks templates read this file at runtime; no edits required.
-- Deferred TODOs: none
+- Follow-up: specs/001 and specs/002 design docs updated to the new model.
+- Earlier: 1.0.0 → 1.1.0 added VI. Client-Agnostic and the one-client constraint.
 -->
 # Bank Queue Constitution
 
@@ -13,7 +18,7 @@ Sync Impact Report
 
 ### I. Contract-First
 
-- `contracts/` (`models.schema.json`, `openapi.yaml`, `ws-events.schema.json`, `settings.json`,
+- `contracts/` (`models.schema.json`, `openapi.yaml`, `events.schema.json`, `settings.json`,
   `strings.json`) is the single source of truth for every interface between the Go backend
   and its clients (admin/guichet SPA, Qt TV display, Qt kiosk).
 - Clients and backend MUST conform to the contract. A client MUST NOT depend on behaviour
@@ -29,7 +34,7 @@ what lets them work without waiting on each other.
 ### II. Offline-First and Resilient
 
 - Deployed systems have no internet and no NTP. The server clock is the only time
-  reference; clients MUST correct their clock from `snapshot.serverTime` / `pong.serverTime`.
+  reference; clients MUST correct their clock from `serverTime` in `GET /live` and `GET /health`.
 - When the server is unreachable, a client MUST keep showing its last known state, MUST
   show that it is offline, and MUST reconnect with exponential backoff from 1 s to 30 s.
 - Media (ads) MUST play from a local, hash-verified cache so playback survives server loss.
@@ -38,14 +43,15 @@ what lets them work without waiting on each other.
 Rationale: bank branches lose connectivity and are never on the internet; a blank screen in
 a branch hall is worse than slightly stale data.
 
-### III. REST Changes State, WebSocket Reports It
+### III. REST Changes State, /events Says What Changed
 
-- State changes go through REST only. Over the WebSocket, clients send only `resync` and
-  `ping`.
-- On connect, clients take the `snapshot` as their whole state, then apply events. Events
-  with `id <= lastEventId` MUST be dropped. A new snapshot replaces the state entirely.
-- Every reconnect starts from a fresh snapshot; there is no replay logic. Clients MUST NOT
-  poll REST to stay current.
+- State changes go through REST only. `GET /events` (Server-Sent Events) only names the
+  table that changed; it carries no data and clients send nothing over it.
+- On connect, on reconnect and after each event, clients read `GET /live` (or the REST
+  resource the event names) and take the answer as their whole state. There is no event
+  replay and no partial patching.
+- Clients MUST NOT poll on a timer to stay current; they read only when an event or a
+  reconnect asks them to.
 
 Rationale: one simple, uniform sync model avoids the drift and race bugs of mixed
 polling/push designs.
@@ -95,7 +101,7 @@ maintain, test and ship forever.
 - Printed tickets MUST NEVER be in Arabic (FR/EN only).
 - Tickets carry no personal data.
 - Devices (TV display, kiosk) are unauthenticated on the branch LAN; users of the SPA
-  authenticate with the `bq_session` cookie and roles from the contract.
+  authenticate with a Bearer token from `POST /auth/login` and roles from the contract.
 - Admin actions MUST be recorded in the audit log.
 - One installation serves exactly one client (bank); the `global` settings scope is that
   client. There is no multi-tenant server.
@@ -123,4 +129,4 @@ materially expanding guidance, PATCH for wording and clarifications.
 
 Reviews of pull requests MUST check compliance with the Core Principles.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
+**Version**: 2.0.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
