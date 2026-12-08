@@ -8,7 +8,8 @@ Qt (wizard, kiosk, TV display), SvelteKit (guichet, admin). See `TODO` for the p
 
 - `preseed.cfg`, `build-iso.sh`, `scripts/`, `cage/`: offline Debian ISO and kiosk setup
 - `contracts/`: API contract (OpenAPI, JSON schemas, WS events) + mock server. Single source of truth
-- `screen-manager/`: Qt Quick TV display
+- `screen-manager/`: Qt Wayland compositor that puts the kiosk on the touchscreen and the TV app on HDMI
+- `tv-display/`: Qt Quick TV display app (`bq-tv`)
 - `specs/NNN-*/`: Spec Kit feature artifacts (spec, plan, tasks)
 
 ## Git rules (strict)
