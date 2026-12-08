@@ -11,13 +11,14 @@ mkdir -p isofiles
 ### Prepair Post Install Scripts
 cp -vr ./scripts/ ./isofiles
 cp -vr ./cage/ ./isofiles
+cp -vr ./apps/ ./isofiles
 # Screen manager (splits Cage between the kiosk touchscreen and the TV).
 # Build it first: cmake -S screen-manager -B screen-manager/build && cmake --build screen-manager/build
 if [ -x ./screen-manager/build/bq-screen-manager ]; then
     mkdir -p ./isofiles/screen-manager
     cp -v ./screen-manager/build/bq-screen-manager ./screen-manager/screen-manager.conf ./isofiles/screen-manager/
 else
-    echo "WARNING: screen-manager not built, the kiosk will start xterm only" >&2
+    echo "WARNING: screen-manager not built, Cage will show only the kiosk app, no TV" >&2
 fi
 # TV display app (bq-tv), shown on HDMI by the screen manager. Build it on Debian
 # trixie (Qt 6.8): cmake -S tv-display -B tv-display/build && cmake --build tv-display/build
@@ -46,7 +47,7 @@ fi
 # Else
 # Downloaded with all their dependencies; packages of a minimal Debian
 # (already on the installed system) are left out.
-CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,xwayland,xterm,dbus,libpam-systemd,kbd"
+CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,dbus,libpam-systemd,kbd,libqt6network6,qt6-wayland,cmake,make,g++,qt6-base-dev"
 
 # TV display app (Qt Quick + video + websocket client, runs under Cage)
 #   QML/Quick runtime:      qml6-module-* , libqt6svg6 (icons)
