@@ -125,6 +125,14 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
     await expect(page.locator('select[name=by] option[value=agent]'), `${role} stats by agent`).toHaveCount(can(role, 'stats.byAgent') ? 1 : 0);
     await expect(page.locator('select[name=scope]'), `${role} stats all branches`).toHaveCount(USERS[username].branches.length > 1 ? 1 : 0);
 
+    // US11: managers and above read the audit log; the user list feeds its filter for admins.
+    if (can(role, 'audit.view')) {
+      await page.goto('audit?branch=br_central');
+      await expect(page.getByTestId('audit-list'), `${role} audit`).toBeVisible();
+      const listedUser = page.getByTestId('audit-filters').locator('select[name=user] option[value=usr_viewer]');
+      await expect(listedUser, `${role} audit users`).toHaveCount(can(role, 'setup.edit') ? 1 : 0);
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

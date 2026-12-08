@@ -269,11 +269,11 @@ fixtures that every story uses.
 
 **Independent Test**: change a setting and reset a queue; both entries are found with user and before/after.
 
-- [ ] T117 [P] [US11] Write `admin/tests/e2e/us11-audit.spec.ts`: change a setting and reset a queue; both newest first; filter by user and action; entry shows before/after; "load older" appends; `manager2` sees only Est entries
-- [ ] T118 [P] [US11] Key-by-key diff (added, removed, changed, nested) in `admin/src/lib/audit/diff.ts` + test `admin/tests/unit/audit-diff.test.ts`
-- [ ] T119 [US11] Audit page (filters per data-model.md `AuditQuery.from`, `AuditQuery.to`, `AuditQuery.userId`, `AuditQuery.action`, `AuditQuery.branchId`; paging with `AuditQuery.cursor`/`nextCursor`; detail dialog with side-by-side diff) in `admin/src/routes/audit/+page.svelte`
-- [ ] T120 [US11] Add US11 strings; extend role matrix
-- [ ] T121 [US11] Run checks and e2e `us11`; commit and push (end of US11)
+- [X] T117 [P] [US11] Write `admin/tests/e2e/us11-audit.spec.ts`: change a setting and reset a queue; both newest first; filter by user and action; entry shows before/after; "load older" appends; `manager2` sees only Est entries
+- [X] T118 [P] [US11] Key-by-key diff (added, removed, changed, nested) in `admin/src/lib/audit/diff.ts` + test `admin/tests/unit/audit-diff.test.ts`
+- [X] T119 [US11] Audit page (filters per data-model.md `AuditQuery.from`, `AuditQuery.to`, `AuditQuery.userId`, `AuditQuery.action`, `AuditQuery.branchId`; paging with `AuditQuery.cursor`/`nextCursor`; detail dialog with side-by-side diff) in `admin/src/routes/audit/+page.svelte`
+- [X] T120 [US11] Add US11 strings; extend role matrix
+- [X] T121 [US11] Run checks and e2e `us11`; commit and push (end of US11)
 
 ---
 

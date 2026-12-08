@@ -41,6 +41,7 @@ export type StatsSummary = Schemas['StatsSummary'];
 export type StatsMetric = Schemas['StatsMetric'];
 export type StatsSeries = Schemas['StatsSeries'];
 export type StatsBreakdownRow = Schemas['StatsBreakdownRow'];
+export type AuditEntry = Schemas['AuditEntry'];
 
 export type ServerMessage = WS.BankQueueWebSocketProtocolV1;
 export type ClientMessage = WS.ClientMessage;
