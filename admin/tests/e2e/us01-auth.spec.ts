@@ -95,6 +95,10 @@ test.describe('US1 sign-in and roles', () => {
   test('after the session is lost, a click goes to sign-in, then back to the same page', async ({ page }) => {
     await loginAs(page, 'admin', 'live?branch=br_east');
     await expect(page.getByTestId('branch-name')).toHaveText('Agence Est');
+    // Let the page finish its own reads first: a read that meets the reset sends it to sign-in
+    // by itself, before the click this test is about.
+    await expect(page.getByTestId('live-badge')).toHaveAttribute('data-status', 'live');
+    await expect(page.getByTestId('tickets-loading')).toHaveCount(0);
     await resetMock(); // drops every session, like a server restart
     await page.locator('nav [data-route="/stats"]').click();
     await expect(page).toHaveURL(/\/admin\/login\?next=/);
