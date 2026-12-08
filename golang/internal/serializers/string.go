@@ -55,3 +55,20 @@ func (s *StringSerializer) NoFlagInjection() *StringSerializer {
 	}
 	return s
 }
+
+func (s *StringSerializer) Min(n int) *StringSerializer {
+	if len(s.Value) < n {
+		s.Errors = append(s.Errors, fmt.Errorf("min length %d", n))
+	}
+	return s
+}
+
+func (s *StringSerializer) OneOf(values ...string) *StringSerializer {
+	for _, v := range values {
+		if s.Value == v {
+			return s
+		}
+	}
+	s.Errors = append(s.Errors, fmt.Errorf("should be one of %q", values))
+	return s
+}
