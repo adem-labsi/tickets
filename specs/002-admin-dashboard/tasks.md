@@ -299,10 +299,10 @@ fixtures that every story uses.
 - [X] T128 [P] Bundle budget: check initial JS ≤ 300 kB gzip after `npm run build` (script `admin/scripts/check-size.mjs`, run by `npm run build:check`)
 - [X] T129 [P] nginx snippet per `specs/002-admin-dashboard/contracts/deploy.md` in `admin/deploy/nginx-admin.conf`
 - [X] T130 Build `admin/` and copy `admin/build/` + snippet into the ISO in `build-iso.sh`; install to `/usr/share/bank-queue/admin/` and `/etc/nginx/snippets/bank-queue-admin.conf` in `scripts/main.sh`
-- [ ] T131 [P] `admin/README.md`: dev against the mock, tests, build, deploy, manual checks (1280×720 in FR and AR, Arabic names in French pages, 400 MB ad upload with cancel, browser clock off by an hour)
-- [ ] T132 [P] Add `admin/` to the layout list in `CLAUDE.md` and the admin status in `TODO`
-- [ ] T133 Review every page for untranslated text and logical CSS only (grep `admin/src` for `left`/`right`/`margin-left`/`padding-right` and literal strings in `.svelte` markup)
-- [ ] T134 Run the full quickstart (`specs/002-admin-dashboard/quickstart.md`): `npm run check`, `npm test`, `npm run test:e2e`, `npm run build`, and the manual-only checks; record results in `admin/README.md`
+- [X] T131 [P] `admin/README.md`: dev against the mock, tests, build, deploy, manual checks (1280×720 in FR and AR, Arabic names in French pages, 400 MB ad upload with cancel, browser clock off by an hour)
+- [X] T132 [P] Add `admin/` to the layout list in `CLAUDE.md` and the admin status in `TODO`
+- [X] T133 Review every page for untranslated text and logical CSS only (grep `admin/src` for `left`/`right`/`margin-left`/`padding-right` and literal strings in `.svelte` markup)
+- [X] T134 Run the full quickstart (`specs/002-admin-dashboard/quickstart.md`): `npm run check`, `npm test`, `npm run test:e2e`, `npm run build`, and the manual-only checks; record results in `admin/README.md`
 
 ---
 

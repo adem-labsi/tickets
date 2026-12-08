@@ -10,6 +10,7 @@ Qt (wizard, kiosk, TV display), SvelteKit (guichet, admin). See `TODO` for the p
 - `contracts/`: API contract (OpenAPI, JSON schemas, WS events) + mock server. Single source of truth
 - `screen-manager/`: Qt Wayland compositor that puts the kiosk on the touchscreen and the TV app on HDMI
 - `tv-display/`: Qt Quick TV display app (`bq-tv`)
+- `admin/`: SvelteKit admin dashboard, a static SPA served by nginx at `/admin/` (`admin/README.md`)
 - `specs/NNN-*/`: Spec Kit feature artifacts (spec, plan, tasks)
 
 ## Git rules (strict)
