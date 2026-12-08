@@ -68,6 +68,14 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       expect(offered, `${role} upload kinds`).toEqual(kinds.filter((k) => canEditAssetKind(role, k, defs)));
     }
 
+    // US6: every staff role reads the customer texts, admins change them.
+    await page.goto('texts?branch=br_central');
+    await expect(page.getByTestId('texts-form')).toBeVisible();
+    const nowServing = page.locator('[name="tv.nowServing.fr"]');
+    if (can(role, 'texts.edit')) await expect(nowServing, `${role} texts edit`).not.toHaveAttribute('readonly');
+    else await expect(nowServing, `${role} texts edit`).toHaveAttribute('readonly', '');
+    await expect(page.getByTestId('texts-save'), `${role} texts save`).toHaveCount(can(role, 'texts.edit') ? 1 : 0);
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

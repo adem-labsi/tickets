@@ -68,6 +68,8 @@ export function issueMessage(issue: Pick<ValidationIssue, 'code' | 'params'>): M
       return { key: 'issue.invalid_value' };
     case 'too_short':
       return { key: 'issue.too_short', params: { ...p, min: p.minLength ?? p.minItems ?? '' } };
+    case 'placeholders_mismatch':
+      return p.expected ? { key: 'issue.placeholders_mismatch', params: p } : { key: 'issue.placeholders_none' };
     case 'too_long':
       return { key: 'issue.too_long', params: { ...p, max: p.maxLength ?? p.maxItems ?? '' } };
     default:

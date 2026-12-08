@@ -183,13 +183,13 @@ fixtures that every story uses.
 
 **Independent Test**: French wording of a TV text at bank level and its Arabic for one branch; effective texts per branch; a connected TV receives `texts.changed`.
 
-- [ ] T078 [P] [US6] Write `admin/tests/e2e/us06-texts.spec.ts`: change a TV text (fr) at bank level and its `ar` for Centrale; effective per branch; type past `maxLength` → count shown, save refused; remove `{count}` → expected placeholders listed; `ticket.*` text has no Arabic field; Arabic input is RTL; reset returns to the level above; search, filter by screen, "changed only"; a `display` ws client receives `texts.changed` < 2 s
-- [ ] T079 [P] [US6] Value checks per data-model.md `TextRow.maxLength` (UTF-16 length), `TextRow.default` (placeholders equal to `default.fr`'s) and `TextRow.languages` (no `ar` for `ticket.*` or when the default has none) in `admin/src/lib/texts/validate.ts` + test `admin/tests/unit/texts-validate.test.ts` (R10)
-- [ ] T080 [P] [US6] Build rows (catalog + stored global/branch → effective and source per language; search over key and all languages; screen and "changed only" filters; reset of one language or whole override) per data-model.md `TextRow.stored`, `TextRow.effective`, `TextRow.edit` in `admin/src/lib/texts/rows.ts` + test `admin/tests/unit/texts-rows.test.ts`
-- [ ] T081 [US6] `TextRowEditor.svelte` (screens, default per language, current wording, source, inputs with counter, Arabic `dir="rtl" lang="ar"`, errors) in `admin/src/lib/texts/TextRowEditor.svelte`
-- [ ] T082 [US6] Texts page (scope bank/branch, search, filters, save via `PATCH /texts`, issues by path `key.<lang>`, R9 conflicts on `texts.changed`, read-only without `texts.edit`) in `admin/src/routes/texts/+page.svelte`
-- [ ] T083 [US6] Add US6 strings; extend role matrix with text edit
-- [ ] T084 [US6] Run checks and e2e `us06`; commit and push (end of US6)
+- [X] T078 [P] [US6] Write `admin/tests/e2e/us06-texts.spec.ts`: change a TV text (fr) at bank level and its `ar` for Centrale; effective per branch; type past `maxLength` → count shown, save refused; remove `{count}` → expected placeholders listed; `ticket.*` text has no Arabic field; Arabic input is RTL; reset returns to the level above; search, filter by screen, "changed only"; a `display` ws client receives `texts.changed` < 2 s
+- [X] T079 [P] [US6] Value checks per data-model.md `TextRow.maxLength` (UTF-16 length), `TextRow.default` (placeholders equal to `default.fr`'s) and `TextRow.languages` (no `ar` for `ticket.*` or when the default has none) in `admin/src/lib/texts/validate.ts` + test `admin/tests/unit/texts-validate.test.ts` (R10)
+- [X] T080 [P] [US6] Build rows (catalog + stored global/branch → effective and source per language; search over key and all languages; screen and "changed only" filters; reset of one language or whole override) per data-model.md `TextRow.stored`, `TextRow.effective`, `TextRow.edit` in `admin/src/lib/texts/rows.ts` + test `admin/tests/unit/texts-rows.test.ts`
+- [X] T081 [US6] `TextRowEditor.svelte` (screens, default per language, current wording, source, inputs with counter, Arabic `dir="rtl" lang="ar"`, errors) in `admin/src/lib/texts/TextRowEditor.svelte`
+- [X] T082 [US6] Texts page (scope bank/branch, search, filters, save via `PATCH /texts`, issues by path `key.<lang>`, R9 conflicts on `texts.changed`, read-only without `texts.edit`) in `admin/src/routes/texts/+page.svelte`
+- [X] T083 [US6] Add US6 strings; extend role matrix with text edit
+- [X] T084 [US6] Run checks and e2e `us06`; commit and push (end of US6)
 
 ---
 

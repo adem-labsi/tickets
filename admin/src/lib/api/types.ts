@@ -26,6 +26,11 @@ export type ValidationIssue = Schemas['ValidationIssue'];
 export type ValidationIssueCode = Schemas['ValidationIssueCode'];
 export type EffectiveSettings = Schemas['EffectiveSettings'];
 export type EffectiveTexts = Schemas['EffectiveTexts'];
+export type TextDefinition = Schemas['TextDefinition'];
+export type TextOverride = Schemas['TextOverride'];
+export type TextScope = Schemas['TextScope'];
+export type I18nTextPartial = Schemas['I18nTextPartial'];
+export type FullText = Schemas['FullText'];
 
 export type ServerMessage = WS.BankQueueWebSocketProtocolV1;
 export type ClientMessage = WS.ClientMessage;
