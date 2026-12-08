@@ -11,6 +11,14 @@ mkdir -p isofiles
 ### Prepair Post Install Scripts
 cp -vr ./scripts/ ./isofiles
 cp -vr ./cage/ ./isofiles
+# Screen manager (splits Cage between the kiosk touchscreen and the TV).
+# Build it first: cmake -S screen-manager -B screen-manager/build && cmake --build screen-manager/build
+if [ -x ./screen-manager/build/bq-screen-manager ]; then
+    mkdir -p ./isofiles/screen-manager
+    cp -v ./screen-manager/build/bq-screen-manager ./screen-manager/screen-manager.conf ./isofiles/screen-manager/
+else
+    echo "WARNING: screen-manager not built, the kiosk will start xterm only" >&2
+fi
 
 
 ### Custom packages (not on the DVD) -> isofiles/custom-debs
@@ -22,6 +30,18 @@ cp -vr ./cage/ ./isofiles
 # Downloaded with all their dependencies; packages of a minimal Debian
 # (already on the installed system) are left out.
 CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,xwayland,xterm,dbus,libpam-systemd,kbd"
+
+# TV display app (Qt Quick + video + websocket client, runs under Cage)
+#   QML/Quick runtime:      qml6-module-* , libqt6svg6 (icons)
+#   Wayland platform:       qt6-wayland (Cage is a Wayland compositor)
+#   Video ads + sounds:     libqt6multimedia6 (ships the FFmpeg backend) + QML module
+#   Hardware video decode:  va-driver-all (Intel + AMD/mesa VA-API; client hardware is unknown)
+#   Server connection:      libqt6websockets6
+#   Arabic text:            fonts-noto-core (Noto Sans/Naskh Arabic)
+#   Screen manager:         libqt6waylandcompositor6 + qml6-module-qtwayland-compositor
+#   Sound over HDMI:        pipewire + pipewire-pulse + wireplumber (Qt audio goes through PulseAudio API), alsa-utils for testing
+TV_PKGS="qml6-module-qtquick,qml6-module-qtquick-window,qml6-module-qtquick-controls,qml6-module-qtquick-layouts,qml6-module-qtquick-templates,qml6-module-qtquick-shapes,qml6-module-qtqml,qml6-module-qtqml-models,qml6-module-qtqml-workerscript,libqt6svg6,qt6-wayland,libqt6multimedia6,qml6-module-qtmultimedia,va-driver-all,libqt6websockets6,fonts-noto-core,pipewire,pipewire-pulse,wireplumber,alsa-utils,libqt6waylandcompositor6,qml6-module-qtwayland-compositor"
+CUSTOM_PKGS="$CUSTOM_PKGS,$TV_PKGS"
 MIRROR=http://deb.debian.org/debian
 
 sudo rm -rf debs-dl debs-base

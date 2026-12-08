@@ -22,7 +22,10 @@ After=getty@%i.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/cage /usr/bin/xterm
+# -m extend: one Cage spans every screen; bq-screen-manager then puts the
+# kiosk app on the touchscreen and the TV app on HDMI (see screen-manager/).
+# Falls back to a plain xterm when the screen manager is not installed.
+ExecStart=/bin/sh -c 'if [ -x /usr/bin/bq-screen-manager ]; then exec /usr/bin/cage -m extend -- /usr/bin/bq-screen-manager; else exec /usr/bin/cage /usr/bin/xterm; fi'
 ExecStartPost=+sh -c "tty_name='%i'; exec chvt $${tty_name#tty}"
 Restart=always
 User=kiosk

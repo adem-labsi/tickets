@@ -49,12 +49,17 @@ in-target update-initramfs -u || true
 # Setup Cage
 
 cp -r /cdrom/cage/ /target/tmp/
+[ -d /cdrom/screen-manager ] && cp -r /cdrom/screen-manager/ /target/tmp/
 
 in-target sh -c '
     # Kiosk user for cage: no password (locked), no sudo
     useradd -m -s /bin/bash kiosk
     cp /tmp/cage/cage@.service /etc/systemd/system/
     cp /tmp/cage/pam-cage /etc/pam.d/cage
+    if [ -d /tmp/screen-manager ]; then
+        install -m 755 /tmp/screen-manager/bq-screen-manager /usr/bin/
+        install -D -m 644 /tmp/screen-manager/screen-manager.conf /etc/bank-queue/screen-manager.conf
+    fi
     systemctl enable cage@tty1.service
     systemctl set-default graphical.target
 '
