@@ -1,6 +1,7 @@
 # Contract changes needed by the admin dashboard
 
-**Status**: committed on `rania018/client-config-contract` with the mock (49 tests green), not
+**Status**: committed on `rania018/client-config-contract` with the mock (CR-1..CR-6; 49 tests
+green, rechecked at the start of implementation; `rania018/admin` is stacked on it), not
 yet agreed with the backend side.
 
 Constitution Principle I: a gap is fixed in `contracts/` first, with the mock and its tests in

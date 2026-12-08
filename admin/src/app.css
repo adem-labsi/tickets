@@ -1,0 +1,121 @@
+/* Neutral staff theme (research R18). The dashboard has its own look: bank colours appear
+   only inside previews. Logical properties only, so Arabic (RTL) mirrors the layout. */
+:root {
+  --font: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Arabic', Tahoma, sans-serif;
+  --mono: ui-monospace, 'DejaVu Sans Mono', monospace;
+
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --border: #d5d9e0;
+  --text: #1c2330;
+  --text-muted: #5b6575;
+  --primary: #24508f;
+  --primary-hover: #1c3f72;
+  --on-primary: #ffffff;
+  --danger: #b3261e;
+  --danger-bg: #fde8e7;
+  --success: #1f7a3a;
+  --success-bg: #e3f4e8;
+  --warning: #8a5a00;
+  --warning-bg: #fff4d6;
+  --focus: #2f6fdb;
+
+  --radius: 6px;
+  --gap: 0.75rem;
+  --shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 6%);
+
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-inline-size: 1280px;
+  min-block-size: 100vh;
+}
+
+/* Numbers (ticket A045, times) stay Latin and left-to-right inside Arabic text. */
+.num {
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin-block: 0 1rem;
+}
+h2 {
+  font-size: 1.15rem;
+  margin-block: 0 0.75rem;
+}
+
+a {
+  color: var(--primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+input:not([type='checkbox'], [type='radio']),
+select,
+textarea {
+  inline-size: 100%;
+  padding-block: 0.4rem;
+  padding-inline: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Directional icons (arrows, chevrons) mirror in Arabic. */
+.icon-dir:dir(rtl) {
+  transform: scaleX(-1);
+}
