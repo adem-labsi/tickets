@@ -559,6 +559,14 @@ test('ad upload, playlist weights and schedules', async () => {
   ]);
   assert.equal((await api('POST', '/playlists', { as: 'manager', body: { branchId: E, name: 'x', items: [] } })).status, 403);
 
+  const adInUse = await api('DELETE', '/ads/ad_c_blue', { as: 'manager' });
+  assert.equal(adInUse.status, 409);
+  assert.equal(adInUse.body.error.code, 'ad_in_use');
+  assert.deepEqual(adInUse.body.error.details.playlistIds.sort(), [pl.body.id, 'pl_c_default'].sort());
+  const plInUse = await api('DELETE', '/playlists/pl_c_default', { as: 'manager' });
+  assert.equal(plInUse.status, 409);
+  assert.deepEqual(plInUse.body.error, { code: 'playlist_in_use', message: plInUse.body.error.message, details: { displayIds: ['dsp_hall', 'dsp_floor1'] } });
+
   const tv = await display('hall');
   await tv.type('snapshot');
   await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { playlistId: pl.body.id } });
@@ -667,7 +675,7 @@ test('asset settings: kind and language are checked, and the asset is then in us
   assert.equal(r.body.effective['brand.logo'], logo.id);
   const del = await api('DELETE', `/assets/${logo.id}`);
   assert.equal(del.status, 409);
-  assert.deepEqual(del.body.error.details, [{ setting: 'brand.logo', scope: 'global', scopeId: null }]);
+  assert.deepEqual(del.body.error.details, [{ kind: 'setting', key: 'brand.logo', scope: 'global', scopeId: null }]);
   await global({ 'brand.logo': null });
   assert.equal((await api('DELETE', `/assets/${logo.id}`)).status, 204);
   assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'brand.logo': font.id } } })).status, 400, 'no per-display branding');
@@ -788,7 +796,8 @@ test('assets in use cannot be deleted; service icons must be icons', async () =>
   const del = await api('DELETE', `/assets/${icon.id}`);
   assert.equal(del.status, 409);
   assert.equal(del.body.error.code, 'asset_in_use');
-  assert.deepEqual(del.body.error.details, [{ service: 'svc_cash' }]);
+  assert.deepEqual(del.body.error.details, [{ kind: 'service', serviceId: 'svc_cash' }]);
+  for (const ref of del.body.error.details) ok('AssetReference', ref);
   await api('PATCH', '/services/svc_cash', { body: { icon: null } });
   assert.equal((await api('DELETE', `/assets/${icon.id}`)).status, 204);
   assert.equal((await api('GET', `/assets/${icon.id}`)).status, 404);

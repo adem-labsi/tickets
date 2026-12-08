@@ -1237,6 +1237,53 @@
         "voicePack"
       ]
     },
+    "AssetReference": {
+      "description": "One place that uses an asset: a setting value at some scope, or a service icon. Listed in error.details of 409 asset_in_use; dashboards can compute the same list to show where a file is used.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "key",
+            "scope",
+            "scopeId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "setting"
+            },
+            "key": {
+              "type": "string",
+              "description": "Setting key, e.g. brand.logo"
+            },
+            "scope": {
+              "$ref": "#/$defs/SettingScope"
+            },
+            "scopeId": {
+              "$ref": "#/$defs/NullableId",
+              "description": "null for global"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "serviceId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "service"
+            },
+            "serviceId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "Asset": {
       "description": "An uploaded file that is part of the client's branding (Principle VI). Bank-wide. Referenced by id from settings of type asset and from Service.icon. Devices cache files by sha256.",
       "type": "object",
@@ -1748,7 +1795,7 @@
               "description": "English, for logs; UIs translate by code"
             },
             "details": {
-              "description": "Depends on code. validation_failed: ValidationIssue[] (every invalid field). Other codes document their own details, if any."
+              "description": "Depends on code. validation_failed: ValidationIssue[] (every invalid field). asset_in_use: AssetReference[]. ad_in_use: { playlistIds }. playlist_in_use: { displayIds }. branch_closed: { reason }. Other codes have no details."
             }
           },
           "additionalProperties": false,
@@ -1775,6 +1822,102 @@
                     "items": {
                       "$ref": "#/$defs/ValidationIssue"
                     }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "asset_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/AssetReference"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "ad_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "object",
+                    "required": [
+                      "playlistIds"
+                    ],
+                    "properties": {
+                      "playlistIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/$defs/Id"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "playlist_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "object",
+                    "required": [
+                      "displayIds"
+                    ],
+                    "properties": {
+                      "displayIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/$defs/Id"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }

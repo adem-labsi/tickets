@@ -316,14 +316,14 @@ export class Store extends EventEmitter {
     this.assetFiles.set(id, buffer);
     return asset;
   }
-  /** Where an asset is used: settings at any scope, and service icons */
+  /** Where an asset is used: settings at any scope, and service icons (AssetReference[]) */
   assetRefs(id) {
     const refs = [];
     for (const [k, v] of this.settingValues) {
       const [scope, scopeId, key] = k.split('|');
-      if (this.defs.get(key)?.type === 'asset' && v.value === id) refs.push({ setting: key, scope, scopeId: scopeId || null });
+      if (this.defs.get(key)?.type === 'asset' && v.value === id) refs.push({ kind: 'setting', key, scope, scopeId: scopeId || null });
     }
-    for (const s of this.services.values()) if (s.icon === id) refs.push({ service: s.id });
+    for (const s of this.services.values()) if (s.icon === id) refs.push({ kind: 'service', serviceId: s.id });
     return refs;
   }
   deleteAsset(id, userId) {

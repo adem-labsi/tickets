@@ -109,7 +109,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 - **Assets** (`/assets`) are the bank's files: `logo`, `logoMono`, `ticketLogo`, `icon`, `background`, `font`, `voicePack`.
   - The server detects the file type from the content and checks it against the kind (see `AssetKind`). Max 20 MB.
   - A voice pack is a zip with `pack.json` at its root, in the same format as `tv-display/voice/<lang>/pack.json`. The server rejects it if `lang` differs from the upload's `language` or if a listed clip is missing.
-  - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`).
+  - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`, `details` lists each `AssetReference`: a setting at a scope, or a service icon). Likewise `ad_in_use` gives `details.playlistIds` and `playlist_in_use` gives `details.displayIds`.
   - Every snapshot carries `assets`; `assets.changed` sends the new full list to every branch.
 - **Settings** hold the rest: `brand.*`, `theme.*`, `kiosk.*`, the `ticket.*` template and `announcement.voicePack.*` (see section 5). Apps take every colour, font, logo and layout choice from them.
 - **Texts:** every fixed text a customer sees is in `strings.json` with its default. The admin overrides any of them per language, bank-wide or per branch (`GET/PATCH /texts`).

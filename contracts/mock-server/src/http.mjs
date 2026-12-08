@@ -486,7 +486,8 @@ export function createApi(store, hub, { mockControls }) {
   }, { role: 'branch_manager' });
   route('DELETE', '/ads/{adId}', (req, res, p, q, who) => {
     const [b, ad] = owned(who, 'ads', p.adId, 'ad');
-    if ([...b.playlists.values()].some((pl) => pl.items.some((i) => i.adId === ad.id))) throw new ApiError(409, 'ad_in_use', 'ad is used in a playlist');
+    const playlistIds = [...b.playlists.values()].filter((pl) => pl.items.some((i) => i.adId === ad.id)).map((pl) => pl.id);
+    if (playlistIds.length) throw new ApiError(409, 'ad_in_use', 'ad is used in a playlist', { playlistIds });
     b.ads.delete(ad.id);
     b.adFiles.delete(ad.id);
     b.audit(uid(who), 'ad.delete', 'ad', ad.id, ad, null);
@@ -567,7 +568,8 @@ export function createApi(store, hub, { mockControls }) {
   }, { role: 'branch_manager' });
   route('DELETE', '/playlists/{playlistId}', (req, res, p, q, who) => {
     const [b, pl] = owned(who, 'playlists', p.playlistId, 'playlist');
-    if ([...b.displays.values()].some((d) => d.playlistId === pl.id)) throw new ApiError(409, 'playlist_in_use', 'playlist is assigned to a display');
+    const displayIds = [...b.displays.values()].filter((d) => d.playlistId === pl.id).map((d) => d.id);
+    if (displayIds.length) throw new ApiError(409, 'playlist_in_use', 'playlist is assigned to a display', { displayIds });
     b.playlists.delete(pl.id);
     b.audit(uid(who), 'playlist.delete', 'playlist', pl.id, pl, null);
     return [204];

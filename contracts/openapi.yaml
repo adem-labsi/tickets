@@ -939,7 +939,7 @@ paths:
   /ads/{adId}:
     delete:
       tags: [ads]
-      summary: Delete ad (409 if used in a playlist)
+      summary: Delete ad (409 ad_in_use if used in a playlist; details.playlistIds lists them)
       parameters: [{ $ref: '#/components/parameters/adId' }]
       responses:
         '204': { description: Deleted }
@@ -1018,7 +1018,7 @@ paths:
               schema: { $ref: './models.schema.json#/$defs/Playlist' }
     delete:
       tags: [ads]
-      summary: Delete playlist (409 if assigned to a display)
+      summary: Delete playlist (409 playlist_in_use if assigned to a display; details.displayIds lists them)
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1086,7 +1086,7 @@ paths:
     delete:
       tags: [assets]
       summary: Delete asset (bank_admin+). Emits assets.changed.
-      description: "`409 asset_in_use` when a setting (any scope) or a service still references it; `details` lists the references."
+      description: "`409 asset_in_use` when a setting (any scope) or a service still references it; `details` is `AssetReference[]`."
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
