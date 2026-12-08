@@ -2,8 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import busboy from 'busboy';
 import { ApiError, newId, MAX_ASSET } from './state.mjs';
-import { addAd } from './seed.mjs';
+import { addAd, DEMO_PROFILES, demoProfile } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
+import { exportProfile, importProfile } from './profile.mjs';
 import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue } from './contracts.mjs';
 
 const RANK = { viewer: 0, agent: 1, branch_manager: 2, bank_admin: 3, superadmin: 4 };
@@ -500,6 +501,15 @@ export function createApi(store, hub, { mockControls }) {
     const a = must(store.assets, p.assetId, 'asset');
     sendFile(req, res, store.assetFiles.get(a.id), a);
   }, { public: true });
+  route('GET', '/client-profile/export', (req, res) => {
+    const buf = exportProfile(store);
+    const name = `client-profile-${new Date().toISOString().slice(0, 10)}.zip`;
+    res.writeHead(200, { 'content-type': 'application/zip', 'content-length': buf.length, 'content-disposition': `attachment; filename="${name}"` }).end(buf);
+  }, { role: 'bank_admin' });
+  route('POST', '/client-profile/import', async (req, res, p, q, who) => {
+    const { file } = await readMultipart(req, 200 * 1024 * 1024, 'file exceeds 200 MB');
+    return [200, importProfile(store, file.buffer, { dryRun: q.dryRun === 'true', userId: uid(who) })];
+  }, { role: 'bank_admin' });
 
   const checkPlaylistItems = (b, items = []) => {
     for (const i of items) {
@@ -592,6 +602,10 @@ export function createApi(store, hub, { mockControls }) {
     return [200, { closed: true }];
   }, { public: true });
   route('POST', '/_mock/reset', () => [200, mockControls.reset()], { public: true });
+  route('POST', '/_mock/profile/{name}', (req, res, p) => {
+    if (!DEMO_PROFILES[p.name]) throw new ApiError(404, 'not_found', `demo profiles: ${Object.keys(DEMO_PROFILES).join(', ')}`);
+    return [200, importProfile(store, demoProfile(p.name))];
+  }, { public: true });
 
   // ---------------------------------------------------------------- dispatcher
   return async function handle(req, res) {

@@ -1304,6 +1304,107 @@
       },
       "additionalProperties": false
     },
+    "ClientProfile": {
+      "description": "profile.json inside a client profile zip (GET /client-profile/export). The zip also holds assets/<asset id> for every asset listed. Holds the bank-wide configuration only: global settings, global text overrides, services and assets. Branches, counters, users, displays, ads and branch-level values are not part of it.",
+      "type": "object",
+      "required": [
+        "format",
+        "exportedAt",
+        "settings",
+        "texts",
+        "services",
+        "assets"
+      ],
+      "properties": {
+        "format": {
+          "const": 1,
+          "description": "Bumped on incompatible changes to this file"
+        },
+        "exportedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Global-scope values: key → value. Keys absent here are reset to their default on import.",
+          "additionalProperties": true
+        },
+        "texts": {
+          "type": "object",
+          "description": "Global-scope text overrides: key → I18nTextPartial. Keys absent here are reset to the catalog default on import.",
+          "additionalProperties": {
+            "$ref": "#/$defs/I18nTextPartial"
+          }
+        },
+        "services": {
+          "type": "array",
+          "description": "Matched by code on import: updated if the code exists, created otherwise. Services missing from the profile are kept.",
+          "items": {
+            "$ref": "#/$defs/ServiceInput"
+          }
+        },
+        "assets": {
+          "type": "array",
+          "description": "Matched by content (sha256 + kind + language): an identical asset already on the server is reused, others are added. References in settings and services are remapped.",
+          "items": {
+            "$ref": "#/$defs/Asset"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientProfileChange": {
+      "type": "object",
+      "required": [
+        "type",
+        "key",
+        "action"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "setting",
+            "text",
+            "service",
+            "asset"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Setting or text key, service code, or asset name"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "add",
+            "change",
+            "remove",
+            "reuse"
+          ],
+          "description": "remove = global value or override cleared; reuse = identical asset already present"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientProfileImportResult": {
+      "type": "object",
+      "required": [
+        "dryRun",
+        "changes"
+      ],
+      "properties": {
+        "dryRun": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClientProfileChange"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "DisplayStatus": {
       "type": "string",
       "enum": [

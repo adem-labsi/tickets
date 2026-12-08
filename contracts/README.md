@@ -7,11 +7,11 @@ This folder is the agreement between the **Go backend** and its clients: the Sve
 | File | What it is |
 |---|---|
 | `models.schema.json` | Domain objects (Ticket, Counter, Branch, …), JSON Schema 2020-12. **Single source of truth.** |
-| `openapi.yaml` | REST API (OpenAPI 3.1, 74 operations). Its `$ref`s point into `models.schema.json`. |
+| `openapi.yaml` | REST API (OpenAPI 3.1, 76 operations). Its `$ref`s point into `models.schema.json`. |
 | `ws-events.schema.json` | WebSocket messages, both directions |
 | `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
 | `strings.json` | Catalog of every customer-facing text (TV, kiosk, printed ticket) with its ar/fr/en default |
-| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 43 contract tests |
+| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 46 contract tests |
 
 ## 1. Deployments: one branch or many
 
@@ -117,6 +117,10 @@ One installation serves one bank, and the same build serves every bank. Nothing 
   - Apps embed `strings.json` as defaults, read `snapshot.texts` (filtered by audience) and apply `texts.changed`.
   - Staff UIs (dashboard, guichet, wizard) are not in the catalog: they keep their own translations.
 - **Layout templates** are built into the apps once and picked by a setting: `display.layout` for the TV, `kiosk.template` for the kiosk.
+- **Client profile:** `GET /client-profile/export` downloads the bank's whole configuration as one zip: global settings, global text overrides, services and assets (`ClientProfile`). `POST /client-profile/import` loads it on another installation, offline.
+  - Use `?dryRun=true` first: it returns the list of changes without applying anything.
+  - Everything is validated before anything is applied. Identical assets are reused, services are matched by code, and global values missing from the profile go back to their defaults.
+  - Branches, counters, users, displays, ads and branch-level values are not part of a profile.
 
 ## 6. Authentication and roles
 

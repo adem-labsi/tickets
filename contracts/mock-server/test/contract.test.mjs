@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { startServer } from '../src/server.mjs';
 import { DEV_DISPLAYS, makePng } from '../src/seed.mjs';
-import { zip } from '../src/zip.mjs';
+import { zip, unzip } from '../src/zip.mjs';
 import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry, validateStringsCatalog, stringsCatalog, placeholders } from '../src/contracts.mjs';
 
 const SPEED = 600; // 1 min grace → 100 ms
@@ -751,6 +751,105 @@ test('assets in use cannot be deleted; service icons must be icons', async () =>
   assert.equal((await api('GET', `/assets/${icon.id}`)).status, 404);
   const audit = (await api('GET', '/audit?action=asset.delete')).body.items;
   assert.equal(audit[0].entityId, icon.id);
+});
+
+/** POST a profile zip to /client-profile/import */
+async function importProfileZip(buffer, { dryRun = false, as = 'admin' } = {}) {
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: 'application/zip' }), 'profile.zip');
+  const r = await fetch(`${srv.url}/api/v1/client-profile/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', headers: { cookie: await login(as) }, body: form });
+  return { status: r.status, body: await r.json() };
+}
+const globalEffective = async () => (await api('GET', '/settings?scope=global')).body.effective;
+const globalTexts = async () => (await api('GET', '/texts?scope=global')).body.effective;
+
+test('client profile: export, then import on a fresh server gives the same configuration', async () => {
+  const logo = (await upload({ kind: 'logo' }, SVG)).body;
+  const icon = (await upload({ kind: 'icon' }, PNG)).body;
+  await api('PATCH', '/settings', { body: { scope: 'global', values: { 'brand.logo': logo.id, 'theme.primary': '#222222', 'kiosk.template': 'list' } } });
+  await setSettings({ 'theme.primary': '#333333' }); // branch value: not part of the profile
+  await api('PATCH', '/texts', { body: { scope: 'global', values: { 'kiosk.back': { fr: 'Précédent' } } } });
+  await api('PATCH', '/services/svc_loans', { body: { icon: icon.id, color: '#000000' } });
+  const settingsBefore = await globalEffective();
+  const textsBefore = await globalTexts();
+
+  const r = await fetch(`${srv.url}/api/v1/client-profile/export`, { headers: { cookie: await login('admin') } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition'), /client-profile-\d{4}-\d{2}-\d{2}\.zip/);
+  const bundle = Buffer.from(await r.arrayBuffer());
+  const files = unzip(bundle);
+  const profile = JSON.parse(files.get('profile.json'));
+  ok('ClientProfile', profile);
+  assert.ok(files.has(`assets/${logo.id}`) && files.has(`assets/${icon.id}`));
+  assert.ok(!('theme.primary' in profile.settings && profile.settings['theme.primary'] === '#333333'), 'branch values stay out');
+  assert.equal((await fetch(`${srv.url}/api/v1/client-profile/export`, { headers: { cookie: await login('manager') } })).status, 403);
+
+  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
+  cookies = {};
+  const dry = await importProfileZip(bundle, { dryRun: true });
+  assert.equal(dry.status, 200, JSON.stringify(dry.body));
+  ok('ClientProfileImportResult', dry.body);
+  assert.ok(dry.body.changes.some((c) => c.type === 'setting' && c.key === 'brand.logo' && c.action === 'add'));
+  assert.ok(dry.body.changes.some((c) => c.type === 'service' && c.key === 'C' && c.action === 'change'));
+  assert.equal((await api('GET', '/assets')).body.items.length, 0, 'dry run changes nothing');
+
+  const tv = await display('hall');
+  await tv.type('snapshot');
+  const done = await importProfileZip(bundle);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual(await globalEffective(), settingsBefore);
+  assert.deepEqual(await globalTexts(), textsBefore);
+  const loans = (await api('GET', '/services/svc_loans')).body;
+  assert.equal(loans.icon, icon.id);
+  assert.equal(loans.color, '#000000');
+  await tv.type('assets.changed');
+  assert.equal((await tv.type('settings.changed')).data.effective['theme.primary'], '#222222');
+  await tv.type('texts.changed');
+  assertIdsIncrease(tv.messages);
+  tv.close();
+
+  const again = await importProfileZip(bundle);
+  assert.ok(again.body.changes.every((c) => c.action === 'reuse'), 'importing twice changes nothing: ' + JSON.stringify(again.body.changes));
+  assert.equal((await api('GET', '/assets')).body.items.length, 2);
+});
+
+test('client profile import is validated as a whole; nothing changes on error', async () => {
+  const profile = {
+    format: 1, exportedAt: new Date().toISOString(),
+    settings: { 'theme.primary': 'blue', 'display.primaryColor': '#000000', 'brand.logo': 'ast_ghost', 'kiosk.template': 'list' },
+    texts: { 'kiosk.back': { fr: 'Revenir à la page précédente' } },
+    services: [{ code: 'Z', name: { fr: 'Nouveau' }, icon: 'ast_x' }],
+    assets: [{ id: 'ast_x', kind: 'icon', name: 'x', mimeType: 'image/png', sizeBytes: 1, sha256: '0'.repeat(64), language: null, url: '/x', createdAt: new Date().toISOString() }],
+  };
+  const r = await importProfileZip(zip([['profile.json', JSON.stringify(profile)]]));
+  assert.equal(r.status, 400);
+  const details = r.body.error.details.join('\n');
+  for (const want of ['assets/ast_x missing', 'theme.primary', 'deprecated', 'unknown asset ast_ghost', 'kiosk.back', 'service Z']) assert.ok(details.includes(want), `${want} in\n${details}`);
+  assert.equal((await globalEffective())['kiosk.template'], 'grid', 'nothing applied');
+  assert.ok(!(await api('GET', '/services')).body.items.some((x) => x.code === 'Z'));
+  assert.equal((await importProfileZip(Buffer.from('not a zip'))).status, 400);
+  assert.equal((await importProfileZip(zip([['profile.json', '{"format":2}']]))).status, 400);
+});
+
+test('demo banks: switching client is data only', async () => {
+  const tv = await display('hall');
+  await tv.type('snapshot');
+  const a = await fetch(`${srv.url}/api/v1/_mock/profile/bankA`, { method: 'POST' });
+  assert.equal(a.status, 200, await a.text());
+  let s = (await tv.type('settings.changed')).data.effective;
+  assert.equal(s['brand.name'].fr, 'Banque Démo A');
+  const logoA = s['brand.logo'];
+  assert.ok((await api('GET', `/assets/${logoA}`)).status === 200);
+
+  assert.equal((await fetch(`${srv.url}/api/v1/_mock/profile/bankB`, { method: 'POST' })).status, 200);
+  s = (await tv.type('settings.changed')).data.effective;
+  assert.equal(s['brand.name'].fr, 'Banque Démo B');
+  assert.equal(s['theme.primary'], '#00695C');
+  assert.equal(s['display.primaryColor'], '#00695C', 'the current TV build follows too');
+  assert.notEqual(s['brand.logo'], logoA);
+  assert.equal((await tv.type('texts.changed')).data.effective['tv.nowServing'].fr, 'Votre tour');
+  assert.equal((await fetch(`${srv.url}/api/v1/_mock/profile/nope`, { method: 'POST' })).status, 404);
+  tv.close();
 });
 
 // ------------------------------------------------------------------ load

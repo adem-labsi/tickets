@@ -222,9 +222,9 @@ export class Store extends EventEmitter {
   }
 
   /** For settings of type asset: the id must exist and be of an allowed kind */
-  checkAssetRef(def, value) {
+  checkAssetRef(def, value, assets = this.assets) {
     if (def.type !== 'asset') return null;
-    const a = this.assets.get(value);
+    const a = assets.get(value);
     if (!a) return `${def.key}: unknown asset ${value}`;
     if (!def.assetKinds.includes(a.kind)) return `${def.key}: asset ${value} is a ${a.kind}, expected ${def.assetKinds.join(' or ')}`;
     if (def.assetLanguage && a.language !== def.assetLanguage) return `${def.key}: asset ${value} speaks ${a.language}, expected ${def.assetLanguage}`;
@@ -280,20 +280,24 @@ export class Store extends EventEmitter {
   }
 
   // ------------------------------------------------------------------ assets
-  /** Validate and store an asset. Pure data in, no HTTP. Returns the Asset. */
-  addAsset({ id = newId('ast'), kind, name, buffer, language = null }) {
+  /** Validate an asset file for a kind. Throws ApiError; returns { mimeType, language }. */
+  checkAsset(kind, buffer, language = null) {
     if (!ASSET_MIME[kind]) throw bad(`unknown asset kind ${kind}`);
     if (buffer.length > MAX_ASSET) throw new ApiError(413, 'too_large', 'file exceeds 20 MB');
     const mimeType = sniffMime(buffer);
     if (!ASSET_MIME[kind].includes(mimeType)) throw new ApiError(415, 'unsupported_media', `${kind} must be ${ASSET_MIME[kind].join(' or ')}`);
-    if (kind === 'voicePack') {
-      if (!['fr', 'en', 'ar'].includes(language)) throw bad('language (fr, en or ar) is required for a voice pack');
-      const errors = checkVoicePack(buffer, language);
-      if (errors.length) throw bad('invalid voice pack', errors);
-    } else language = null;
+    if (kind !== 'voicePack') return { mimeType, language: null };
+    if (!['fr', 'en', 'ar'].includes(language)) throw bad('language (fr, en or ar) is required for a voice pack');
+    const errors = checkVoicePack(buffer, language);
+    if (errors.length) throw bad('invalid voice pack', errors);
+    return { mimeType, language };
+  }
+  /** Validate and store an asset. Pure data in, no HTTP. Returns the Asset. */
+  addAsset({ id = newId('ast'), kind, name, buffer, language = null }) {
+    const checked = this.checkAsset(kind, buffer, language);
     const asset = {
-      id, kind, name: (name || kind).slice(0, 120), mimeType, sizeBytes: buffer.length,
-      sha256: createHash('sha256').update(buffer).digest('hex'), language,
+      id, kind, name: (name || kind).slice(0, 120), mimeType: checked.mimeType, sizeBytes: buffer.length,
+      sha256: createHash('sha256').update(buffer).digest('hex'), language: checked.language,
       url: `/api/v1/assets/${id}/file`, createdAt: iso(Date.now()),
     };
     this.assets.set(id, asset);

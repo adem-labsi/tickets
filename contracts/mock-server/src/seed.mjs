@@ -1,6 +1,8 @@
-// Seed data that needs more than plain objects: ad files, displays, history.
+// Seed data that needs more than plain objects: ad files, displays, history,
+// and the demo client profiles.
 import { deflateSync, crc32 } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { zip } from './zip.mjs';
 
 /** Solid-color PNG with a lighter band, so a display can visibly switch between ads. */
 export function makePng(width, height, [r, g, b]) {
@@ -78,7 +80,7 @@ const SERVICES = [
 
 export function seed(store, { historyDays = 14 } = {}) {
   // ---------------------------------------------------------------- bank-wide
-  SERVICES.forEach(([id, code, fr, en, ar, color], i) => store.services.set(id, { id, code, name: { fr, en, ar }, active: true, sortOrder: i, color }));
+  SERVICES.forEach(([id, code, fr, en, ar, color], i) => store.services.set(id, { id, code, name: { fr, en, ar }, active: true, sortOrder: i, color, icon: null }));
   const pc = (id, fr, en, ar, weight) => store.priorityCategories.set(id, { id, name: { fr, en, ar }, weight, active: true });
   pc('prio_senior', 'Personnes âgées', 'Seniors', 'كبار السن', 2);
   pc('prio_disabled', 'Personnes à mobilité réduite', 'Reduced mobility', 'ذوو الاحتياجات الخاصة', 3);
@@ -188,4 +190,58 @@ function seedHistory(branch, { historyDays, seed, volume, mix }) {
     }
   }
   branch.history.sort((a, b) => a.issuedAt - b.issuedAt);
+}
+
+// ---------------------------------------------------------------- demo client profiles
+// Two made-up banks, to show that switching client is data only:
+//   curl -X POST localhost:8080/api/v1/_mock/profile/bankA
+const svgLogo = (initials, fg, bg) =>
+  Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80"><rect width="240" height="80" rx="12" fill="${bg}"/><text x="120" y="54" font-family="sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="${fg}">${initials}</text></svg>`);
+const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+
+export const DEMO_PROFILES = {
+  bankA: {
+    name: { fr: 'Banque Démo A', en: 'Demo Bank A', ar: 'البنك التجريبي أ' },
+    initials: 'BDA',
+    theme: { primary: '#0B3D91', accent: '#F2A900', background: '#061E48', surface: '#0E2F66', text: '#FFFFFF', textOnPrimary: '#FFFFFF', textOnAccent: '#1A1A1A' },
+    kiosk: { template: 'grid', languages: ['ar', 'fr'], welcome: { fr: 'Bienvenue à la Banque Démo A', en: 'Welcome to Demo Bank A', ar: 'مرحبا بكم في البنك التجريبي أ' } },
+    nowServing: null,
+  },
+  bankB: {
+    name: { fr: 'Banque Démo B', en: 'Demo Bank B', ar: 'البنك التجريبي ب' },
+    initials: 'BDB',
+    theme: { primary: '#00695C', accent: '#FFFFFF', background: '#F4F7F6', surface: '#FFFFFF', text: '#12302B', textOnPrimary: '#FFFFFF', textOnAccent: '#00695C' },
+    kiosk: { template: 'largeButtons', languages: ['fr', 'ar', 'en'], welcome: { fr: 'Bonjour !', en: 'Hello!', ar: 'أهلا وسهلا' } },
+    nowServing: { fr: 'Votre tour', en: 'Your turn', ar: 'دوركم' },
+  },
+};
+
+/** Build a demo profile zip, exactly as GET /client-profile/export would */
+export function demoProfile(key) {
+  const d = DEMO_PROFILES[key];
+  const files = [];
+  const assets = [];
+  const asset = (id, kind, name, buffer) => {
+    const mimeType = buffer[0] === 0x89 ? 'image/png' : 'image/svg+xml';
+    assets.push({ id, kind, name, mimeType, sizeBytes: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex'), language: null, url: `/api/v1/assets/${id}/file`, createdAt: new Date().toISOString() });
+    files.push([`assets/${id}`, buffer]);
+    return id;
+  };
+  const logo = asset(`ast_${key}_logo`, 'logo', `${d.initials} logo`, svgLogo(d.initials, d.theme.primary, '#FFFFFF'));
+  const mono = asset(`ast_${key}_mono`, 'logoMono', `${d.initials} logo (light)`, svgLogo(d.initials, '#FFFFFF', d.theme.primary));
+  const bg = asset(`ast_${key}_bg`, 'background', `${d.initials} background`, makePng(320, 180, hex(d.theme.background)));
+  const settings = {
+    'brand.name': d.name,
+    'brand.logo': logo,
+    'brand.logoMono': mono,
+    'brand.background': bg,
+    ...Object.fromEntries(Object.entries(d.theme).map(([k, v]) => [`theme.${k}`, v])),
+    'kiosk.template': d.kiosk.template,
+    'kiosk.languages': d.kiosk.languages,
+    'kiosk.welcomeText': d.kiosk.welcome,
+  };
+  const texts = d.nowServing ? { 'tv.nowServing': d.nowServing } : {};
+  const services = SERVICES.map(([, code, fr, en, ar, color], i) => ({ code, name: { fr, en, ar }, active: true, sortOrder: i, color, icon: null }));
+  const profile = { format: 1, exportedAt: new Date().toISOString(), settings, texts, services, assets };
+  return zip([['profile.json', JSON.stringify(profile, null, 2)], ...files]);
 }

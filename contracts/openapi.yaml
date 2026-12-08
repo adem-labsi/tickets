@@ -1102,6 +1102,51 @@ paths:
         '304': { description: Not modified }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- client profile (whole branding in one file)
+  /client-profile/export:
+    get:
+      tags: [assets]
+      summary: Download the bank's configuration as one zip (bank_admin+)
+      description: |
+        `profile.json` (see `ClientProfile`) plus `assets/<asset id>` for each
+        asset. Used to prepare a client once and install it anywhere, offline.
+      responses:
+        '200':
+          description: Zip file
+          headers:
+            Content-Disposition: { schema: { type: string }, description: 'attachment; filename="client-profile-YYYY-MM-DD.zip"' }
+          content: { application/zip: { schema: { type: string, format: binary } } }
+  /client-profile/import:
+    post:
+      tags: [assets]
+      summary: Load a client profile zip (bank_admin+)
+      description: |
+        Everything is validated first (same rules as PATCH /settings,
+        PATCH /texts, POST /assets and services); on any error nothing
+        changes and `details` lists the problems. With `dryRun=true` the
+        server only returns the changes it would make, so the admin can
+        review them. On success emits assets.changed, settings.changed and
+        texts.changed to every branch.
+      parameters:
+        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Applied, or what would be applied (dryRun)
+          content:
+            application/json:
+              schema: { $ref: './models.schema.json#/$defs/ClientProfileImportResult' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+
   # ---------------------------------------------------------------- stats
   /stats/summary:
     get:
