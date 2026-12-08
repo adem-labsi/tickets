@@ -10,6 +10,7 @@ class TestConfig : public QObject
 {
     Q_OBJECT
     QTemporaryDir tmp;
+    int confCount = 0;
 
     QString write(const QString &name, const QByteArray &content)
     {
@@ -21,7 +22,9 @@ class TestConfig : public QObject
     }
     QString conf(const QString &dataDir, const QByteArray &extra = {})
     {
-        return write(QStringLiteral("tv.conf"), "[server]\nurl=http://10.0.0.5:8080\nbranchId=br_central\n"
+        // A new file each time: QSettings caches a file by path and can miss a rewrite
+        // of the same size made within the same second.
+        return write(QStringLiteral("tv-%1.conf").arg(++confCount), "[server]\nurl=http://10.0.0.5:8080\nbranchId=br_central\n"
                                                 "[paths]\ndataDir=" + dataDir.toUtf8() + "\n" + extra);
     }
 
