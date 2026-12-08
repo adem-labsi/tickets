@@ -63,8 +63,7 @@ in-target update-initramfs -u || true
 if cp -r /cdrom/cage/ /target/tmp/; then
     in-target sh -c '
         # Kiosk user for cage: no password (locked), no sudo.
-        # Group lp: write access to USB printers (/dev/usb/lpN).
-        useradd -m -s /bin/bash -G lp kiosk &&
+        useradd -m -s /bin/bash kiosk &&
         cp /tmp/cage/cage@.service /etc/systemd/system/ &&
         cp /tmp/cage/pam-cage /etc/pam.d/cage &&
         systemctl enable cage@tty1.service &&

@@ -13,13 +13,10 @@
 #include <QVBoxLayout>
 
 #include "config.h"
-#include "ticketprinter.h"
 
-SetupWizard::SetupWizard(TicketPrinter *printer, QWidget *parent)
+SetupWizard::SetupWizard(QWidget *parent)
     : QWidget(parent)
-    , m_printer(printer)
     , m_ipLabel(new QLabel)
-    , m_printerLabel(new QLabel)
     , m_screensLabel(new QLabel)
 {
     auto *title = new QLabel(tr("Setup"));
@@ -45,12 +42,6 @@ SetupWizard::SetupWizard(TicketPrinter *printer, QWidget *parent)
     auto *screensBox = new QGroupBox(tr("Connected screens"));
     (new QVBoxLayout(screensBox))->addWidget(m_screensLabel);
 
-    // Printer: updates when it is plugged / unplugged (TicketPrinter::statusChanged)
-    auto *printerBox = new QGroupBox(tr("Printer"));
-    auto *printerForm = new QFormLayout(printerBox);
-    printerForm->addRow(tr("USB"), m_printerLabel);
-    connect(m_printer, &TicketPrinter::statusChanged, this, &SetupWizard::refreshPrinter);
-
     auto *startButton = new QPushButton(tr("Start Ticket Reservation"));
     startButton->setMinimumHeight(60);
     connect(startButton, &QPushButton::clicked, this, &SetupWizard::finished);
@@ -60,7 +51,6 @@ SetupWizard::SetupWizard(TicketPrinter *printer, QWidget *parent)
     layout->addWidget(ipBox);
     layout->addWidget(appsBox);
     layout->addWidget(screensBox);
-    layout->addWidget(printerBox);
     layout->addStretch();
     layout->addWidget(startButton);
 
@@ -78,17 +68,6 @@ SetupWizard::SetupWizard(TicketPrinter *printer, QWidget *parent)
     refreshIpAddresses();
     refreshScreens();
     checkApps();
-    refreshPrinter();
-}
-
-void SetupWizard::refreshPrinter()
-{
-    const QString green = QStringLiteral("color: green; font-weight: bold;");
-    const QString red = QStringLiteral("color: red; font-weight: bold;");
-
-    const QString device = m_printer->device();
-    m_printerLabel->setText(device.isEmpty() ? tr("Not detected") : tr("Detected (%1)").arg(device));
-    m_printerLabel->setStyleSheet(device.isEmpty() ? red : green);
 }
 
 void SetupWizard::refreshIpAddresses()
