@@ -119,3 +119,47 @@ textarea[aria-invalid='true'] {
 .icon-dir:dir(rtl) {
   transform: scaleX(-1);
 }
+
+/* Page toolbar: intro text on one side, the main action on the other. */
+.page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 0.75rem;
+}
+.page-bar p {
+  margin: 0;
+}
+
+/* A checkbox with its label on the same line. */
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block-end: 0.6rem;
+}
+
+.alert-error {
+  color: var(--danger);
+  background: var(--danger-bg);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+}
+
+/* Yes/no and status chips in tables. */
+.chip {
+  display: inline-block;
+  padding-inline: 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: var(--surface-2);
+}
+.chip.on {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.chip.off {
+  background: var(--warning-bg);
+  color: var(--warning);
+}

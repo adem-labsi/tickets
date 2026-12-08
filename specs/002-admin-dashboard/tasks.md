@@ -115,18 +115,18 @@ fixtures that every story uses.
 
 **Independent Test**: create a branch, service, priority category, counter and agent; the kiosk snapshot has the new service; the new agent can sign in.
 
-- [ ] T043 [P] [US3] Write `admin/tests/e2e/us03-setup.spec.ts`: create branch, service `E` with three names, priority category, counter serving `E`, agent on that counter; a `kiosk` ws client receives the service; `POST /auth/login` as the new agent succeeds; reuse code `A` → field error; delete service with waiting tickets → deactivate offered; delete open counter → "close it first"; drag services → order saved; bank admin cannot pick `bank_admin`/`superadmin`, superadmin can; own account has no delete
-- [ ] T044 [P] [US3] Client checks per data-model.md `Service.code`, `Service.name`, `Service.icon`, `Counter.number`, `Counter.services`, `User.username`, `User.password`, `User.role`, `User.counter`, `Branch.code`, `Branch.timezone` (dm §4) in `admin/src/lib/setup/validate.ts` + test `admin/tests/unit/setup-validate.test.ts`
-- [ ] T045 [P] [US3] Reorder helper (new `sortOrder` values, only changed items patched) in `admin/src/lib/setup/reorder.ts` + test `admin/tests/unit/reorder.test.ts`; `SortableList` (native drag and drop + up/down buttons) in `admin/src/lib/ui/SortableList.svelte` (R18)
-- [ ] T046 [P] [US3] `I18nTextInput` (fr/en/ar inputs, `ar` with `dir="rtl" lang="ar"`) in `admin/src/lib/ui/I18nTextInput.svelte`; `AssetPicker` filtered by kind in `admin/src/lib/ui/AssetPicker.svelte`
-- [ ] T047 [US3] Setup section layout with tabs in `admin/src/routes/setup/+layout.svelte`
-- [ ] T048 [P] [US3] Branches page (`GET/POST /branches`, `PATCH /branches/{id}`, timezone from `Intl.supportedValuesOf('timeZone')`) in `admin/src/routes/setup/branches/+page.svelte`
-- [ ] T049 [P] [US3] Services page (list in `sortOrder`, form with code, names, colour, icon, active, reorder, delete with `service_has_waiting_tickets` → offer deactivate) in `admin/src/routes/setup/services/+page.svelte`
-- [ ] T050 [P] [US3] Priority categories page (names, weight, active, delete) in `admin/src/routes/setup/priorities/+page.svelte`
-- [ ] T051 [P] [US3] Counters page per selected branch (number, name, services, active; delete `counter_open` → "close it first") in `admin/src/routes/setup/counters/+page.svelte`
-- [ ] T052 [P] [US3] Users page (name, username, role list filtered by `user.grantAdmin`, password on create / reset, branches, counter picker limited to the user's branches, no delete for self, `duplicate_username`) in `admin/src/routes/setup/users/+page.svelte`
-- [ ] T053 [US3] Map server `validation_failed` issues and `duplicate_*` codes onto form fields (shared helper `admin/src/lib/api/fieldErrors.ts` + test `admin/tests/unit/fieldErrors.test.ts`); add US3 strings; extend role matrix with setup actions
-- [ ] T054 [US3] Run checks and e2e `us03`; commit and push (end of US3)
+- [X] T043 [P] [US3] Write `admin/tests/e2e/us03-setup.spec.ts`: create branch, service `E` with three names, priority category, counter serving `E`, agent on that counter; a `kiosk` ws client receives the service; `POST /auth/login` as the new agent succeeds; reuse code `A` → field error; delete service with waiting tickets → deactivate offered; delete open counter → "close it first"; drag services → order saved; bank admin cannot pick `bank_admin`/`superadmin`, superadmin can; own account has no delete
+- [X] T044 [P] [US3] Client checks per data-model.md `Service.code`, `Service.name`, `Service.icon`, `Counter.number`, `Counter.services`, `User.username`, `User.password`, `User.role`, `User.counter`, `Branch.code`, `Branch.timezone` (dm §4) in `admin/src/lib/setup/validate.ts` + test `admin/tests/unit/setup-validate.test.ts`
+- [X] T045 [P] [US3] Reorder helper (new `sortOrder` values, only changed items patched) in `admin/src/lib/setup/reorder.ts` + test `admin/tests/unit/reorder.test.ts`; `SortableList` (native drag and drop + up/down buttons) in `admin/src/lib/ui/SortableList.svelte` (R18)
+- [X] T046 [P] [US3] `I18nTextInput` (fr/en/ar inputs, `ar` with `dir="rtl" lang="ar"`) in `admin/src/lib/ui/I18nTextInput.svelte`; `AssetPicker` filtered by kind in `admin/src/lib/ui/AssetPicker.svelte`
+- [X] T047 [US3] Setup section layout with tabs in `admin/src/routes/setup/+layout.svelte`
+- [X] T048 [P] [US3] Branches page (`GET/POST /branches`, `PATCH /branches/{id}`, timezone from `Intl.supportedValuesOf('timeZone')`) in `admin/src/routes/setup/branches/+page.svelte`
+- [X] T049 [P] [US3] Services page (list in `sortOrder`, form with code, names, colour, icon, active, reorder, delete with `service_has_waiting_tickets` → offer deactivate) in `admin/src/routes/setup/services/+page.svelte`
+- [X] T050 [P] [US3] Priority categories page (names, weight, active, delete) in `admin/src/routes/setup/priorities/+page.svelte`
+- [X] T051 [P] [US3] Counters page per selected branch (number, name, services, active; delete `counter_open` → "close it first") in `admin/src/routes/setup/counters/+page.svelte`
+- [X] T052 [P] [US3] Users page (name, username, role list filtered by `user.grantAdmin`, password on create / reset, branches, counter picker limited to the user's branches, no delete for self, `duplicate_username`) in `admin/src/routes/setup/users/+page.svelte`
+- [X] T053 [US3] Map server `validation_failed` issues and `duplicate_*` codes onto form fields (shared helper `admin/src/lib/api/fieldErrors.ts` + test `admin/tests/unit/fieldErrors.test.ts`); add US3 strings; extend role matrix with setup actions
+- [X] T054 [US3] Run checks and e2e `us03`; commit and push (end of US3)
 
 **Checkpoint**: P1 complete: sign in, live branch, bank structure.
 

@@ -25,6 +25,19 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       else await expect(blocked, `${role} ${route}`).toBeVisible();
     }
 
+    // US3: create/edit/delete on every setup page; only a superadmin may grant admin roles.
+    if (can(role, 'setup.edit')) {
+      for (const tab of ['branches', 'services', 'priorities', 'counters', 'users']) {
+        await page.goto(`setup/${tab}?branch=br_central`);
+        await expect(page.getByTestId('setup-new'), `${role} ${tab}`).toBeVisible();
+      }
+      await page.getByTestId('setup-new').click();
+      await expect(page.locator('[data-testid=user-form] select[name=role]')).toBeVisible();
+      const adminRoles = page.locator('[data-testid=user-form] select[name=role] option[value=bank_admin], [data-testid=user-form] select[name=role] option[value=superadmin]');
+      await expect(adminRoles, `${role} grant admin roles`).toHaveCount(can(role, 'user.grantAdmin') ? 2 : 0);
+      await page.keyboard.press('Escape');
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',
