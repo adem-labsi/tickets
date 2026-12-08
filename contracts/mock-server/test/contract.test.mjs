@@ -93,7 +93,7 @@ async function connect(client, { as, branchId = C, displayKey } = {}) {
         }
       }
     } catch (e) {
-      if (e.name !== 'AbortError') throw e;
+      if (e.name !== 'AbortError' && e.message !== 'terminated') throw e; // closed by us, or cut by the server
     }
   })();
   const query = new URLSearchParams({ client, branchId, ...(displayKey && { displayKey }) });
@@ -399,6 +399,17 @@ test('displays auto-register by key, without auth; online while streaming', asyn
   await assert.rejects(other.live(), /403/, 'no access to that branch');
   other.close();
   watcher.close();
+});
+
+test('dropping the streams takes displays offline until they reconnect', async () => {
+  const tv = await display('hall');
+  await tv.live();
+  assert.equal((await (await fetch(`${srv.url}/_mock/drop-streams`, { method: 'POST' })).json()).dropped, 1);
+  await sleep(50);
+  assert.equal((await api('GET', '/displays/dsp_hall', { as: 'manager' })).body.status, 'offline');
+  const again = await display('hall');
+  assert.equal((await again.live()).display.status, 'online');
+  again.close();
 });
 
 test('per-display layout override (floor 1 is calls-only), read again on `displays`', async () => {

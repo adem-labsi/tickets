@@ -137,6 +137,12 @@ export function createHub(store, { log = () => {} } = {}) {
     forgetDisplay(displayId) {
       pending.delete(displayId);
     },
+    /** Cut every open stream, as a network drop would (clients reconnect). */
+    dropStreams() {
+      const n = streams.size;
+      for (const s of [...streams]) s.res.destroy();
+      return n;
+    },
     close() {
       for (const s of streams) s.res.end();
       streams.clear();

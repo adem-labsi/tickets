@@ -214,7 +214,7 @@ export function createApi(store, hub, { mockControls }) {
     const key = q.displayKey?.trim();
     if (!key) throw bad('displayKey', 'required', 'displayKey is required for a display');
     const [other] = store.displayByKey(key);
-    if (other && other.id !== b.id) throw new ApiError(409, 'conflict', 'displayKey already registered in another branch');
+    if (other && other.id !== b.id) throw new ApiError(409, 'display_key_taken', 'displayKey already registered in another branch');
     return [200, hub.live(b, client, { displayKey: key, name: req.headers['x-device-name'], appVersion: req.headers['x-app-version'] })];
   }, { public: true });
   route('GET', '/auth/me', (req, res, p, q, who) => [200, userOut(who.user)]);
@@ -666,6 +666,7 @@ export function createApi(store, hub, { mockControls }) {
     return [200, { closed: true }];
   }, { public: true });
   route('POST', '/_mock/reset', () => [200, mockControls.reset()], { public: true });
+  route('POST', '/_mock/drop-streams', () => [200, { dropped: hub.dropStreams() }], { public: true });
   route('POST', '/_mock/profile/{name}', (req, res, p) => {
     if (!DEMO_PROFILES[p.name]) throw new ApiError(404, 'not_found', `demo profiles: ${Object.keys(DEMO_PROFILES).join(', ')}`);
     return [200, importProfile(store, demoProfile(p.name))];

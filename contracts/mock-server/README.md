@@ -41,6 +41,7 @@ Requires Node 22 or newer. Run `npm run lint:openapi` to lint `openapi.yaml` wit
 | `POST /_mock/burst` | `{"count": 20, "withinSec": 5, "branchId": "br_central"}` |
 | `POST /_mock/close-day?branchId=…` | Runs the end-of-day close (all branches if omitted) |
 | `POST /_mock/reset` | Back to seed data |
+| `POST /_mock/drop-streams` | Cuts every open `/events` stream, as a network drop would; clients reconnect |
 | `POST /_mock/profile/bankA` (or `bankB`) | Imports a demo client profile: name, logos, background, theme, kiosk settings, a text override. Switch between the two to see every client change with no rebuild |
 
 ## Layout

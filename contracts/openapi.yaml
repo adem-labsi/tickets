@@ -127,7 +127,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: displayKey already registered in another branch, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '409': { description: '`display_key_taken`: displayKey already registered in another branch', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
 
   # ---------------------------------------------------------------- auth
   /auth/login:
