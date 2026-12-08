@@ -1,0 +1,47 @@
+TECH:
+* Postgres
+* Golang
+* QT
+    - Wizard
+    - Ticket Reservation
+    - Monitor Preview
+
+* Sveltkit:
+    - Ghuchet
+    - Admin
+
+* Debian 13
+
+
+=====
+TODO:
+=====
+
+[] Debian Minimal ISO Offline Installer
+    [] Manually add packages to ISO
+        [] nginx
+        [] Postgres
+        [] Qt runtime
+        [] openssh-server
+    [] Select install disk
+    [] Install (drivers, apps)
+
+    [] Configure Ethernet IP address
+        [] Default Config
+
+    [] Reboot into Wizard
+
+    [] Wizard
+        [] Connected screens
+        [] Apps status and ports (Golang api, nginx, Database)
+        [] Start Ticket Reservation
+
+[] Ticket Reservation
+    [] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)
+    [] Service Selection
+    [] Printing
+
+=====
+DONE:
+=====
+
