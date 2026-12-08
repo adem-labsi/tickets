@@ -82,6 +82,7 @@ Each bank chooses one, and can override it per service:
 - Definitions are in `settings.json` (80 settings) and served by `GET /settings/schema`. **The dashboard builds its forms from this list.**
 - **Resolution order:** service → branch → global → default.
 - **`audience`** controls who receives a value. **`dependsOn`** hides fields that don't apply.
+- **`variables`** lists the `{tokens}` a text setting may contain (e.g. `ticket.qrContent`: `{ticketId}`, `{number}`, `{branchCode}`, `{serviceCode}`, `{issuedAt}`). Other tokens are rejected (`unknown_variable`).
 - **`PATCH /settings` is atomic.** Sending `null` clears a value at that scope.
 - **Deprecated keys** carry `replacedBy`: they always read the new key's value and cannot be set. `display.primaryColor` / `display.accentColor` now follow `theme.primary` / `theme.accent`.
 - **Per-display overrides:** each display can override `display.*` and `announcement.*` through `layoutOverrides` (not assets, not deprecated keys). Example: the hall screen uses `adsLeft`, the floor-1 screen uses `callsOnly`.

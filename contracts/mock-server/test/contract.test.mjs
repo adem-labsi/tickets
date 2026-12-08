@@ -441,6 +441,17 @@ test('settings validation rejects bad values atomically', async () => {
   assert.deepEqual(issues(await setSettings({ 'hours.weekly': missingDay })).filter(([p]) => p.endsWith('.1') || p.includes('from')), [['hours.weekly.0.0.from', 'invalid_format'], ['hours.weekly.1', 'required']]);
 });
 
+test('QR code content may only use the declared variables', async () => {
+  const def = settingsRegistry.settings.find((d) => d.key === 'ticket.qrContent');
+  assert.deepEqual(def.variables, ['ticketId', 'number', 'branchCode', 'serviceCode', 'issuedAt']);
+  for (const d of settingsRegistry.settings.filter((x) => x.variables)) assert.ok(['string', 'i18nText'].includes(d.type), `${d.key}: variables on a text type only`);
+  assert.equal((await setSettings({ 'ticket.qrContent': 'BQ:{branchCode}-{number}@{issuedAt}' })).status, 200);
+  const r = await setSettings({ 'ticket.qrContent': 'https://bank/{ticketId}?c={customer}&{foo}' });
+  assert.deepEqual(issues(r), [['ticket.qrContent', 'unknown_variable']]);
+  assert.deepEqual(r.body.error.details[0].params, { unknown: ['customer', 'foo'], allowed: def.variables });
+  assert.equal((await api('GET', `/settings?scope=branch&scopeId=${C}`)).body.effective['ticket.qrContent'], 'BQ:{branchCode}-{number}@{issuedAt}', 'nothing saved');
+});
+
 // ------------------------------------------------------------------ hours, numbering, queue rules
 test('opening hours and holidays: kiosk gets branch_closed', async () => {
   const closedAllWeek = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };

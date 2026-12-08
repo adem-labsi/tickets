@@ -752,6 +752,16 @@
             "count"
           ]
         },
+        "variables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z]+$"
+          },
+          "description": "For type string or i18nText: the {name} tokens a value may contain, filled in by the app (e.g. ticket.qrContent: ticketId, number). A value using any other {token} is rejected (unknown_variable). Absent = braces have no meaning."
+        },
         "dependsOn": {
           "type": "object",
           "description": "Show/apply only when another setting has one of these values",

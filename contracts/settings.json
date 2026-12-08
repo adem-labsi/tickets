@@ -1409,9 +1409,16 @@
         "en": "QR code content"
       },
       "description": {
-        "fr": "Texte encodé. Variables : {ticketId} {number} {branchCode} {serviceCode} {issuedAt}.",
-        "en": "Encoded text. Variables: {ticketId} {number} {branchCode} {serviceCode} {issuedAt}."
-      }
+        "fr": "Texte encodé dans le QR code. Les variables entre accolades sont remplacées à l'impression.",
+        "en": "Text encoded in the QR code. Variables in braces are filled in when printing."
+      },
+      "variables": [
+        "ticketId",
+        "number",
+        "branchCode",
+        "serviceCode",
+        "issuedAt"
+      ]
     },
     {
       "key": "hours.weekly",

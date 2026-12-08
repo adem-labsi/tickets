@@ -95,6 +95,21 @@ export const validateSettingsRegistry = () => check('settings.schema.json', sett
 /** Validate the UI text catalog file itself */
 export const validateStringsCatalog = () => check('strings.schema.json', stringsCatalog);
 
+/** {name} tokens of a string, without braces, in order of appearance */
+const tokens = (text) => [...text.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]);
+/** ValidationIssue[] for {tokens} not listed in def.variables (string / i18nText settings) */
+function checkVariables(def, value, path) {
+  if (!def.variables) return [];
+  const texts = typeof value === 'string' ? [['', value]] : Object.entries(value);
+  const out = [];
+  for (const [lang, text] of texts) {
+    const unknown = [...new Set(tokens(text).filter((t) => !def.variables.includes(t)))];
+    const at = lang ? `${path}.${lang}` : path;
+    if (unknown.length) out.push(issue(at, 'unknown_variable', `${at}: unknown variable(s) ${unknown.map((u) => `{${u}}`).join(' ')}`, { unknown, allowed: def.variables }));
+  }
+  return out;
+}
+
 /** {placeholders} used in a text, sorted */
 export const placeholders = (text) => [...new Set(text.match(/\{[a-zA-Z]+\}/g) ?? [])].sort();
 
@@ -135,7 +150,7 @@ export function checkSettingValue(def, value, prefix = '') {
       return [];
     }
     case 'string':
-      return typeof value === 'string' ? [] : one('invalid_type', 'expected string', { expected: 'string' });
+      return typeof value === 'string' ? checkVariables(def, value, path) : one('invalid_type', 'expected string', { expected: 'string' });
     case 'enum': {
       const allowed = def.options.map((o) => o.value);
       return allowed.includes(value) ? [] : one('not_in_options', `must be one of ${allowed.join(', ')}`, { allowed });
@@ -147,8 +162,10 @@ export function checkSettingValue(def, value, prefix = '') {
       if (new Set(value).size !== value.length) return one('duplicate_item', 'duplicate values');
       return value.every((v) => allowed.includes(v)) ? [] : one('not_in_options', 'contains unknown value', { allowed });
     }
-    case 'i18nText':
-      return validateModel('I18nText', value, path).issues;
+    case 'i18nText': {
+      const r = validateModel('I18nText', value, path);
+      return r.ok ? checkVariables(def, value, path) : r.issues;
+    }
     case 'color':
       return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value) ? [] : one('invalid_format', 'expected #RRGGBB', { format: 'color' });
     case 'time':
