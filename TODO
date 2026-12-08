@@ -28,17 +28,91 @@ TODO:
     [X] Configure Ethernet IP address
         [X] Default Config
 
-    [] Reboot into Wizard
+    [x] Reboot into Wizard
 
-    [] Wizard
-        [] Connected screens
-        [] Apps status and ports (Golang api, nginx, Database)
-        [] Start Ticket Reservation
+    [x] Wizard
+        [x] Connected screens
+        [x] Apps status and ports (Golang api, nginx, Database)
+        [x] Start Ticket Reservation
 
-[] Ticket Reservation
-    [] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)
-    [] Service Selection
+[x] Ticket Reservation
+    [x] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)
+    [x] Service Selection
     [] Printing
+
+[] Golang API
+    [x] Base setup (net/http server on :8080, Postgres connection, docker-compose for dev)
+    [x] Database schema
+        [x] services (id, prefix, label, active, created_at)
+        [x] tickets (id, service_id, number, issued_on, status, counter, created_at, called_at, finished_at)
+        [x] Unique (service_id, number, day) so a ticket number is never issued twice
+
+    [x] Auth
+        [x] users table (id, username, password_hash, role admin/guichet, active, created_at)
+        [x] sessions table (token hash, user_id, expires_at), random token, passwords hashed with PBKDF2 (Go stdlib)
+        [x] POST /auth/login   {username, password} -> {token, expires_at, user}
+        [x] POST /auth/logout  delete current session
+        [x] GET  /auth/me      current user
+        [x] Middleware: Authorization: Bearer <token>, role check (admin / guichet)
+        [x] First admin created on startup from ADMIN_USERNAME / ADMIN_PASSWORD when no users exist
+        [x] Public (no login): kiosk endpoints, Monitor Preview endpoints, /events
+
+    [x] User Management (admin only)
+        [x] GET    /users          list users
+        [x] POST   /users          create (username, password, role)
+        [x] PUT    /users/{id}     update role / active / password (password change logs the user out)
+        [x] DELETE /users/{id}     deactivate + delete sessions
+        [x] Admin can't deactivate or demote themselves
+
+    [] Manage Services (for Admin)
+        [] GET    /services          list active services
+        [] POST   /services          create (validate prefix + label with serializers)
+        [] PUT    /services/{id}     update
+        [] DELETE /services/{id}     soft delete (keep old tickets linked)
+
+    [] Reserve Ticket (for Qt kiosk)
+        [] POST /tickets  {service_id} -> {prefix, number}  (replace GET /ticket/reserve/{id})
+        [] Per-service numbering in one transaction (no duplicate numbers on concurrent requests)
+        [] Decide numbering reset (daily? on restart?)
+
+    [x] Tickets Queue (for Ghuchet, login as guichet or admin)
+        [x] GET   /services                  list active services (public, kiosk uses it too)
+        [x] GET   /services/{id}/queue       today's waiting tickets, oldest first
+        [x] POST  /services/{id}/queue/next  {counter} call next ticket (waiting -> called)
+        [x] POST  /tickets/{id}/recall       call the same ticket again on the monitor
+        [x] PATCH /tickets/{id}              {status: served | skipped}
+
+    [x] Monitor Preview endpoints (public, read only)
+        [x] GET /monitor/tickets   last called tickets today (code, counter, status)
+        [x] GET /monitor/ads       active ads in schedule, ordered, with /media/ url
+
+    [x] Live updates: GET /events (SSE)
+        [x] Postgres triggers NOTIFY on tickets / ads / services changes
+        [x] Go listens (LISTEN) and pushes the table name to every client, clients refetch
+        [x] Monitors connect with ?monitor=<name> so they count as connected
+
+    [x] Apps status + connected monitors in real time (admin)
+        [x] GET /status          snapshot: apps (Go API, PostgreSQL, nginx), connected monitors
+        [x] GET /status/stream   SSE "status" event on connect and on every change
+        [x] Apps checked every 2 s (DB ping, nginx TCP on NGINX_ADDR, default 127.0.0.1:80)
+
+    [] Manage Ads (for Admin, shown on Monitor Preview)
+        [x] Ads table (id, title, file_name, position, active, start_at, end_at)
+        [x] GET    /ads               list ads
+        [x] POST   /ads               upload mp4 (multipart) + create ad
+        [x] PUT    /ads/{id}          update fields, optional new mp4 replaces the old file
+        [x] DELETE /ads/{id}          delete ad + its media file
+        [] Media files (Only mp4)
+            [x] Go saves uploads to a media dir (MEDIA_DIR, default /var/lib/tickets/media), stores only the file name in DB
+            [] nginx location /media/ -> that dir (static, range requests on, long cache headers)
+            [x] Unique file names on upload (uuid.mp4) so cache never serves a stale video
+        [] Monitor Preview plays ads in loop, refreshes when the list changes
+
+    [] Integration
+        [] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
+        [] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
+        [] Only the Go API touches the database, every app goes through the API
+        [] systemd unit + add binary to the ISO
 
 =====
 DONE:
