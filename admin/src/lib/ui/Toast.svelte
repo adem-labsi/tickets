@@ -14,8 +14,9 @@
 
 <style>
   .host {
+    /* Top corner, under the header: at the bottom it covered the sticky Save bar. */
     position: fixed;
-    inset-block-end: 1rem;
+    inset-block-start: 4rem;
     inset-inline-end: 1rem;
     display: flex;
     flex-direction: column;
