@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Debian trixie: `sudo apt install cmake g++ qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev qt6-svg-dev`
+- Debian trixie: `sudo apt install cmake g++ qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev`
   (other distros: Qt ≥ 6.8 with the same modules, CMake ≥ 3.21)
 - Node ≥ 22 for the mock: `cd contracts/mock-server && npm install`
 

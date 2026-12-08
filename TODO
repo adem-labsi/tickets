@@ -10,7 +10,7 @@ TECH:
     - Ghuchet
     - Admin                (rania018)
 
-* TV display "Monitor Preview" (Qt Quick, rania018)
+* TV display "Monitor Preview" (Qt Quick, rania018): tv-display/, spec 001
 * API contract + mock server: contracts/ (rania018)
 
 * Debian 13
@@ -38,6 +38,12 @@ TODO:
         [] Connected screens
         [] Apps status and ports (Golang api, nginx, Database)
         [] Start Ticket Reservation
+
+[] TV display (tv-display/, specs/001-tv-display)
+    [x] Calls, announcements, ads, settings, offline, remote commands
+    [x] Tests: unit (QtTest) + integration against the mock server
+    [] Final voice recordings (ar/fr/en)
+    [] Check on the real hardware (HDMI sound, video ads, 7-day soak)
 
 [] Ticket Reservation
     [] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)

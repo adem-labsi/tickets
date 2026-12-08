@@ -58,7 +58,10 @@ Command-line values override the file. `--config` defaults to `/etc/bank-queue/t
 
 ```
 bq.tv.net:   connecting <url>
-bq.tv.net:   online, snapshot lastEventId=<n>
+bq.tv.net:   online, snapshot lastEventId=<n> layout=<layout>
+bq.tv.state: loaded last state lastEventId=<n>
+bq.tv.state: settings applied layout=<layout>
+bq.tv.state: day closed <date>
 bq.tv.net:   offline (<reason>), retry in <ms> ms
 bq.tv.state: call <number> counter <n> (recall=<bool>)
 bq.tv.state: event <type> id=<n> ignored (old)
