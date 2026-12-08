@@ -942,7 +942,7 @@ export class Branch {
     if (!d) {
       d = {
         id: newId('dsp'), branchId: this.id, key, name: name || 'Nouvel écran', location: '',
-        status: 'offline', lastSeenAt: null, playlistId: this.playlists.keys().next().value ?? null, layoutOverrides: {}, appVersion: appVersion ?? null,
+        status: 'offline', lastSeenAt: null, playlistId: this.playlists.keys().next().value ?? null, layoutOverrides: {}, appVersion: appVersion ?? null, isNew: true,
       };
       this.displays.set(d.id, d);
       this.audit(null, 'display.register', 'display', d.id, null, { key, name: d.name });

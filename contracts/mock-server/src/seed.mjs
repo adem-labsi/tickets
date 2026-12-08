@@ -129,7 +129,7 @@ export function seed(store, { historyDays = 14 } = {}) {
     });
   }
   const display = (b, id, key, name, location, playlistId) =>
-    b.displays.set(id, { id, branchId: b.id, key, name, location, status: 'offline', lastSeenAt: null, playlistId, layoutOverrides: {}, appVersion: null });
+    b.displays.set(id, { id, branchId: b.id, key, name, location, status: 'offline', lastSeenAt: null, playlistId, layoutOverrides: {}, appVersion: null, isNew: false });
   display(central, 'dsp_hall', DEV_DISPLAYS.hall.key, 'Écran hall', 'Hall principal', 'pl_c_default');
   display(central, 'dsp_floor1', DEV_DISPLAYS.floor1.key, 'Écran étage 1', 'Étage 1 — crédits', 'pl_c_default');
   display(east, 'dsp_east', DEV_DISPLAYS.east.key, 'Écran hall Est', 'Hall', 'pl_e_default');

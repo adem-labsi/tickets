@@ -130,7 +130,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 | Client | How |
 |---|---|
 | Dashboard, guichet (SPA) | `POST /auth/login` sets the `bq_session` cookie (HttpOnly). The WebSocket sends the cookie automatically. |
-| TV display (Qt) | **No auth.** Connects with `?client=display&branchId=…&displayKey=…`. An unknown key **auto-registers** a new display, which the admin then names and assigns a playlist in the dashboard. Optional headers: `X-Device-Name`, `X-App-Version`. |
+| TV display (Qt) | **No auth.** Connects with `?client=display&branchId=…&displayKey=…`. An unknown key **auto-registers** a new display (`isNew: true`), which the admin then names and assigns a playlist in the dashboard; the first edit clears `isNew`. Optional headers: `X-Device-Name`, `X-App-Version`. |
 | Kiosk (Qt) | **No auth.** `POST /tickets` with `branchId`; reads services, queues and branch status. |
 
 > No auth for devices was the decision, because the devices sit on the branch LAN. The consequence is that **any machine on that LAN can issue tickets and read the queues.** No personal data is exposed. If a bank objects, restrict device endpoints by IP in nginx; the API shape doesn't change.

@@ -290,6 +290,14 @@ test('displays auto-register by key, without auth', async () => {
   const again = await connect('display', { displayKey: key });
   assert.equal((await again.type('snapshot')).data.display.id, snap.data.display.id, 'same key → same display');
   again.close();
+  const id = snap.data.display.id;
+  assert.equal(snap.data.display.isNew, true, 'auto-registered displays are new');
+  const list = (await api('GET', `/displays?branchId=${C}`, { as: 'manager' })).body.items;
+  assert.deepEqual(list.filter((x) => x.isNew).map((x) => x.id), [id], 'seeded displays are not new');
+  const named = await api('PATCH', `/displays/${id}`, { as: 'manager', body: { name: 'Écran accueil', isNew: true } });
+  assert.equal(named.status, 400, 'isNew is read-only');
+  const renamed = await api('PATCH', `/displays/${id}`, { as: 'manager', body: { name: 'Écran accueil' } });
+  assert.equal(renamed.body.isNew, false, 'the first edit clears isNew');
   await assert.rejects(connect('display', { branchId: E, displayKey: key }), /409/, 'key already used in another branch');
   await assert.rejects(connect('dashboard', { branchId: C }), /401/, 'dashboard still needs login');
   await assert.rejects(connect('dashboard', { as: 'manager', branchId: E }), /403/, 'no access to that branch');

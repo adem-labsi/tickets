@@ -1471,7 +1471,8 @@
         "layoutOverrides",
         "appVersion",
         "branchId",
-        "key"
+        "key",
+        "isNew"
       ],
       "properties": {
         "id": {
@@ -1505,6 +1506,10 @@
             "string",
             "null"
           ]
+        },
+        "isNew": {
+          "type": "boolean",
+          "description": "true when the server auto-registered this display and no one has edited it yet; the first successful PATCH /displays/{id} sets it to false. Dashboards list new displays so staff can name them. Read-only."
         },
         "key": {
           "type": "string",

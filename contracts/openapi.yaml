@@ -856,6 +856,7 @@ paths:
       tags: [displays]
       summary: Rename / assign playlist / per-display layout (branch_manager+)
       description: |
+        The first successful PATCH sets `isNew` to false.
         `layoutOverrides` may only contain settings whose audience includes
         `display` (e.g. `display.layout`), except asset settings and deprecated
         keys. Values are validated like PATCH /settings. Emits playlist.changed when

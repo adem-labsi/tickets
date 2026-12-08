@@ -446,7 +446,7 @@ export function createApi(store, hub, { mockControls }) {
     }
     if (errors.length) throw invalid('invalid display', errors);
     const before = { ...d };
-    Object.assign(d, body);
+    Object.assign(d, body, { isNew: false });
     b.audit(uid(who), 'display.update', 'display', d.id, before, d);
     if ('playlistId' in body) b.notifyPlaylist(d.id);
     if ('layoutOverrides' in body) hub.refreshDisplay(d.id);
