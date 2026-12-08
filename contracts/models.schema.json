@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bank-queue.local/contracts/models.schema.json",
   "title": "Bank Queue domain models",
-  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and ws-events.schema.json (WebSocket). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
+  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
   "$defs": {
     "Id": {
       "type": "string",
@@ -716,7 +716,7 @@
           "items": {
             "$ref": "#/$defs/SettingAudience"
           },
-          "description": "Which clients receive this value in snapshots/settings.changed"
+          "description": "Which clients receive this value in GET /live"
         },
         "group": {
           "type": "string"
@@ -1045,7 +1045,7 @@
         },
         "url": {
           "type": "string",
-          "description": "Relative URL of the file, e.g. /api/v1/ads/{id}/file"
+          "description": "Relative URL of the file, e.g. /ads/{id}/file"
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -1202,7 +1202,7 @@
       "additionalProperties": false
     },
     "ResolvedPlaylist": {
-      "description": "What a display receives: items with the full ad object so it can download and cache. The display evaluates weight and schedule itself (using server time from the snapshot/pong), so it keeps playing correctly while offline.",
+      "description": "What a display receives: items with the full ad object so it can download and cache. The display evaluates weight and schedule itself (using server time from GET /live), so it keeps playing correctly while offline.",
       "type": "object",
       "required": [
         "id",
@@ -1379,7 +1379,7 @@
         },
         "url": {
           "type": "string",
-          "description": "Relative URL of the file, e.g. /api/v1/assets/{id}/file"
+          "description": "Relative URL of the file, e.g. /assets/{id}/file"
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"

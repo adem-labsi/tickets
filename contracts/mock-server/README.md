@@ -1,14 +1,14 @@
 # Mock server
 
-An in-memory implementation of the contract in `..` (REST + WebSocket). It also runs a simulator that plays a bank day. Use it to build the dashboard and the TV display before the Go backend exists.
+An in-memory implementation of the contract in `..` (REST + Server-Sent Events, paths and login as in the Go API). It also runs a simulator that plays a bank day. Use it to build the dashboard and the TV display before the Go backend exists.
 
 ```bash
 npm install
 npm start                 # http://localhost:8080, simulator on at x10 speed
 npm start -- --no-sim     # nothing happens unless you call the API
 npm start -- --speed 60   # faster simulated day
-npm test                  # 48 contract tests (every WS message and error body is schema-validated)
-npm run tail -- display   # print live events as a display sees them (or: dashboard, kiosk; --branch br_east)
+npm test                  # 52 contract tests (every /live answer and error body is schema-validated)
+npm run tail -- display   # print /events and what each /live read brings, as a display sees it (or: dashboard, kiosk; --branch br_east)
 npm run burst -- 20 5     # 20 calls within 5 s: tests the display's announcement queue
 ```
 
@@ -18,9 +18,9 @@ Requires Node 22 or newer. Run `npm run lint:openapi` to lint `openapi.yaml` wit
 
 | Who | How |
 |---|---|
-| Users | Password `demo` for all. `super` (the vendor, the only one who can change the bank's look), `admin` (all branches), `manager` and `viewer` (Centrale), `manager2` (Est), `agent1`–`agent5` (Centrale, counters 1–5), `agent6`–`agent7` (Est). |
-| Display | No auth: `ws://localhost:8080/api/v1/ws?client=display&branchId=br_central&displayKey=dev-display-hall`. Any new key auto-registers a display. |
-| Kiosk | No auth: `POST /api/v1/tickets {"branchId":"br_central","serviceId":"svc_cash"}` |
+| Users | `POST /auth/login {"username":"admin","password":"demo"}` gives a token for 12 h; send it as `Authorization: Bearer <token>`. Password `demo` for all. `super` (the vendor, the only one who can change the bank's look), `admin` (all branches), `manager` and `viewer` (Centrale), `manager2` (Est), `agent1`–`agent5` (Centrale, counters 1–5), `agent6`–`agent7` (Est). |
+| Display | No auth: stream `GET /events?monitor=dev-display-hall`, read `GET /live?client=display&branchId=br_central&displayKey=dev-display-hall` on connect and on each event. Any new key auto-registers a display; it is online while its stream is open. |
+| Kiosk | No auth: `POST /tickets {"branchId":"br_central","serviceId":"svc_cash"}` |
 
 ## Seed data
 
@@ -36,12 +36,12 @@ Requires Node 22 or newer. Run `npm run lint:openapi` to lint `openapi.yaml` wit
 
 | Endpoint | Body |
 |---|---|
-| `GET  /api/v1/_mock/info` | Simulator state, branches, dev display keys, users |
-| `POST /api/v1/_mock/sim` | `{"running": true \| false, "speed": 30}` |
-| `POST /api/v1/_mock/burst` | `{"count": 20, "withinSec": 5, "branchId": "br_central"}` |
-| `POST /api/v1/_mock/close-day?branchId=…` | Runs the end-of-day close (all branches if omitted) |
-| `POST /api/v1/_mock/reset` | Back to seed data |
-| `POST /api/v1/_mock/profile/bankA` (or `bankB`) | Imports a demo client profile: name, logos, background, theme, kiosk settings, a text override. Switch between the two to see every client change with no rebuild |
+| `GET  /_mock/info` | Simulator state, branches, dev display keys, users |
+| `POST /_mock/sim` | `{"running": true \| false, "speed": 30}` |
+| `POST /_mock/burst` | `{"count": 20, "withinSec": 5, "branchId": "br_central"}` |
+| `POST /_mock/close-day?branchId=…` | Runs the end-of-day close (all branches if omitted) |
+| `POST /_mock/reset` | Back to seed data |
+| `POST /_mock/profile/bankA` (or `bankB`) | Imports a demo client profile: name, logos, background, theme, kiosk settings, a text override. Switch between the two to see every client change with no rebuild |
 
 ## Layout
 
@@ -52,7 +52,7 @@ src/zip.mjs         tiny ZIP writer/reader (Excel export, voice packs, client pr
 src/profile.mjs     client profile export/import
 src/xlsx.mjs        minimal Excel writer for /stats/export
 src/http.mjs        REST routes, auth, roles
-src/ws.mjs          WebSocket hub (snapshot, event ids, per-branch delivery, display registration)
+src/sse.mjs         /events stream (table names), /live answers, display registration and commands
 src/simulator.mjs   fake customers and agents
 src/seed.mjs        seed data, placeholder PNGs, history, demo client profiles
 test/               contract tests

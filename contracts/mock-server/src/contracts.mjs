@@ -1,5 +1,5 @@
 // Loads the shared contract files and exposes validators.
-// The mock validates every WebSocket message it sends, so a drift between
+// The mock validates every /live answer it sends, so a drift between
 // the mock and the contract is caught immediately.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ export const CONTRACTS_DIR = join(here, '..', '..');
 const readJson = (name) => JSON.parse(readFileSync(join(CONTRACTS_DIR, name), 'utf8'));
 
 export const modelsSchema = readJson('models.schema.json');
-export const wsSchema = readJson('ws-events.schema.json');
+export const eventsSchema = readJson('events.schema.json');
 export const settingsSchema = readJson('settings.schema.json');
 export const settingsRegistry = readJson('settings.json');
 export const stringsSchema = readJson('strings.schema.json');
@@ -22,7 +22,7 @@ export const stringsCatalog = readJson('strings.json');
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true, discriminator: true });
 addFormats(ajv);
 ajv.addSchema(modelsSchema);
-ajv.addSchema(wsSchema);
+ajv.addSchema(eventsSchema);
 ajv.addSchema(settingsSchema);
 ajv.addSchema(stringsSchema);
 
@@ -85,10 +85,10 @@ export function ajvIssues(errors, prefix = '') {
 
 /** Validate a domain object, e.g. validateModel('Ticket', t) */
 export const validateModel = (name, data, prefix = '') => check(`models.schema.json#/$defs/${name}`, data, prefix);
-/** Validate a server→client WebSocket message */
-export const validateServerMessage = (msg) => check('ws-events.schema.json#/$defs/ServerMessage', msg);
-/** Validate a client→server WebSocket message */
-export const validateClientMessage = (msg) => check('ws-events.schema.json#/$defs/ClientMessage', msg);
+/** Validate a GET /live answer */
+export const validateLive = (data) => check('events.schema.json#/$defs/Live', data);
+/** Event names of GET /events (the tables) */
+export const EVENT_NAMES = eventsSchema.$defs.EventName.enum;
 /** Validate the settings registry file itself */
 export const validateSettingsRegistry = () => check('settings.schema.json', settingsRegistry);
 

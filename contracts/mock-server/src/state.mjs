@@ -310,7 +310,7 @@ export class Store extends EventEmitter {
     const asset = {
       id, kind, name: (name || kind).slice(0, 120), mimeType: checked.mimeType, sizeBytes: buffer.length,
       sha256: createHash('sha256').update(buffer).digest('hex'), language: checked.language,
-      url: `/api/v1/assets/${id}/file`, createdAt: iso(Date.now()),
+      url: `/assets/${id}/file`, createdAt: iso(Date.now()),
     };
     this.assets.set(id, asset);
     this.assetFiles.set(id, buffer);

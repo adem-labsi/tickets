@@ -1,10 +1,11 @@
 // REST API of the mock (see ../../openapi.yaml). Tiny router, no framework.
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import busboy from 'busboy';
 import { ApiError, newId, MAX_ASSET, bad, invalid } from './state.mjs';
 import { addAd, DEMO_PROFILES, demoProfile } from './seed.mjs';
 import { buildXlsx } from './xlsx.mjs';
 import { exportProfile, importProfile } from './profile.mjs';
+import { tableOfPath } from './sse.mjs';
 import { settingsRegistry, stringsCatalog, validateModel, checkSettingValue, issue, RANK, settingEditRole, assetEditRole, mayEdit } from './contracts.mjs';
 export const DEMO_PASSWORD = 'demo';
 const MAX_UPLOAD = 500 * 1024 * 1024;
@@ -50,9 +51,6 @@ function validate(model, body) {
 function requireFields(q, ...names) {
   const missing = names.filter((n) => !q[n]);
   if (missing.length) throw invalid(`missing query parameter(s): ${missing.join(', ')}`, missing.map((n) => issue(n, 'required', `${n} is required`)));
-}
-export function parseCookies(header = '') {
-  return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k]) => k).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
 }
 const page = (list, q) => {
   const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
@@ -103,10 +101,20 @@ function sendFile(req, res, buf, { sha256, mimeType }) {
   res.writeHead(200, { ...base, 'content-length': buf.length }).end(buf);
 }
 
-/** Logged-in user from the session cookie, or null. Displays and kiosks are anonymous. */
+/** Session lifetime, as in the Go API. */
+export const SESSION_TTL_MS = 12 * 3600 * 1000;
+/** Token of `Authorization: Bearer <token>`, or ''. */
+const bearerToken = (req) => /^Bearer\s+(\S+)/.exec(req.headers.authorization ?? '')?.[1] ?? '';
+/** Logged-in user from the Bearer token, or null. Displays and kiosks are anonymous. */
 export function sessionUser(store, req) {
-  const sid = parseCookies(req.headers.cookie).bq_session;
-  const user = sid && store.users.get(store.sessions.get(sid));
+  const token = bearerToken(req);
+  const session = token && store.sessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt <= Date.now()) {
+    store.sessions.delete(token);
+    return null;
+  }
+  const user = store.users.get(session.userId);
   return user?.active ? user : null;
 }
 export const canAccessBranch = (user, branchId) => !user.branchIds.length || user.branchIds.includes(branchId);
@@ -177,15 +185,38 @@ export function createApi(store, hub, { mockControls }) {
     const { username, password } = await readJson(req);
     const user = [...store.users.values()].find((u) => u.username === username && u.active);
     if (!user || password !== (user.password ?? DEMO_PASSWORD)) throw new ApiError(401, 'invalid_credentials', 'wrong username or password');
-    const sid = randomUUID();
-    store.sessions.set(sid, user.id);
+    const token = randomBytes(32).toString('hex');
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    store.sessions.set(token, { userId: user.id, expiresAt });
     user.lastLoginAt = new Date().toISOString();
-    send(res, 200, userOut(user), { 'set-cookie': `bq_session=${sid}; HttpOnly; SameSite=Lax; Path=/` });
+    return [200, { token, expires_at: new Date(expiresAt).toISOString(), user: userOut(user) }];
   }, { public: true });
-  route('POST', '/auth/logout', (req, res) => {
-    store.sessions.delete(parseCookies(req.headers.cookie).bq_session);
-    send(res, 204, undefined, { 'set-cookie': 'bq_session=; Max-Age=0; Path=/' });
+  route('POST', '/auth/logout', (req) => {
+    store.sessions.delete(bearerToken(req));
+    return [204];
   });
+
+  // ---------------------------------------------------------------- live updates (as in the Go API)
+  route('GET', '/events', (req, res, p, q) => {
+    const monitor = 'monitor' in q ? q.monitor.trim() : null;
+    if (monitor !== null && (!monitor || monitor.length > 200)) throw bad('monitor', 'invalid_value', 'monitor: the displayKey, 1-200 characters');
+    hub.openStream(req, res, monitor);
+  }, { public: true });
+  route('GET', '/live', (req, res, p, q) => {
+    const client = q.client;
+    if (!['dashboard', 'display', 'kiosk', 'counter'].includes(client)) throw bad('client', 'not_in_options', 'client must be dashboard, display, kiosk or counter', { allowed: ['dashboard', 'display', 'kiosk', 'counter'] });
+    const user = sessionUser(store, req);
+    if (client === 'dashboard' || client === 'counter') {
+      if (!user) throw new ApiError(401, 'unauthorized', 'login required');
+    }
+    const b = branchFor({ user: client === 'dashboard' || client === 'counter' ? user : null }, q.branchId);
+    if (client !== 'display') return [200, hub.live(b, client)];
+    const key = q.displayKey?.trim();
+    if (!key) throw bad('displayKey', 'required', 'displayKey is required for a display');
+    const [other] = store.displayByKey(key);
+    if (other && other.id !== b.id) throw new ApiError(409, 'conflict', 'displayKey already registered in another branch');
+    return [200, hub.live(b, client, { displayKey: key, name: req.headers['x-device-name'], appVersion: req.headers['x-app-version'] })];
+  }, { public: true });
   route('GET', '/auth/me', (req, res, p, q, who) => [200, userOut(who.user)]);
 
   // ---------------------------------------------------------------- branches
@@ -460,13 +491,12 @@ export function createApi(store, hub, { mockControls }) {
     Object.assign(d, body, { isNew: false });
     b.audit(uid(who), 'display.update', 'display', d.id, before, d);
     if ('playlistId' in body) b.notifyPlaylist(d.id);
-    if ('layoutOverrides' in body) hub.refreshDisplay(d.id);
     return [200, d];
   }, { role: 'branch_manager' });
   route('DELETE', '/displays/{displayId}', (req, res, p, q, who) => {
     const [b, d] = owned(who, 'displays', p.displayId, 'display');
     b.displays.delete(d.id);
-    hub.disconnectDisplay(d.id);
+    hub.forgetDisplay(d.id);
     b.audit(uid(who), 'display.delete', 'display', d.id, d, null);
     return [204];
   }, { role: 'branch_manager' });
@@ -653,12 +683,11 @@ export function createApi(store, hub, { mockControls }) {
     if (req.method === 'OPTIONS') {
       return void res.writeHead(204, {
         'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-        'access-control-allow-headers': 'content-type,range,if-none-match',
+        'access-control-allow-headers': 'authorization,content-type,range,if-none-match,x-device-name,x-app-version',
         'access-control-max-age': '600',
       }).end();
     }
-    if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: { code: 'not_found', message: 'unknown path' } });
-    const path = url.pathname.slice('/api/v1'.length);
+    const path = url.pathname;
     const q = Object.fromEntries(url.searchParams);
     let methodMismatch = false;
     for (const r of routes) {
@@ -673,6 +702,12 @@ export function createApi(store, hub, { mockControls }) {
         const who = authorize(req, r.opts);
         const out = await r.handler(req, res, params, q, who);
         if (Array.isArray(out) && !res.headersSent) send(res, out[0], out[1]);
+        // A change names the table it touched on /events (the Go API's triggers do the same).
+        const status = Array.isArray(out) ? out[0] : res.statusCode;
+        if (req.method !== 'GET' && status < 300 && q.dryRun !== 'true' && !path.startsWith('/auth/')) {
+          if (path.startsWith('/_mock/profile/')) hub.notify('services');
+          else hub.notify(tableOfPath(path));
+        }
       } catch (err) {
         if (!res.headersSent) sendError(res, err);
       }

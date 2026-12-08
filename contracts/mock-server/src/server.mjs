@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bank Queue mock server: REST + WebSocket, in memory, two seeded branches.
+// Bank Queue mock server: REST + Server-Sent Events, in memory, two seeded branches.
 //   node src/server.mjs [--port 8080] [--speed 10] [--no-sim] [--quiet]
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Store, ApiError, bad } from './state.mjs';
 import { seed, DEV_DISPLAYS } from './seed.mjs';
 import { createApi, DEMO_PASSWORD } from './http.mjs';
-import { createHub } from './ws.mjs';
+import { createHub } from './sse.mjs';
 import { createSimulator } from './simulator.mjs';
 
 export async function startServer({ port = 8080, host = '0.0.0.0', speed = 10, sim = true, quiet = false, historyDays = 14 } = {}) {
@@ -25,7 +25,7 @@ export async function startServer({ port = 8080, host = '0.0.0.0', speed = 10, s
       demoPassword: DEMO_PASSWORD,
       users: [...store.users.values()].map((u) => `${u.username} (${u.role}${u.branchIds.length ? ' @ ' + u.branchIds.join(',') : ''})`),
       lastEventId: store.eventId,
-      connected: hub.clients.size,
+      streams: hub.streams.size,
     }),
     sim({ running, speed: s }) {
       if (s !== undefined && (typeof s !== 'number' || s <= 0)) throw bad('speed', 'out_of_range', 'speed must be a positive number', { min: 0 });
@@ -60,6 +60,7 @@ export async function startServer({ port = 8080, host = '0.0.0.0', speed = 10, s
       simulator.stop();
       store.reset();
       seed(store, { historyDays });
+      hub.reset(); // clients read everything again
       if (wasRunning) simulator.start();
       return { reset: true };
     },
@@ -67,10 +68,6 @@ export async function startServer({ port = 8080, host = '0.0.0.0', speed = 10, s
 
   const api = createApi(store, hub, { mockControls });
   const server = createServer((req, res) => api(req, res));
-  server.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://x').pathname === '/api/v1/ws') hub.handleUpgrade(req, socket, head);
-    else socket.destroy();
-  });
 
   await new Promise((resolve) => server.listen(port, host, resolve));
   const actualPort = server.address().port;
@@ -105,12 +102,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = await startServer({ port: Number(values.port), speed: Number(values.speed), sim: !values['no-sim'], quiet: values.quiet });
   const h = DEV_DISPLAYS.hall;
   console.log(`
-Bank Queue mock server  →  ${s.url}/api/v1
+Bank Queue mock server  →  ${s.url}
   Branches:    br_central (5 counters), br_east (2 counters)
-  WebSocket:   ws://localhost:${s.port}/api/v1/ws?client=dashboard&branchId=br_central   (after login)
-               ws://localhost:${s.port}/api/v1/ws?client=display&branchId=${h.branchId}&displayKey=${h.key}
-  Login:       admin, manager, manager2, agent1…agent7, viewer, super  /  password "${DEMO_PASSWORD}"
-  Simulator:   ${values['no-sim'] ? 'off' : `on, x${values.speed}`}   (POST /api/v1/_mock/sim {"running":false})
+  Events:      curl -N ${s.url}/events                      (table names, then read /live)
+  Live:        ${s.url}/live?client=display&branchId=${h.branchId}&displayKey=${h.key}
+               ${s.url}/live?client=dashboard&branchId=br_central   (Authorization: Bearer <token>)
+  Login:       POST /auth/login → token; admin, manager, manager2, agent1…agent7, viewer, super / "${DEMO_PASSWORD}"
+  Simulator:   ${values['no-sim'] ? 'off' : `on, x${values.speed}`}   (POST /_mock/sim {"running":false})
 `);
   const shutdown = () => s.close().then(() => process.exit(0));
   process.on('SIGINT', shutdown);

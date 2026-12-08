@@ -45,7 +45,7 @@ export function addAd(branch, { id, title, mimeType, buffer, durationSec = null,
     durationSec,
     width,
     height,
-    url: `/api/v1/ads/${id}/file`,
+    url: `/ads/${id}/file`,
     createdAt: new Date().toISOString(),
   };
   branch.ads.set(id, ad);
@@ -194,7 +194,7 @@ function seedHistory(branch, { historyDays, seed, volume, mix }) {
 
 // ---------------------------------------------------------------- demo client profiles
 // Two made-up banks, to show that switching client is data only:
-//   curl -X POST localhost:8080/api/v1/_mock/profile/bankA
+//   curl -X POST localhost:8080/_mock/profile/bankA
 const svgLogo = (initials, fg, bg) =>
   Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80"><rect width="240" height="80" rx="12" fill="${bg}"/><text x="120" y="54" font-family="sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="${fg}">${initials}</text></svg>`);
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -223,7 +223,7 @@ export function demoProfile(key) {
   const assets = [];
   const asset = (id, kind, name, buffer) => {
     const mimeType = buffer[0] === 0x89 ? 'image/png' : 'image/svg+xml';
-    assets.push({ id, kind, name, mimeType, sizeBytes: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex'), language: null, url: `/api/v1/assets/${id}/file`, createdAt: new Date().toISOString() });
+    assets.push({ id, kind, name, mimeType, sizeBytes: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex'), language: null, url: `/assets/${id}/file`, createdAt: new Date().toISOString() });
     files.push([`assets/${id}`, buffer]);
     return id;
   };

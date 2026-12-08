@@ -1,7 +1,7 @@
 {
   "$schema": "./settings.schema.json",
   "version": 2,
-  "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /api/v1/settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
+  "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
   "settings": [
     {
       "key": "missedCall.policy",

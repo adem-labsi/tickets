@@ -3,11 +3,13 @@ info:
   title: Bank Queue API
   version: 1.1.0-draft
   description: |
-    REST API of the branch server. Real-time updates go over the WebSocket at
-    `GET /api/v1/ws` (see `ws-events.schema.json` and `README.md`).
+    REST API of the branch server. Paths have no prefix: they are served at the
+    server root. Live updates: `GET /events` (Server-Sent Events) names the
+    table that changed, and clients read `GET /live` again (see
+    `events.schema.json` and `README.md`).
 
-    **Rule:** REST changes state, WebSocket only reports it. Every successful
-    state-changing call below results in one or more WebSocket events.
+    **Rule:** REST changes state, `/events` only says what changed. Every
+    successful state-changing call below notifies the tables it touched.
 
     Conventions:
     - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are opaque strings.
@@ -16,8 +18,9 @@ info:
       `ValidationIssue` (`path`, `code`, `params`): UIs point at the field and
       translate by issue code. All issues of a request are returned at once.
     - Lists: `{ "items": [...], "nextCursor": string|null }` when paginated.
-    - Auth: users (dashboard, counter UI) → session cookie `bq_session` from
-      `/auth/login`. Displays and kiosks are **not authenticated** (they are on
+    - Auth: users (dashboard, counter UI) → `POST /auth/login` returns a token,
+      sent on every call as `Authorization: Bearer <token>` (valid 12 h).
+      Displays and kiosks are **not authenticated** (they are on
       the branch LAN, HDMI-connected); endpoints they use are marked
       `security: []`. They identify by `branchId` (+ `displayKey` for displays).
     - One server can host one branch (branch server) or many (central server).
@@ -28,11 +31,11 @@ info:
       `branchIds` (empty = all).
     - Machines run without NTP: every timestamp comes from the server clock.
 servers:
-  - url: http://localhost:8080/api/v1
+  - url: http://localhost:8080
     description: Mock server (contracts/mock-server)
 
 security:
-  - cookieAuth: []
+  - bearerAuth: []
 
 tags:
   - name: auth
@@ -73,17 +76,40 @@ paths:
                   version: { type: string }
                   serverTime: { type: string, format: date-time }
 
-  /ws:
+  /events:
     get:
       tags: [system]
-      summary: WebSocket endpoint (upgrade)
+      summary: Live updates (Server-Sent Events)
       description: |
-        Upgrade to WebSocket. First server message is always `snapshot`.
-        dashboard/counter: session cookie, and the user must have access to
-        the branch. display/kiosk: no auth. A display sends a stable
-        `displayKey`; an unknown key is auto-registered as a new display of
-        that branch (optional headers `X-Device-Name`, `X-App-Version`).
-        Messages: `ws-events.schema.json`.
+        One event per change, named after the table that changed
+        (`events.schema.json#/$defs/EventName`), with empty data:
+        `event: tickets` + `data:`. A `: keep-alive` comment comes every 25 s.
+        Events are not filtered by branch: a client reads again what it shows.
+        On connect and on every reconnect, read everything again (events
+        missed while disconnected are not replayed).
+        A display connects with `?monitor=<displayKey>`: it counts as online
+        while the stream is open (`displays` is notified when that changes).
+      security: []
+      parameters:
+        - { name: monitor, in: query, description: 'display only: its displayKey (1-200 characters)', schema: { type: string } }
+      responses:
+        '200':
+          description: Event stream
+          content: { text/event-stream: { schema: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+  /live:
+    get:
+      tags: [system]
+      summary: Everything a client shows for one branch
+      description: |
+        Read on connect to `/events`, after each event, and after a
+        reconnect; it replaces the client's state. Filtered to the client's
+        audience (settings, texts).
+        dashboard/counter: Bearer token, and the user must have access to the
+        branch. display/kiosk: no auth. A display sends a stable `displayKey`;
+        an unknown key is auto-registered as a new display of that branch
+        (optional headers `X-Device-Name`, `X-App-Version`). Its pending
+        commands come in `commands`, each once.
       security: []
       parameters:
         - name: client
@@ -93,10 +119,15 @@ paths:
         - { name: branchId, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }
         - { name: displayKey, in: query, description: 'display only, required: e.g. machine-id + output name', schema: { type: string } }
       responses:
-        '101': { description: Switching protocols }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: './events.schema.json#/$defs/Live' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: No access to this branch }
-        '409': { description: displayKey already registered in another branch }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: displayKey already registered in another branch, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
 
   # ---------------------------------------------------------------- auth
   /auth/login:
@@ -116,18 +147,22 @@ paths:
                 password: { type: string }
       responses:
         '200':
-          description: Logged in. Sets the `bq_session` cookie (HttpOnly, SameSite=Lax).
-          headers:
-            Set-Cookie: { schema: { type: string } }
+          description: "Logged in. Send `token` as `Authorization: Bearer <token>` until `expires_at`."
           content:
             application/json:
-              schema: { $ref: './models.schema.json#/$defs/User' }
+              schema:
+                type: object
+                required: [token, expires_at, user]
+                properties:
+                  token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  user: { $ref: './models.schema.json#/$defs/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { description: Too many attempts, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
   /auth/logout:
     post:
       tags: [auth]
-      summary: Log out
+      summary: Log out (ends this token's session)
       responses:
         '204': { description: Logged out }
   /auth/me:
@@ -288,7 +323,7 @@ paths:
     post:
       tags: [services]
       summary: Cancel all waiting tickets of this service in one branch (branch_manager+)
-      description: Emits ticket.cancelled (reason=queueReset) for each, then queue.updated.
+      description: Cancels them (reason=queueReset). Notifies `tickets`.
       parameters: [{ $ref: '#/components/parameters/serviceId' }, { $ref: '#/components/parameters/branchId' }]
       responses:
         '200':
@@ -456,7 +491,7 @@ paths:
       description: |
         If the current ticket is `serving` it is completed first.
         If it is still `called` → 409 `current_ticket_active` (start, miss or transfer it first).
-        Dispatch order depends on `priority.mode`. Emits ticket.called, counter.updated, queue.updated.
+        Dispatch order depends on `priority.mode`. Notifies `tickets`, `counters`.
       parameters: [{ $ref: '#/components/parameters/counterId' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -484,7 +519,7 @@ paths:
   /counters/{counterId}/recall:
     post:
       tags: [counters]
-      summary: Re-announce the current called ticket. Emits ticket.recalled (auto=false).
+      summary: Re-announce the current called ticket (new `calledAt`, `recall=true`). Notifies `tickets`.
       parameters: [{ $ref: '#/components/parameters/counterId' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -492,7 +527,7 @@ paths:
   /counters/{counterId}/start:
     post:
       tags: [counters]
-      summary: Customer arrived; start serving the current ticket. Emits ticket.serving.
+      summary: Customer arrived; start serving the current ticket. Notifies `tickets`.
       parameters: [{ $ref: '#/components/parameters/counterId' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -500,7 +535,7 @@ paths:
   /counters/{counterId}/complete:
     post:
       tags: [counters]
-      summary: Finish the current ticket (called or serving). Emits ticket.done.
+      summary: Finish the current ticket (called or serving). Notifies `tickets`, `counters`.
       parameters: [{ $ref: '#/components/parameters/counterId' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -509,7 +544,7 @@ paths:
     post:
       tags: [counters]
       summary: Mark the current called ticket as no-show
-      description: Applies `missedCall.policy`. Emits ticket.missed (and queue.updated if requeued).
+      description: Applies `missedCall.policy`. Notifies `tickets`, `counters`.
       parameters: [{ $ref: '#/components/parameters/counterId' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -563,7 +598,7 @@ paths:
         Response includes `position` and `estimatedWaitSec` for printing.
         409 `branch_closed` (details.reason = outsideHours | holiday, only when
         `hours.enforce`), `daily_limit_reached`, `service_inactive`.
-        Emits ticket.created, queue.updated.
+        Notifies `tickets`.
       security: []
       requestBody:
         required: true
@@ -592,7 +627,7 @@ paths:
   /tickets/{ticketId}/cancel:
     post:
       tags: [tickets]
-      summary: Cancel a ticket (waiting, called or missed). Emits ticket.cancelled (reason=manual).
+      summary: Cancel a ticket (waiting, called or missed), reason=manual. Notifies `tickets`.
       parameters: [{ $ref: '#/components/parameters/ticketId' }]
       responses:
         '200':
@@ -681,8 +716,8 @@ paths:
       description: |
         Active users with role `agent` who have access to the branch, with only their name and
         counter: lets every staff role see who sits at which counter (live view) without the
-        user list, which is for bank admins. `agent` role → 403. No event: clients read it
-        again after a snapshot, or when `counter.updated` names an agent they do not know.
+        user list, which is for bank admins. `agent` role → 403. Clients read it again
+        after `users` or `counters` is notified.
       parameters:
         - { $ref: '#/components/parameters/branchId' }
       responses:
@@ -747,7 +782,7 @@ paths:
         Rejected: keys with `replacedBy` (deprecated aliases), and for type
         `asset` an id that does not exist, is of a kind not in `assetKinds`,
         or (voice packs) speaks another language than `assetLanguage`.
-        Emits settings.changed.
+        Notifies `settings`.
       requestBody:
         required: true
         content:
@@ -819,7 +854,7 @@ paths:
         override at this scope. All changes are validated first
         (known key, length ≤ maxLength, same `{placeholders}` as the default,
         no Arabic for `ticket.*`); on any error nothing is saved.
-        Emits texts.changed.
+        Notifies `texts`.
       requestBody:
         required: true
         content:
@@ -885,9 +920,9 @@ paths:
         The first successful PATCH sets `isNew` to false.
         `layoutOverrides` may only contain settings whose audience includes
         `display` (e.g. `display.layout`), except asset settings and deprecated
-        keys. Values are validated like PATCH /settings. Emits playlist.changed when
-        playlistId changes; sends the display a fresh snapshot when
-        layoutOverrides change.
+        keys. Values are validated like PATCH /settings. Notifies `displays`: the
+        display reads `/live` again, which carries its playlist and its
+        effective settings.
       requestBody:
         required: true
         content:
@@ -908,6 +943,9 @@ paths:
     post:
       tags: [displays]
       summary: Send a command (identify, reload, …) to a connected display
+      description: |
+        Kept for the display and notifies `display_commands`; the display
+        gets it in `commands` of its next `GET /live`, once.
       parameters: [{ $ref: '#/components/parameters/displayId' }]
       requestBody:
         required: true
@@ -1031,7 +1069,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [ads]
-      summary: Update playlist (branch_manager+). Emits playlist.changed to displays using it.
+      summary: Update playlist (branch_manager+). Notifies `playlists`.
       requestBody:
         required: true
         content:
@@ -1055,7 +1093,7 @@ paths:
     get:
       tags: [assets]
       summary: List the bank's assets (logos, fonts, icons, backgrounds, voice packs)
-      description: Devices get the same list in snapshot.assets and assets.changed.
+      description: Devices get the same list in `/live` (`assets`), read again when `assets` is notified.
       parameters:
         - { name: kind, in: query, schema: { $ref: './models.schema.json#/$defs/AssetKind' } }
       responses:
@@ -1070,7 +1108,7 @@ paths:
                   items: { type: array, items: { $ref: './models.schema.json#/$defs/Asset' } }
     post:
       tags: [assets]
-      summary: Upload an asset (bank_admin+; the bank's look needs superadmin). Emits assets.changed to every branch.
+      summary: Upload an asset (bank_admin+; the bank's look needs superadmin). Notifies `assets`.
       description: |
         Allowed types per kind are listed on `AssetKind`. Max 20 MB.
         - `403 forbidden`: kinds `logo`, `logoMono`, `background`, `font` and
@@ -1115,7 +1153,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [assets]
-      summary: Delete asset (bank_admin+; the bank's look needs superadmin, as for upload). Emits assets.changed.
+      summary: Delete asset (bank_admin+; the bank's look needs superadmin, as for upload). Notifies `assets`.
       description: "`403 forbidden` for a superadmin-only kind (see POST /assets). `409 asset_in_use` when a setting (any scope) or a service still references it; `details` is `AssetReference[]`."
       responses:
         '204': { description: Deleted }
@@ -1163,8 +1201,8 @@ paths:
         review them. A bank_admin whose profile would change a superadmin-only
         setting (see `editRole`) or add an asset of a superadmin-only kind gets
         `403 forbidden`, dry run included; a profile that leaves the bank's
-        look as it is imports fine. On success emits assets.changed,
-        settings.changed and texts.changed to every branch.
+        look as it is imports fine. On success notifies `assets`,
+        `settings`, `texts` and `services`.
       parameters:
         - { name: dryRun, in: query, schema: { type: boolean, default: false } }
       requestBody:
@@ -1286,10 +1324,10 @@ paths:
 
 components:
   securitySchemes:
-    cookieAuth:
-      type: apiKey
-      in: cookie
-      name: bq_session
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token from POST /auth/login
 
   parameters:
     branchId: { name: branchId, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }

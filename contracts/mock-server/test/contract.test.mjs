@@ -1,42 +1,43 @@
-// End-to-end contract tests: REST responses and every WebSocket message are
-// validated against models.schema.json / ws-events.schema.json.
+// End-to-end contract tests: REST responses and every /live answer are
+// validated against models.schema.json / events.schema.json.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import WebSocket from 'ws';
 import { startServer } from '../src/server.mjs';
 import { DEV_DISPLAYS, makePng } from '../src/seed.mjs';
 import { zip, unzip } from '../src/zip.mjs';
-import { validateModel, validateServerMessage, validateSettingsRegistry, checkSettingValue, settingsRegistry, validateStringsCatalog, stringsCatalog, placeholders } from '../src/contracts.mjs';
+import { validateModel, validateLive, EVENT_NAMES, validateSettingsRegistry, checkSettingValue, settingsRegistry, validateStringsCatalog, stringsCatalog, placeholders } from '../src/contracts.mjs';
 
 const SPEED = 600; // 1 min grace → 100 ms
 const C = 'br_central';
 const E = 'br_east';
 let srv;
-let cookies = {};
+let tokens = {};
 
 before(async () => {
   srv = await startServer({ port: 0, sim: false, quiet: true, speed: SPEED, historyDays: 3 });
 });
 after(async () => srv.close());
 beforeEach(async () => {
-  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
+  await fetch(`${srv.url}/_mock/reset`, { method: 'POST' });
   srv.store.speed = SPEED;
-  cookies = {};
+  tokens = {};
 });
 
 // ------------------------------------------------------------------ helpers
+/** Bearer token of a seeded user (POST /auth/login → { token, expires_at, user }) */
 async function login(username) {
-  if (cookies[username]) return cookies[username];
-  const r = await fetch(`${srv.url}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: 'demo' }) });
+  if (tokens[username]) return tokens[username];
+  const r = await fetch(`${srv.url}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: 'demo' }) });
   assert.equal(r.status, 200, `login ${username}`);
-  cookies[username] = r.headers.get('set-cookie').split(';')[0];
-  return cookies[username];
+  tokens[username] = (await r.json()).token;
+  return tokens[username];
 }
+const bearer = async (username) => ({ authorization: `Bearer ${await login(username)}` });
 async function api(method, path, { as = 'admin', body } = {}) {
   const headers = { 'content-type': 'application/json' };
-  if (as) headers.cookie = await login(as);
-  const r = await fetch(`${srv.url}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (as) Object.assign(headers, await bearer(as));
+  const r = await fetch(`${srv.url}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   const out = { status: r.status, body: text && r.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text, headers: r.headers };
   if (r.status >= 400) ok('Error', out.body); // every error body follows the contract
@@ -60,48 +61,76 @@ const act = (counter, action, body, as = 'manager') => api('POST', `/counters/${
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RANGE = 'from=2020-01-01T00:00:00Z&to=2030-01-01T00:00:00Z';
 
-/** WS client that validates and records every message */
+/**
+ * A client as the Go API has them: GET /events (Server-Sent Events, table names) recorded in
+ * `events`, and GET /live read on demand (validated). A display streams with ?monitor=<key>.
+ */
 async function connect(client, { as, branchId = C, displayKey } = {}) {
-  const headers = as ? { cookie: await login(as) } : { 'x-device-name': 'test-tv', 'x-app-version': '0.0.1' };
-  const qs = new URLSearchParams({ client, branchId, ...(displayKey && { displayKey }) });
-  const ws = new WebSocket(`${srv.url.replace('http', 'ws')}/api/v1/ws?${qs}`, { headers });
-  const messages = [];
+  const headers = as ? await bearer(as) : { 'x-device-name': 'test-tv', 'x-app-version': '0.0.1' };
+  const ac = new AbortController();
+  const res = await fetch(`${srv.url}/events${displayKey ? `?monitor=${encodeURIComponent(displayKey)}` : ''}`, { headers, signal: ac.signal });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'text/event-stream');
+  const events = [];
   const waiters = [];
-  ws.on('message', (raw) => {
-    const msg = JSON.parse(raw.toString());
-    const r = validateServerMessage(msg);
-    assert.ok(r.ok, `invalid ${msg.type}: ${r.errors}`);
-    messages.push(msg);
-    for (const w of [...waiters]) if (w.pred(msg)) (waiters.splice(waiters.indexOf(w), 1), w.resolve(msg));
-  });
-  await new Promise((res, rej) => (ws.once('open', res), ws.once('error', rej), ws.once('unexpected-response', (_, r) => rej(new Error(`HTTP ${r.statusCode}`)))));
+  (async () => {
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for await (const chunk of res.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let end;
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, end);
+          buffer = buffer.slice(end + 2);
+          const name = /^event: (.+)$/m.exec(block)?.[1];
+          if (!name) continue;
+          assert.ok(EVENT_NAMES.includes(name), `unknown event ${name}`);
+          assert.match(block, /^data:$/m, 'events carry no data');
+          const e = { name };
+          events.push(e);
+          for (const w of [...waiters]) if (w.name === name) (waiters.splice(waiters.indexOf(w), 1), w.resolve(e));
+        }
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') throw e;
+    }
+  })();
+  const query = new URLSearchParams({ client, branchId, ...(displayKey && { displayKey }) });
+  let seen = null;
   const c = {
-    ws, messages,
-    next(pred, timeout = 2000) {
-      const found = messages.find((m) => !m._seen && pred(m));
-      if (found) return (found._seen = true, Promise.resolve(found));
+    events,
+    async live() {
+      const r = await fetch(`${srv.url}/live?${query}`, { headers });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json();
+      const v = validateLive(data);
+      assert.ok(v.ok, `invalid /live: ${v.errors}`);
+      return data;
+    },
+    /** Wait for an event with this name not waited for yet. */
+    event(name, timeout = 2000) {
+      const found = events.find((e) => !e.taken && e.name === name);
+      if (found) return (found.taken = true, Promise.resolve(found));
       return new Promise((resolve, reject) => {
-        const w = { pred, resolve: (m) => (m._seen = true, clearTimeout(t), resolve(m)) };
-        const t = setTimeout(() => (waiters.splice(waiters.indexOf(w), 1), reject(new Error('timeout waiting for message'))), timeout);
+        const w = { name, resolve: (e) => (e.taken = true, clearTimeout(t), resolve(e)) };
+        const t = setTimeout(() => (waiters.splice(waiters.indexOf(w), 1), reject(new Error(`timeout waiting for ${name}`))), timeout);
         waiters.push(w);
       });
     },
-    type: (t, timeout) => c.next((m) => m.type === t, timeout),
-    close: () => ws.close(),
+    /** Read /live and return the calls not seen in the previous read (oldest first), as a TV announces them. */
+    async newCalls() {
+      const data = await c.live();
+      const key = (x) => `${x.ticketId}|${x.calledAt}`;
+      const fresh = seen ? data.recentCalls.filter((x) => !seen.has(key(x))).reverse() : [];
+      seen = new Set(data.recentCalls.map(key));
+      return fresh;
+    },
+    close: () => ac.abort(),
   };
   return c;
 }
 const display = (name = 'hall') => connect('display', { branchId: DEV_DISPLAYS[name].branchId, displayKey: DEV_DISPLAYS[name].key });
-/** Event ids strictly increase and are all newer than the snapshot */
-const assertIdsIncrease = (messages) => {
-  const snap = messages.find((m) => m.type === 'snapshot');
-  let last = snap.data.lastEventId;
-  for (const m of messages) {
-    if (m.type === 'snapshot' || m.id === undefined) continue;
-    assert.ok(m.id > last, `event id ${m.id} not > ${last}`);
-    last = m.id;
-  }
-};
 
 // ------------------------------------------------------------------ contract basics
 test('settings registry is valid and every default passes its own definition', async () => {
@@ -205,7 +234,7 @@ test('stats: per branch vs all branches', async () => {
 });
 
 test('Excel export is a valid zip with the expected parts', async () => {
-  const r = await fetch(`${srv.url}/api/v1/stats/export?${RANGE}&branchId=${C}`, { headers: { cookie: await login('admin') } });
+  const r = await fetch(`${srv.url}/stats/export?${RANGE}&branchId=${C}`, { headers: await bearer('admin') });
   assert.equal(r.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   const buf = Buffer.from(await r.arrayBuffer());
   assert.equal(buf.subarray(0, 4).toString('hex'), '504b0304');
@@ -233,138 +262,185 @@ test('admin can create and edit a branch', async () => {
   assert.equal((await api('POST', '/branches', { as: 'manager', body: { code: 'X', name: { fr: 'X' } } })).status, 403);
 });
 
-// ------------------------------------------------------------------ websocket
-test('snapshot first, then increasing event ids for a full ticket lifecycle', async () => {
+// ------------------------------------------------------------------ live updates (/events + /live)
+test('a TV reads /live, then each ticket step names `tickets` and gives it the call to announce', async () => {
   const dash = await connect('dashboard', { as: 'admin' });
   const tv = await display('hall');
-  const snap = await tv.type('snapshot');
-  assert.equal(snap.data.display.id, 'dsp_hall');
-  assert.equal(snap.data.playlist.items.length, 2);
-  assert.equal(snap.data.playlist.items[0].weight, 2);
-  assert.ok(!('missedCall.policy' in snap.data.settings), 'server/dashboard-only setting leaked to display');
-  assert.ok('announcement.languages' in snap.data.settings);
-  assert.ok((await dash.type('snapshot')).data.displays.length >= 2);
-  assert.equal((await dash.type('display.status')).data.status, 'online');
+  const first = await tv.live();
+  assert.equal(first.display.id, 'dsp_hall');
+  assert.equal(first.display.status, 'online', 'online while its /events?monitor= stream is open');
+  assert.equal(first.playlist.items.length, 2);
+  assert.equal(first.playlist.items[0].weight, 2);
+  assert.deepEqual(first.commands, []);
+  assert.ok(!('missedCall.policy' in first.settings), 'server/dashboard-only setting leaked to display');
+  assert.ok('announcement.languages' in first.settings);
+  assert.ok(Math.abs(Date.parse(first.serverTime) - Date.now()) < 5000, 'serverTime to correct the clock');
+  const board = await dash.live();
+  assert.ok(board.displays.length >= 2);
+  assert.ok(!('display' in board) && !('commands' in board), 'display fields are for displays only');
+  await tv.newCalls(); // the first read announces nothing
 
   const t = await issue();
   ok('Ticket', t);
   assert.equal(t.number, 'A001');
   assert.equal(t.branchId, C);
   assert.equal(t.position, 1);
-  await tv.next((m) => m.type === 'ticket.created' && m.data.ticket.id === t.id);
+  await tv.event('tickets');
+  assert.equal((await tv.live()).queues.find((q) => q.serviceId === 'svc_cash').waitingCount, 1);
 
   const called = (await act('ctr_c1', 'call-next')).body;
   assert.equal(called.status, 'called');
-  assert.deepEqual((await tv.type('ticket.called')).data.counter, { id: 'ctr_c1', number: 1 });
-  const q = await tv.next((m) => m.type === 'queue.updated' && m.data.queue.lastCall?.ticketId === t.id);
-  assert.equal(q.data.queue.lastCall.counterNumber, 1, 'last call per service for the per-service layout');
+  await tv.event('tickets');
+  await dash.event('counters');
+  const [call] = await tv.newCalls();
+  assert.deepEqual([call.number, call.counterNumber, call.recall], ['A001', 1, false]);
+  const lastCall = (await tv.live()).queues.find((q) => q.serviceId === 'svc_cash').lastCall;
+  assert.equal(lastCall.counterNumber, 1, 'last call per service for the per-service layout');
 
   await act('ctr_c1', 'recall');
-  assert.equal((await tv.type('ticket.recalled')).data.auto, false);
+  await tv.event('tickets');
+  const recalls = await tv.newCalls();
+  assert.deepEqual(recalls.map((x) => [x.number, x.recall]), [['A001', true]], 'a recall is a new call to announce');
   await act('ctr_c1', 'start');
-  await tv.type('ticket.serving');
   assert.equal((await act('ctr_c1', 'complete')).body.status, 'done');
-  await tv.type('ticket.done');
-  await sleep(50);
-  assertIdsIncrease(tv.messages);
-  assertIdsIncrease(dash.messages);
-  assert.equal(srv.hub.violations.length, 0);
+  await tv.event('tickets');
+  assert.deepEqual(await tv.newCalls(), [], 'serving and done announce nothing');
+  assert.equal(srv.hub.violations.length, 0, JSON.stringify(srv.hub.violations));
   dash.close();
   tv.close();
 });
 
-test('events of one branch never reach another branch', async () => {
+test('events name tables only; each branch reads its own /live', async () => {
   const central = await display('hall');
   const east = await display('east');
-  await central.type('snapshot');
-  assert.equal((await east.type('snapshot')).data.branch.id, E);
+  await central.live();
+  assert.equal((await east.live()).branch.id, E);
   await issue('svc_cash', {}, E);
-  await east.type('ticket.created');
-  await sleep(50);
-  assert.ok(!central.messages.some((m) => m.type === 'ticket.created'));
-  assert.ok(east.messages.every((m) => m.branchId === E));
+  await east.event('tickets');
+  await central.event('tickets'); // not filtered by branch: every client reads again
+  assert.equal((await east.live()).queues.find((q) => q.serviceId === 'svc_cash').waitingCount, 1);
+  assert.equal((await central.live()).queues.find((q) => q.serviceId === 'svc_cash').waitingCount, 0);
   central.close();
   east.close();
 });
 
-test('resync returns a fresh snapshot; ping → pong with serverTime', async () => {
-  const c = await display();
-  await c.type('snapshot');
-  await issue();
-  await c.type('queue.updated');
-  c.ws.send(JSON.stringify({ type: 'resync' }));
-  const s2 = await c.type('snapshot');
-  assert.equal(s2.data.lastEventId, srv.store.eventId);
-  c.ws.send(JSON.stringify({ type: 'ping', data: { nonce: 'abc' } }));
-  const pong = await c.type('pong');
-  assert.equal(pong.data.nonce, 'abc');
-  assert.ok(Math.abs(Date.parse(pong.data.serverTime) - Date.now()) < 5000);
-  c.ws.send('not json');
-  assert.equal((await c.type('error')).data.code, 'invalid_json');
+test('one change is named once per table, even when it touches several rows', async () => {
+  const c = await connect('kiosk');
+  await issue(); await issue(); await issue();
+  await sleep(50);
+  const seen = c.events.length;
+  const reset = await api('POST', `/services/svc_cash/reset?branchId=${C}`, { as: 'manager' });
+  assert.equal(reset.body.cancelled, 3);
+  await sleep(50);
+  const names = c.events.slice(seen).map((e) => e.name);
+  assert.deepEqual(names.filter((n) => n === 'tickets').length, 1, `one tickets event for the reset, got ${names}`);
   c.close();
 });
 
-test('displays auto-register by key, without auth', async () => {
+test('/events checks its monitor name; /live checks client and auth; /health gives the time', async () => {
+  assert.equal((await fetch(`${srv.url}/events?monitor=`)).status, 400);
+  assert.equal((await fetch(`${srv.url}/events?monitor=${'x'.repeat(201)}`)).status, 400);
+  assert.equal((await fetch(`${srv.url}/live?client=robot&branchId=${C}`)).status, 400);
+  assert.equal((await fetch(`${srv.url}/live?client=display&branchId=${C}`)).status, 400, 'a display needs its key');
+  const health = await (await fetch(`${srv.url}/health`)).json();
+  assert.ok(Math.abs(Date.parse(health.serverTime) - Date.now()) < 5000);
+});
+
+test('Bearer login: token for 12 h, logout ends it, no cookie', async () => {
+  const r = await fetch(`${srv.url}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'demo' }) });
+  assert.equal(r.headers.get('set-cookie'), null);
+  const body = await r.json();
+  assert.deepEqual(Object.keys(body).sort(), ['expires_at', 'token', 'user']);
+  ok('User', body.user);
+  const hours = (Date.parse(body.expires_at) - Date.now()) / 3600e3;
+  assert.ok(hours > 11.9 && hours <= 12, `expires in ${hours} h`);
+  const auth = { authorization: `Bearer ${body.token}` };
+  assert.equal((await fetch(`${srv.url}/auth/me`, { headers: auth })).status, 200);
+  assert.equal((await fetch(`${srv.url}/auth/me`)).status, 401);
+  assert.equal((await fetch(`${srv.url}/auth/me`, { headers: { authorization: 'Bearer nope' } })).status, 401);
+  assert.equal((await fetch(`${srv.url}/auth/logout`, { method: 'POST', headers: auth })).status, 204);
+  assert.equal((await fetch(`${srv.url}/auth/me`, { headers: auth })).status, 401, 'the token is gone');
+  srv.store.sessions.set('old', { userId: 'usr_admin', expiresAt: Date.now() - 1 });
+  assert.equal((await fetch(`${srv.url}/auth/me`, { headers: { authorization: 'Bearer old' } })).status, 401, 'expired');
+});
+
+test('displays auto-register by key, without auth; online while streaming', async () => {
   const key = 'machine-abc:HDMI-A-1';
+  const watcher = await connect('dashboard', { as: 'manager' });
   const d = await connect('display', { displayKey: key });
-  const snap = await d.type('snapshot');
-  ok('Display', snap.data.display);
-  assert.equal(snap.data.display.name, 'test-tv');
-  assert.equal(snap.data.display.appVersion, '0.0.1');
-  assert.equal(snap.data.playlist.id, 'pl_c_default', 'gets the branch playlist');
+  const snap = await d.live();
+  ok('Display', snap.display);
+  assert.equal(snap.display.name, 'test-tv');
+  assert.equal(snap.display.appVersion, '0.0.1');
+  assert.equal(snap.display.status, 'online', 'its stream opened before it registered');
+  assert.equal(snap.playlist.id, 'pl_c_default', 'gets the branch playlist');
+  await watcher.event('displays');
   d.close();
   await sleep(50);
+  const id = snap.display.id;
+  assert.equal((await api('GET', `/displays/${id}`, { as: 'manager' })).body.status, 'offline', 'stream closed');
   const again = await connect('display', { displayKey: key });
-  assert.equal((await again.type('snapshot')).data.display.id, snap.data.display.id, 'same key → same display');
+  assert.equal((await again.live()).display.id, id, 'same key → same display');
   again.close();
-  const id = snap.data.display.id;
-  assert.equal(snap.data.display.isNew, true, 'auto-registered displays are new');
+  assert.equal(snap.display.isNew, true, 'auto-registered displays are new');
   const list = (await api('GET', `/displays?branchId=${C}`, { as: 'manager' })).body.items;
   assert.deepEqual(list.filter((x) => x.isNew).map((x) => x.id), [id], 'seeded displays are not new');
   const named = await api('PATCH', `/displays/${id}`, { as: 'manager', body: { name: 'Écran accueil', isNew: true } });
   assert.equal(named.status, 400, 'isNew is read-only');
   const renamed = await api('PATCH', `/displays/${id}`, { as: 'manager', body: { name: 'Écran accueil' } });
   assert.equal(renamed.body.isNew, false, 'the first edit clears isNew');
-  await assert.rejects(connect('display', { branchId: E, displayKey: key }), /409/, 'key already used in another branch');
-  await assert.rejects(connect('dashboard', { branchId: C }), /401/, 'dashboard still needs login');
-  await assert.rejects(connect('dashboard', { as: 'manager', branchId: E }), /403/, 'no access to that branch');
+  const elsewhere = await connect('display', { branchId: E, displayKey: key });
+  await assert.rejects(elsewhere.live(), /409/, 'key already used in another branch');
+  elsewhere.close();
+  const anonymous = await connect('dashboard', { branchId: C });
+  await assert.rejects(anonymous.live(), /401/, 'the dashboard needs a token (the stream does not)');
+  anonymous.close();
+  const other = await connect('dashboard', { as: 'manager', branchId: E });
+  await assert.rejects(other.live(), /403/, 'no access to that branch');
+  other.close();
+  watcher.close();
 });
 
-test('per-display layout override (floor 1 is calls-only) and refresh on change', async () => {
+test('per-display layout override (floor 1 is calls-only), read again on `displays`', async () => {
   const hall = await display('hall');
   const floor = await display('floor1');
-  assert.equal((await hall.type('snapshot')).data.settings['display.layout'], 'adsLeft');
-  assert.equal((await floor.type('snapshot')).data.settings['display.layout'], 'callsOnly');
+  assert.equal((await hall.live()).settings['display.layout'], 'adsLeft');
+  assert.equal((await floor.live()).settings['display.layout'], 'callsOnly');
   await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'display.layout': 'adsTop' } } });
-  assert.equal((await hall.type('snapshot')).data.settings['display.layout'], 'adsTop');
+  await hall.event('displays');
+  assert.equal((await hall.live()).settings['display.layout'], 'adsTop');
   assert.equal((await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { layoutOverrides: { 'missedCall.policy': 'cancel' } } })).status, 400);
   hall.close();
   floor.close();
 });
 
-test('settings.changed is filtered per audience and keeps display overrides', async () => {
+test('settings in /live are filtered per audience and keep display overrides', async () => {
   const d = await display('floor1');
-  await d.type('snapshot');
+  await d.live();
   await setSettings({ 'display.showClock': false, 'missedCall.policy': 'cancel', 'display.layout': 'adsRight' });
-  const ev = await d.type('settings.changed');
-  assert.deepEqual(ev.data.keys.sort(), ['display.layout', 'display.showClock', 'missedCall.policy']);
-  assert.equal(ev.data.effective['display.showClock'], false);
-  assert.equal(ev.data.effective['display.layout'], 'callsOnly', 'per-display override wins');
-  assert.ok(!('missedCall.policy' in ev.data.effective));
+  await d.event('settings');
+  const live = await d.live();
+  assert.equal(live.settings['display.showClock'], false);
+  assert.equal(live.settings['display.layout'], 'callsOnly', 'per-display override wins');
+  assert.ok(!('missedCall.policy' in live.settings));
   d.close();
 });
 
-test('display command and playlist change reach only the targeted display', async () => {
+test('a display command is read once, by its display only; a playlist change too', async () => {
   const hall = await display('hall');
   const floor = await display('floor1');
-  await hall.type('snapshot');
-  await floor.type('snapshot');
+  await hall.live();
+  await floor.live();
   assert.equal((await api('POST', '/displays/dsp_hall/command', { as: 'manager', body: { command: 'identify' } })).status, 202);
-  assert.equal((await hall.type('display.command')).data.command, 'identify');
+  await hall.event('display_commands');
+  const got = (await hall.live()).commands;
+  assert.deepEqual(got.map((c) => c.command), ['identify']);
+  assert.deepEqual((await hall.live()).commands, [], 'delivered once');
+  assert.deepEqual((await floor.live()).commands, [], 'not for another display');
   await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { playlistId: null } });
-  assert.equal((await hall.type('playlist.changed')).data.playlist, null);
-  await sleep(50);
-  assert.ok(!floor.messages.some((m) => ['display.command', 'playlist.changed'].includes(m.type)));
+  await hall.event('displays');
+  assert.equal((await hall.live()).playlist, null);
+  assert.notEqual((await floor.live()).playlist, null);
   hall.close();
   floor.close();
   await sleep(50);
@@ -421,15 +497,20 @@ test('missed call: grace period allows re-call, then expires', async () => {
 test('missed call: autoRecall re-announces N times then misses', async () => {
   await setSettings({ 'missedCall.policy': 'autoRecall', 'missedCall.autoRecallCount': 2, 'missedCall.autoRecallIntervalSec': 10 }); // ~17 ms
   const c = await display();
-  await issue();
+  await c.newCalls();
+  const t = await issue();
   await act('ctr_c1', 'call-next');
-  const r1 = await c.type('ticket.recalled');
-  const r2 = await c.type('ticket.recalled');
-  assert.ok(r1.data.auto && r2.data.auto);
-  assert.equal(r2.data.ticket.recallCount, 2);
-  const m = await c.type('ticket.missed');
-  assert.equal(m.data.reason, 'autoRecallExhausted');
-  assert.equal(m.data.ticket.status, 'missed');
+  const calls = [];
+  let ticket;
+  for (let i = 0; i < 20; i++) {
+    await c.event('tickets');
+    calls.push(...(await c.newCalls()));
+    ticket = (await api('GET', `/tickets/${t.id}`)).body;
+    if (ticket.status === 'missed') break;
+  }
+  assert.deepEqual(calls.map((x) => [x.ticketId, x.recall]), [[t.id, false], [t.id, true], [t.id, true]], 'one call, then two recalls to announce');
+  assert.equal(ticket.recallCount, 2);
+  assert.equal(ticket.status, 'missed');
   c.close();
 });
 
@@ -518,8 +599,8 @@ test('priority: categories mode serves priority first; ratio mode interleaves', 
   assert.equal(p.position, 1);
   assert.equal((await act('ctr_c1', 'call-next')).body.id, p.id);
 
-  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
-  cookies = {};
+  await fetch(`${srv.url}/_mock/reset`, { method: 'POST' });
+  tokens = {};
   await setSettings({ 'priority.mode': 'ratio', 'priority.ratioNormalPerPriority': 2 });
   const n = [await issue(), await issue(), await issue()];
   const pr = await issue('svc_cash', { priorityCategoryId: 'prio_senior' });
@@ -551,10 +632,11 @@ test('numbering: daily limit and digits; each branch numbers independently', asy
 
 test('day close cancels unserved tickets and resets numbering', async () => {
   const c = await connect('dashboard', { as: 'admin' });
-  await issue();
-  await fetch(`${srv.url}/api/v1/_mock/close-day?branchId=${C}`, { method: 'POST' });
-  assert.equal((await c.type('ticket.cancelled')).data.reason, 'dayClose');
-  await c.type('day.closed');
+  const t = await issue();
+  await fetch(`${srv.url}/_mock/close-day?branchId=${C}`, { method: 'POST' });
+  await c.event('tickets');
+  assert.ok(!(await c.live()).recentCalls.some((x) => x.ticketId === t.id));
+  assert.equal((await c.live()).queues.reduce((n, q) => n + q.waitingCount, 0), 0);
   assert.equal((await issue()).number, 'A001');
   c.close();
 });
@@ -577,7 +659,7 @@ test('ad upload, playlist weights and schedules', async () => {
   form.append('branchId', C);
   form.append('title', 'Promo');
   form.append('file', new Blob([Buffer.from('fake-mp4')], { type: 'video/mp4' }), 'promo.mp4');
-  const r = await fetch(`${srv.url}/api/v1/ads`, { method: 'POST', headers: { cookie: await login('manager') }, body: form });
+  const r = await fetch(`${srv.url}/ads`, { method: 'POST', headers: await bearer('manager'), body: form });
   assert.equal(r.status, 201);
   const ad = await r.json();
   ok('Ad', ad);
@@ -586,7 +668,7 @@ test('ad upload, playlist weights and schedules', async () => {
   const bad = new FormData();
   bad.append('branchId', C);
   bad.append('file', new Blob(['x'], { type: 'image/gif' }), 'x.gif');
-  assert.equal((await fetch(`${srv.url}/api/v1/ads`, { method: 'POST', headers: { cookie: await login('manager') }, body: bad })).status, 415);
+  assert.equal((await fetch(`${srv.url}/ads`, { method: 'POST', headers: await bearer('manager'), body: bad })).status, 415);
 
   const morning = { startDate: null, endDate: null, daysOfWeek: [0, 1, 2, 3, 4], startTime: '08:00', endTime: '12:00' };
   const pl = await api('POST', '/playlists', { as: 'manager', body: { branchId: C, name: 'Promo matin', items: [{ adId: ad.id, durationSec: null, weight: 3, schedule: morning }, { adId: 'ad_c_blue', durationSec: 8 }] } });
@@ -614,11 +696,12 @@ test('ad upload, playlist weights and schedules', async () => {
   assert.deepEqual(plInUse.body.error, { code: 'playlist_in_use', message: plInUse.body.error.message, details: { displayIds: ['dsp_hall', 'dsp_floor1'] } });
 
   const tv = await display('hall');
-  await tv.type('snapshot');
+  await tv.live();
   await api('PATCH', '/displays/dsp_hall', { as: 'manager', body: { playlistId: pl.body.id } });
-  const ch = await tv.type('playlist.changed');
-  assert.equal(ch.data.playlist.items[0].weight, 3);
-  assert.deepEqual(ch.data.playlist.items[0].schedule, morning);
+  await tv.event('displays');
+  const { playlist } = await tv.live();
+  assert.equal(playlist.items[0].weight, 3);
+  assert.deepEqual(playlist.items[0].schedule, morning);
   tv.close();
 });
 
@@ -636,7 +719,7 @@ async function upload(fields, buffer, { as = 'admin', filename = 'file.bin' } = 
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('file', new Blob([buffer], { type: 'application/octet-stream' }), filename);
-  const r = await fetch(`${srv.url}/api/v1/assets`, { method: 'POST', headers: { cookie: await login(as) }, body: form });
+  const r = await fetch(`${srv.url}/assets`, { method: 'POST', headers: await bearer(as), body: form });
   return { status: r.status, body: await r.json() };
 }
 
@@ -684,16 +767,17 @@ test('branding settings: asset settings declare kinds, deprecated keys point to 
 
 test('theme colours reach every device; the old display colours follow them', async () => {
   const tv = await display('hall');
-  await tv.type('snapshot');
   const kiosk = await connect('kiosk');
-  const ks = await kiosk.type('snapshot');
-  assert.ok('theme.primary' in ks.data.settings && 'kiosk.template' in ks.data.settings);
-  assert.ok(!('display.layout' in ks.data.settings), 'kiosk does not get display settings');
+  const ks = (await kiosk.live()).settings;
+  assert.ok('theme.primary' in ks && 'kiosk.template' in ks);
+  assert.ok(!('display.layout' in ks), 'kiosk does not get display settings');
   assert.equal((await setSettings({ 'theme.primary': '#123456' }, C, 'super')).status, 200);
-  const ch = await tv.type('settings.changed');
-  assert.equal(ch.data.effective['theme.primary'], '#123456');
-  assert.equal(ch.data.effective['display.primaryColor'], '#123456', 'deprecated alias follows theme.primary');
-  assert.equal((await kiosk.type('settings.changed')).data.effective['theme.primary'], '#123456');
+  await tv.event('settings');
+  const s = (await tv.live()).settings;
+  assert.equal(s['theme.primary'], '#123456');
+  assert.equal(s['display.primaryColor'], '#123456', 'deprecated alias follows theme.primary');
+  await kiosk.event('settings');
+  assert.equal((await kiosk.live()).settings['theme.primary'], '#123456');
 
   const dep = await setSettings({ 'display.primaryColor': '#000000' }, C, 'super');
   assert.equal(dep.status, 400);
@@ -771,33 +855,32 @@ test('text catalog: valid, defaults fit, printed texts have no Arabic', async ()
 
 test('text overrides: per language, global then branch, live on devices', async () => {
   const tvC = await display('hall');
-  const snap = await tvC.type('snapshot');
-  assert.deepEqual(snap.data.texts['tv.nowServing'], stringsCatalog.strings.find((d) => d.key === 'tv.nowServing').default);
-  assert.ok(Object.keys(snap.data.texts).every((k) => k.startsWith('tv.')), 'a display only gets display texts');
+  const texts = async () => (await tvC.event('texts'), (await tvC.live()).texts);
+  const first = (await tvC.live()).texts;
+  assert.deepEqual(first['tv.nowServing'], stringsCatalog.strings.find((d) => d.key === 'tv.nowServing').default);
+  assert.ok(Object.keys(first).every((k) => k.startsWith('tv.')), 'a display only gets display texts');
   const kiosk = await connect('kiosk', { branchId: E });
-  assert.ok(Object.keys((await kiosk.type('snapshot')).data.texts).every((k) => !k.startsWith('tv.')));
+  assert.ok(Object.keys((await kiosk.live()).texts).every((k) => !k.startsWith('tv.')));
 
   const g = await api('PATCH', '/texts', { body: { scope: 'global', values: { 'tv.nowServing': { fr: 'Au guichet' } } } });
   assert.equal(g.status, 200, JSON.stringify(g.body));
   for (const v of g.body.values) ok('TextOverride', v);
-  let ev = await tvC.type('texts.changed');
-  assert.deepEqual(ev.data.keys, ['tv.nowServing']);
-  assert.equal(ev.data.effective['tv.nowServing'].fr, 'Au guichet');
-  assert.equal(ev.data.effective['tv.nowServing'].en, 'Now calling', 'other languages keep the default');
-  assert.ok(!('kiosk.back' in ev.data.effective));
-  await kiosk.type('texts.changed'); // global: every branch
+  let t = await texts();
+  assert.equal(t['tv.nowServing'].fr, 'Au guichet');
+  assert.equal(t['tv.nowServing'].en, 'Now calling', 'other languages keep the default');
+  assert.ok(!('kiosk.back' in t));
+  await kiosk.event('texts'); // events are not per branch: every client reads again
 
   await api('PATCH', '/texts', { body: { scope: 'branch', scopeId: C, values: { 'tv.nowServing': { ar: 'تفضلوا' } } } });
-  ev = await tvC.type('texts.changed');
-  assert.deepEqual(ev.data.effective['tv.nowServing'], { fr: 'Au guichet', en: 'Now calling', ar: 'تفضلوا' });
+  t = await texts();
+  assert.deepEqual(t['tv.nowServing'], { fr: 'Au guichet', en: 'Now calling', ar: 'تفضلوا' });
   const east = await api('GET', `/texts?scope=branch&scopeId=${E}`);
   assert.equal(east.body.effective['tv.nowServing'].ar, 'النداء الحالي', 'branch override stays in its branch');
   assert.deepEqual(east.body.values, []);
 
   await api('PATCH', '/texts', { body: { scope: 'global', values: { 'tv.nowServing': null } } });
-  ev = await tvC.type('texts.changed');
-  assert.deepEqual(ev.data.effective['tv.nowServing'], { fr: 'Appel en cours', en: 'Now calling', ar: 'تفضلوا' });
-  assertIdsIncrease(tvC.messages);
+  t = await texts();
+  assert.deepEqual(t['tv.nowServing'], { fr: 'Appel en cours', en: 'Now calling', ar: 'تفضلوا' });
   tvC.close();
   kiosk.close();
 });
@@ -840,21 +923,20 @@ test('assets: voice packs are checked against pack.json', async () => {
   assert.equal(okPack.body.language, 'fr');
 });
 
-test('assets reach devices in the snapshot and through assets.changed', async () => {
+test('assets reach devices in /live, read again on `assets`', async () => {
   const tv = await display('hall');
-  const snap = await tv.type('snapshot');
-  const before = snap.data.assets.length;
+  const before = (await tv.live()).assets.length;
   const kiosk = await connect('kiosk', { branchId: E });
-  await kiosk.type('snapshot');
   const icon = (await upload({ kind: 'icon' }, PNG)).body;
-  const ev = await tv.type('assets.changed');
-  assert.equal(ev.data.assets.length, before + 1);
-  assert.ok(ev.data.assets.some((a) => a.id === icon.id));
-  await kiosk.type('assets.changed'); // bank-wide: every branch hears it
+  await tv.event('assets');
+  const after = (await tv.live()).assets;
+  assert.equal(after.length, before + 1);
+  assert.ok(after.some((a) => a.id === icon.id));
+  await kiosk.event('assets'); // bank-wide: every branch hears it
+  assert.ok((await kiosk.live()).assets.some((a) => a.id === icon.id));
   await api('DELETE', `/assets/${icon.id}`);
-  const gone = await tv.type('assets.changed');
-  assert.ok(!gone.data.assets.some((a) => a.id === icon.id));
-  assertIdsIncrease(tv.messages);
+  await tv.event('assets');
+  assert.ok(!(await tv.live()).assets.some((a) => a.id === icon.id));
   tv.close();
   kiosk.close();
 });
@@ -882,7 +964,7 @@ test('assets in use cannot be deleted; service icons must be icons', async () =>
 async function importProfileZip(buffer, { dryRun = false, as = 'admin' } = {}) {
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: 'application/zip' }), 'profile.zip');
-  const r = await fetch(`${srv.url}/api/v1/client-profile/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', headers: { cookie: await login(as) }, body: form });
+  const r = await fetch(`${srv.url}/client-profile/import${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', headers: await bearer(as), body: form });
   return { status: r.status, body: await r.json() };
 }
 const globalEffective = async () => (await api('GET', '/settings?scope=global')).body.effective;
@@ -898,7 +980,7 @@ test('client profile: export, then import on a fresh server gives the same confi
   const settingsBefore = await globalEffective();
   const textsBefore = await globalTexts();
 
-  const r = await fetch(`${srv.url}/api/v1/client-profile/export`, { headers: { cookie: await login('admin') } });
+  const r = await fetch(`${srv.url}/client-profile/export`, { headers: await bearer('admin') });
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-disposition'), /client-profile-\d{4}-\d{2}-\d{2}\.zip/);
   const bundle = Buffer.from(await r.arrayBuffer());
@@ -907,10 +989,10 @@ test('client profile: export, then import on a fresh server gives the same confi
   ok('ClientProfile', profile);
   assert.ok(files.has(`assets/${logo.id}`) && files.has(`assets/${icon.id}`));
   assert.ok(!('theme.primary' in profile.settings && profile.settings['theme.primary'] === '#333333'), 'branch values stay out');
-  assert.equal((await fetch(`${srv.url}/api/v1/client-profile/export`, { headers: { cookie: await login('manager') } })).status, 403);
+  assert.equal((await fetch(`${srv.url}/client-profile/export`, { headers: await bearer('manager') })).status, 403);
 
-  await fetch(`${srv.url}/api/v1/_mock/reset`, { method: 'POST' });
-  cookies = {};
+  await fetch(`${srv.url}/_mock/reset`, { method: 'POST' });
+  tokens = {};
   for (const dryRun of [true, false]) {
     const refused = await importProfileZip(bundle, { dryRun });
     assert.equal(refused.status, 403, 'a bank admin cannot bring in another look');
@@ -924,7 +1006,7 @@ test('client profile: export, then import on a fresh server gives the same confi
   assert.equal((await api('GET', '/assets')).body.items.length, 0, 'dry run changes nothing');
 
   const tv = await display('hall');
-  await tv.type('snapshot');
+  await tv.live();
   const done = await importProfileZip(bundle, { as: 'super' });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(await globalEffective(), settingsBefore);
@@ -932,10 +1014,8 @@ test('client profile: export, then import on a fresh server gives the same confi
   const loans = (await api('GET', '/services/svc_loans')).body;
   assert.equal(loans.icon, icon.id);
   assert.equal(loans.color, '#000000');
-  await tv.type('assets.changed');
-  assert.equal((await tv.type('settings.changed')).data.effective['theme.primary'], '#222222');
-  await tv.type('texts.changed');
-  assertIdsIncrease(tv.messages);
+  for (const name of ['assets', 'settings', 'texts', 'services']) await tv.event(name);
+  assert.equal((await tv.live()).settings['theme.primary'], '#222222');
   tv.close();
 
   const again = await importProfileZip(bundle); // bank admin: the look is unchanged, so this is allowed
@@ -967,49 +1047,54 @@ test('client profile import is validated as a whole; nothing changes on error', 
 
 test('demo banks: switching client is data only', async () => {
   const tv = await display('hall');
-  await tv.type('snapshot');
-  const a = await fetch(`${srv.url}/api/v1/_mock/profile/bankA`, { method: 'POST' });
+  await tv.live();
+  const a = await fetch(`${srv.url}/_mock/profile/bankA`, { method: 'POST' });
   assert.equal(a.status, 200, await a.text());
-  let s = (await tv.type('settings.changed')).data.effective;
+  await tv.event('settings');
+  let s = (await tv.live()).settings;
   assert.equal(s['brand.name'].fr, 'Banque Démo A');
   const logoA = s['brand.logo'];
   assert.ok((await api('GET', `/assets/${logoA}`)).status === 200);
 
-  assert.equal((await fetch(`${srv.url}/api/v1/_mock/profile/bankB`, { method: 'POST' })).status, 200);
-  s = (await tv.type('settings.changed')).data.effective;
+  assert.equal((await fetch(`${srv.url}/_mock/profile/bankB`, { method: 'POST' })).status, 200);
+  await tv.event('settings');
+  s = (await tv.live()).settings;
   assert.equal(s['brand.name'].fr, 'Banque Démo B');
   assert.equal(s['theme.primary'], '#00695C');
   assert.equal(s['display.primaryColor'], '#00695C', 'the current TV build follows too');
   assert.notEqual(s['brand.logo'], logoA);
-  assert.equal((await tv.type('texts.changed')).data.effective['tv.nowServing'].fr, 'Votre tour');
-  assert.equal((await fetch(`${srv.url}/api/v1/_mock/profile/nope`, { method: 'POST' })).status, 404);
+  assert.equal((await tv.live()).texts['tv.nowServing'].fr, 'Votre tour');
+  assert.equal((await fetch(`${srv.url}/_mock/profile/nope`, { method: 'POST' })).status, 404);
   tv.close();
 });
 
 // ------------------------------------------------------------------ load
-test('burst of 20 calls in 1 s: all valid, ordered', async () => {
+test('burst of 20 calls in 1 s: a TV reading /live on each event announces all of them, in order', async () => {
   const c = await display();
-  await c.type('snapshot');
-  await fetch(`${srv.url}/api/v1/_mock/burst`, { method: 'POST', body: JSON.stringify({ count: 20, withinSec: 1 }) });
-  await sleep(1300);
-  assert.equal(c.messages.filter((m) => m.type === 'ticket.called').length, 20);
-  assertIdsIncrease(c.messages);
+  await c.newCalls();
+  await fetch(`${srv.url}/_mock/burst`, { method: 'POST', body: JSON.stringify({ count: 20, withinSec: 1 }) });
+  const calls = [];
+  while (calls.length < 20) {
+    await c.event('tickets', 3000);
+    calls.push(...(await c.newCalls()));
+  }
+  assert.equal(calls.length, 20);
+  assert.equal(new Set(calls.map((x) => x.ticketId)).size, 20, 'each call once');
+  assert.deepEqual(calls.map((x) => x.calledAt), calls.map((x) => x.calledAt).sort(), 'oldest first');
   c.close();
 });
 
-test('simulator run (both branches) produces only contract-valid messages', async () => {
+test('simulator run (both branches) gives only contract-valid events and /live answers', async () => {
   const c = await connect('dashboard', { as: 'admin' });
   const e = await connect('dashboard', { as: 'admin', branchId: E });
-  await c.type('snapshot');
-  await e.type('snapshot');
-  await fetch(`${srv.url}/api/v1/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: true, speed: 200 }) });
+  const before = [(await c.live()).recentCalls.length, (await e.live()).recentCalls.length];
+  await fetch(`${srv.url}/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: true, speed: 200 }) });
   await sleep(1500);
-  await fetch(`${srv.url}/api/v1/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: false }) });
-  const types = new Set(c.messages.map((m) => m.type));
-  for (const t of ['ticket.created', 'ticket.called', 'ticket.serving', 'ticket.done', 'queue.updated', 'counter.updated']) assert.ok(types.has(t), `no ${t} seen`);
-  assert.ok(e.messages.some((m) => m.type === 'ticket.created'), 'east branch also simulated');
-  assertIdsIncrease(c.messages);
-  assertIdsIncrease(e.messages);
+  await fetch(`${srv.url}/_mock/sim`, { method: 'POST', body: JSON.stringify({ running: false }) });
+  const names = new Set(c.events.map((x) => x.name));
+  for (const n of ['tickets', 'counters']) assert.ok(names.has(n), `no ${n} seen`);
+  assert.ok((await c.live()).recentCalls.length > before[0], 'central branch simulated');
+  assert.ok((await e.live()).recentCalls.length > before[1], 'east branch also simulated');
   assert.equal(srv.hub.violations.length, 0, JSON.stringify(srv.hub.violations));
   c.close();
   e.close();
