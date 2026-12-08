@@ -133,6 +133,15 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       await expect(listedUser, `${role} audit users`).toHaveCount(can(role, 'setup.edit') ? 1 : 0);
     }
 
+    // US12: bank admins and above export and import the client profile; below superadmin a
+    // file that changes the bank's look is refused, and the page says so up front (CR-6).
+    if (canOpen(role, '/profile')) {
+      await page.goto('profile');
+      await expect(page.getByTestId('profile-export'), `${role} profile export`).toHaveCount(can(role, 'profile.export') ? 1 : 0);
+      await expect(page.locator('input[name=profile-file]'), `${role} profile import`).toHaveCount(can(role, 'profile.import') ? 1 : 0);
+      await expect(page.getByTestId('profile-look-note'), `${role} profile look`).toHaveCount(canEditSetting(role, { editRole: 'superadmin' }) ? 0 : 1);
+    }
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

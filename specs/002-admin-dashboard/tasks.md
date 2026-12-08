@@ -283,11 +283,11 @@ fixtures that every story uses.
 
 **Independent Test**: export, reset the mock, import with preview, confirm, compare with the originals.
 
-- [ ] T122 [P] [US12] Write `admin/tests/e2e/us12-profile.spec.ts`: as `super`, `POST /_mock/profile/bankA`; export (file named with the date); read settings/texts/services/assets; `POST /_mock/reset`; as `admin`, import → refused because it changes the bank's look (403 message, nothing applied); as `super`, import → preview grouped by kind, nothing applied yet; confirm → field-by-field equal to the source (SC-004); same file again → "nothing would change"; damaged zip → problems listed, nothing applied
-- [ ] T123 [P] [US12] Import state machine and grouping per data-model.md `ProfileImport.state`, `ProfileImport.preview` (by `type` and `action`; all `reuse` → nothing to change), `ProfileImport.problems` in `admin/src/lib/profile/import.ts` + test `admin/tests/unit/profile-import.test.ts`
-- [ ] T124 [US12] Profile page: export (`GET /client-profile/export`, server file name), import (`POST /client-profile/import?dryRun=true`, preview table, confirm, problems by path, `403 forbidden` → "only the vendor can change the bank's look") in `admin/src/routes/profile/+page.svelte`
-- [ ] T125 [US12] Add US12 strings; extend role matrix
-- [ ] T126 [US12] Run checks and e2e `us12`; commit and push (end of US12)
+- [X] T122 [P] [US12] Write `admin/tests/e2e/us12-profile.spec.ts`: as `super`, `POST /_mock/profile/bankA`; export (file named with the date); read settings/texts/services/assets; `POST /_mock/reset`; as `admin`, import → refused because it changes the bank's look (403 message, nothing applied); as `super`, import → preview grouped by kind, nothing applied yet; confirm → field-by-field equal to the source (SC-004); same file again → "nothing would change"; damaged zip → problems listed, nothing applied
+- [X] T123 [P] [US12] Import state machine and grouping per data-model.md `ProfileImport.state`, `ProfileImport.preview` (by `type` and `action`; all `reuse` → nothing to change), `ProfileImport.problems` in `admin/src/lib/profile/import.ts` + test `admin/tests/unit/profile-import.test.ts`
+- [X] T124 [US12] Profile page: export (`GET /client-profile/export`, server file name), import (`POST /client-profile/import?dryRun=true`, preview table, confirm, problems by path, `403 forbidden` → "only the vendor can change the bank's look") in `admin/src/routes/profile/+page.svelte`
+- [X] T125 [US12] Add US12 strings; extend role matrix
+- [X] T126 [US12] Run checks and e2e `us12`; commit and push (end of US12)
 
 **Checkpoint**: all user stories done.
 
