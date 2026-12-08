@@ -75,11 +75,11 @@ CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,dbus,libpam-systemd,kbd,libqt
 #   Wayland platform:       qt6-wayland (Cage is a Wayland compositor)
 #   Video ads + sounds:     libqt6multimedia6 (ships the FFmpeg backend) + QML module
 #   Hardware video decode:  va-driver-all (Intel + AMD/mesa VA-API; client hardware is unknown)
-#   Server connection:      libqt6websockets6
+#   Server connection:      QtNetwork (in libqt6network6, pulled by the Qt runtime): REST + Server-Sent Events
 #   Arabic text:            fonts-noto-core (Noto Sans/Naskh Arabic)
 #   Screen manager:         libqt6waylandcompositor6 + qml6-module-qtwayland-compositor
 #   Sound over HDMI:        pipewire + pipewire-pulse + wireplumber (Qt audio goes through PulseAudio API), alsa-utils for testing
-TV_PKGS="qml6-module-qtquick,qml6-module-qtquick-window,qml6-module-qtquick-controls,qml6-module-qtquick-layouts,qml6-module-qtquick-templates,qml6-module-qtquick-shapes,qml6-module-qtqml,qml6-module-qtqml-models,qml6-module-qtqml-workerscript,libqt6svg6,qt6-wayland,libqt6multimedia6,qml6-module-qtmultimedia,va-driver-all,libqt6websockets6,fonts-noto-core,pipewire,pipewire-pulse,wireplumber,alsa-utils,libqt6waylandcompositor6,qml6-module-qtwayland-compositor"
+TV_PKGS="qml6-module-qtquick,qml6-module-qtquick-window,qml6-module-qtquick-controls,qml6-module-qtquick-layouts,qml6-module-qtquick-templates,qml6-module-qtquick-shapes,qml6-module-qtqml,qml6-module-qtqml-models,qml6-module-qtqml-workerscript,libqt6svg6,qt6-wayland,libqt6multimedia6,qml6-module-qtmultimedia,va-driver-all,fonts-noto-core,pipewire,pipewire-pulse,wireplumber,alsa-utils,libqt6waylandcompositor6,qml6-module-qtwayland-compositor"
 CUSTOM_PKGS="$CUSTOM_PKGS,$TV_PKGS"
 MIRROR=http://deb.debian.org/debian
 

@@ -9,7 +9,7 @@ project(bq-tv VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network WebSockets Gui Quick Multimedia)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Gui Quick Multimedia)
 find_package(Qt6 6.8 QUIET COMPONENTS Test)
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -35,7 +35,7 @@ qt_add_library(bqtv_core STATIC
 )
 target_include_directories(bqtv_core PUBLIC src)
 target_compile_definitions(bqtv_core PUBLIC BQTV_VERSION="${PROJECT_VERSION}")
-target_link_libraries(bqtv_core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
+target_link_libraries(bqtv_core PUBLIC Qt6::Core Qt6::Network)
 # Setting defaults come from the agreed contract, embedded at build time.
 qt_add_resources(bqtv_core "contracts"
     PREFIX "/contracts"

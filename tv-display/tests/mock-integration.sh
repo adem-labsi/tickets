@@ -10,7 +10,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 MOCK_DIR=$(realpath "$HERE/../../contracts/mock-server")
 OUT=${OUT:-$(mktemp -d)}
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
-API="http://127.0.0.1:$PORT/api/v1"
+API="http://127.0.0.1:$PORT"
 pass=0; fail=0; MOCK_PID=; TV_PID=
 
 check() { # name, command...
@@ -35,13 +35,13 @@ start_mock() {
 }
 stop_mock() { [ -n "$MOCK_PID" ] && kill "$MOCK_PID" 2>/dev/null; wait "$MOCK_PID" 2>/dev/null; MOCK_PID=; }
 
-login() { # user → cookie jar $OUT/<user>.jar
-    curl -sf -c "$OUT/$1.jar" -H 'content-type: application/json' \
-        -d "{\"username\":\"$1\",\"password\":\"demo\"}" "$API/auth/login" > /dev/null
+login() { # user → Bearer token in $OUT/<user>.token
+    curl -sf -H 'content-type: application/json' -d "{\"username\":\"$1\",\"password\":\"demo\"}" "$API/auth/login" \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' > "$OUT/$1.token" && test -s "$OUT/$1.token"
 }
 api() { # user method path [json]
-    curl -s -o /dev/null -w '%{http_code}' -b "$OUT/$1.jar" -X "$2" -H 'content-type: application/json' \
-        ${4:+-d "$4"} "$API$3"
+    curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $(cat "$OUT/$1.token")" -X "$2" \
+        -H 'content-type: application/json' ${4:+-d "$4"} "$API$3"
 }
 
 # run_tv <name> <key> [env...]: own cache/data dirs per name
@@ -65,7 +65,7 @@ L="$OUT/main.log"
 
 echo "1. connect and register (dsp_hall)"
 run_tv main dev-display-hall BQ_SCREENSHOT="$OUT/adsLeft.png" BQ_SCREENSHOT_DELAY_MS=5000
-check "online with a snapshot" wait_for "$L" "online, snapshot lastEventId=[0-9]+ layout=adsLeft" 1 10
+check "online after reading /live" wait_for "$L" "online, layout=adsLeft" 1 10
 check "seeded ads downloaded and verified" wait_for "$L" "download (05050e94|c1ed3e3d) ok" 2 10
 check "an ad plays from the cache" wait_for "$L" "bq.tv.ads: play ad_c_" 1 5
 
@@ -102,18 +102,18 @@ EOF
 
 echo "4. settings and per-display layout change live (US4)"
 api admin PATCH /settings '{"scope":"branch","scopeId":"br_central","values":{"display.tickerText":{"fr":"Bienvenue","ar":"مرحبا","en":"Welcome"}}}' > /dev/null
-check "settings.changed applied" wait_for "$L" "settings applied layout=adsLeft" 1 2
+check "new settings applied" wait_for "$L" "settings applied layout=adsLeft" 2 2
 api manager PATCH /displays/dsp_hall '{"layoutOverrides":{"display.layout":"adsTop"}}' > /dev/null
-check "override applied within 2 s (adsTop)" wait_for "$L" "online, snapshot .* layout=adsTop" 1 2
+check "override applied within 2 s (adsTop)" wait_for "$L" "settings applied layout=adsTop" 1 2
 api manager PATCH /displays/dsp_hall '{"layoutOverrides":{}}' > /dev/null
-check "override removed" wait_for "$L" "online, snapshot .* layout=adsLeft" 2 2
+check "override removed" wait_for "$L" "settings applied layout=adsLeft" 3 2
 
 echo "5. remote commands (US5)"
 check "identify accepted" test "$(api manager POST /displays/dsp_hall/command '{"command":"identify","args":{}}')" = 202
 check "identify run" wait_for "$L" "bq.tv.cmd: identify" 1 2
-snaps=$(count "$L" "online, snapshot")
+snaps=$(count "$L" "online, layout")
 api manager POST /displays/dsp_hall/command '{"command":"reload","args":{}}' > /dev/null
-check "reload reconnects" wait_for "$L" "online, snapshot" $((snaps+1)) 5
+check "reload reconnects" wait_for "$L" "online, layout" $((snaps+1)) 5
 api manager POST /displays/dsp_hall/command '{"command":"clearCache","args":{}}' > /dev/null
 check "clearCache downloads again" wait_for "$L" "download (05050e94|c1ed3e3d) ok" 4 10
 
@@ -128,9 +128,9 @@ check "offline within 5 s" wait_for "$L" "offline \(" 1 5
 check "retries after 1 s, 2 s, 4 s" wait_for "$L" "retry in 4000 ms" 1 10
 check "ads keep playing" wait_for "$L" "bq.tv.ads: play " $((plays+1)) 15
 check "backoff never above 30 s" test "$(grep -oE 'retry in [0-9]+' "$L" | awk '$3>30000' | wc -l)" -eq 0
-snaps=$(count "$L" "online, snapshot")
-start_mock   # a restarted server: new state, smaller event ids
-check "back online within 31 s" wait_for "$L" "online, snapshot" $((snaps+1)) 31
+snaps=$(count "$L" "online, layout")
+start_mock   # a restarted server: new state
+check "back online within 31 s" wait_for "$L" "online, layout" $((snaps+1)) 31
 
 echo "8. restartApp exits with code 3 (the screen manager restarts it)"
 for u in manager; do login $u; done
@@ -152,7 +152,7 @@ check "cached ad played while offline" test "$(tac "$L" | sed '/loaded last stat
 echo "10. calls-only display (dsp_floor1 seeded with a callsOnly override)"
 start_mock
 run_tv floor dev-display-floor1 BQ_SCREENSHOT="$OUT/callsOnly.png" BQ_SCREENSHOT_DELAY_MS=3000 BQ_QUIT_AFTER_SCREENSHOT=1
-check "layout callsOnly" wait_for "$OUT/floor.log" "online, snapshot .* layout=callsOnly" 1 10
+check "layout callsOnly" wait_for "$OUT/floor.log" "online, layout=callsOnly" 1 10
 wait "$TV_PID"; TV_PID=
 check "screenshots saved" test -s "$OUT/adsLeft.png" -a -s "$OUT/offline.png" -a -s "$OUT/callsOnly.png"
 

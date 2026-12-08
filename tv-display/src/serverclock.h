@@ -1,7 +1,7 @@
 #pragma once
 // There is no NTP: the server clock is the only reference. The offset is taken
-// from snapshot.serverTime and from pong.serverTime (corrected by half the
-// round trip). Used for the on-screen clock, ad schedules and stale calls.
+// from serverTime in each GET /live answer, corrected by half the round trip.
+// Used for the on-screen clock, ad schedules and stale calls.
 #include <QDateTime>
 #include <QObject>
 #include <functional>
@@ -15,9 +15,11 @@ public:
     explicit ServerClock(QObject *parent = nullptr);
     void setLocalNow(LocalNow f) { m_localNow = std::move(f); }
 
-    void syncFromSnapshot(const QDateTime &serverTime);
-    // sentAtMs / receivedAtMs are local times of the ping and the pong.
-    void syncFromPong(const QDateTime &serverTime, qint64 sentAtMs, qint64 receivedAtMs);
+    // Server time with no round trip known: taken as is.
+    void syncFromServerTime(const QDateTime &serverTime);
+    // sentAtMs / receivedAtMs are local times of the request and its answer. A slow round trip
+    // gives a poor estimate: it is used only while the clock has never been set.
+    void syncFromRoundTrip(const QDateTime &serverTime, qint64 sentAtMs, qint64 receivedAtMs);
     void setOffsetMs(qint64 offset);
 
     qint64 offsetMs() const { return m_offset; }

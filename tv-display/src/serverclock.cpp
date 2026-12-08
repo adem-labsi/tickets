@@ -7,18 +7,23 @@ ServerClock::ServerClock(QObject *parent)
 {
 }
 
-void ServerClock::syncFromSnapshot(const QDateTime &serverTime)
+void ServerClock::syncFromServerTime(const QDateTime &serverTime)
 {
     if (!serverTime.isValid())
         return;
     setOffsetMs(serverTime.toMSecsSinceEpoch() - m_localNow());
 }
 
-void ServerClock::syncFromPong(const QDateTime &serverTime, qint64 sentAtMs, qint64 receivedAtMs)
+void ServerClock::syncFromRoundTrip(const QDateTime &serverTime, qint64 sentAtMs, qint64 receivedAtMs)
 {
     const qint64 rtt = receivedAtMs - sentAtMs;
-    if (!serverTime.isValid() || rtt < 0 || rtt >= 1000)
-        return; // a slow round trip gives a poor estimate: keep the previous one
+    if (!serverTime.isValid())
+        return;
+    if (rtt < 0 || rtt >= 1000) {
+        if (!m_synced) // better than the raw local clock
+            setOffsetMs(serverTime.toMSecsSinceEpoch() - receivedAtMs);
+        return; // otherwise keep the previous estimate
+    }
     setOffsetMs(serverTime.toMSecsSinceEpoch() + rtt / 2 - receivedAtMs);
 }
 

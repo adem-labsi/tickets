@@ -2,68 +2,56 @@
 
 #include <algorithm>
 
+#include <QSet>
+
 #include "log.h"
 #include "settingsdefaults.h"
 
 static const QLatin1String kId("id");
-static const QLatin1String kData("data");
-static const QLatin1String kType("type");
 
 StateStore::StateStore(QObject *parent) : QObject(parent), m_playlist(QJsonValue::Null)
 {
     recomputeSettings();
 }
 
-bool StateStore::handleMessage(const QJsonObject &msg)
+static QString callKey(const Call &c)
 {
-    const QString type = msg.value(kType).toString();
-    const QJsonObject data = msg.value(kData).toObject();
-
-    if (type == QLatin1String("snapshot")) {
-        applySnapshot(data);
-        return true;
-    }
-
-    // Targeted messages: no id, only for one display.
-    if (type == QLatin1String("playlist.changed") || type == QLatin1String("display.command")) {
-        if (data.value(QLatin1String("displayId")).toString() != displayId()) {
-            qCDebug(lcState).noquote() << type << "for another display ignored";
-            return false;
-        }
-        if (type == QLatin1String("playlist.changed")) {
-            m_playlist = data.value(QLatin1String("playlist"));
-            emit playlistChanged(m_playlist);
-            emit changed();
-        } else {
-            emit displayCommand(data.value(QLatin1String("command")).toString(),
-                                data.value(QLatin1String("args")).toObject().toVariantMap());
-        }
-        return true;
-    }
-
-    if (!msg.contains(kId)) {
-        qCDebug(lcState).noquote() << "message" << type << "without id ignored";
-        return false;
-    }
-    if (!m_hasState) {
-        qCDebug(lcState).noquote() << "event" << type << "before any snapshot ignored";
-        return false;
-    }
-    const qint64 id = msg.value(kId).toInteger();
-    if (id <= m_lastEventId) {
-        qCInfo(lcState).noquote() << QStringLiteral("event %1 id=%2 ignored (old)").arg(type).arg(id);
-        return false;
-    }
-    // Ids are shared by every branch of a server, so gaps are normal.
-    m_lastEventId = id;
-    applyEvent(type, data);
-    emit changed();
-    return true;
+    return c.ticketId + QLatin1Char('|') + c.calledAt.toUTC().toString(Qt::ISODateWithMs);
 }
 
-void StateStore::applySnapshot(const QJsonObject &d, bool live)
+void StateStore::applyLive(const QJsonObject &live, bool announce)
 {
-    m_lastEventId = d.value(QLatin1String("lastEventId")).toInteger();
+    QSet<QString> before;
+    for (const Call &c : std::as_const(m_recentCalls))
+        before.insert(callKey(c));
+    const bool hadCalls = !m_recentCalls.isEmpty();
+
+    applyState(live, true);
+
+    if (hadCalls && m_recentCalls.isEmpty()) {
+        qCInfo(lcState) << "day closed";
+        emit dayClosed();
+    }
+    if (announce) {
+        // recentCalls is newest first; announce the new ones oldest first.
+        for (auto it = m_recentCalls.crbegin(); it != m_recentCalls.crend(); ++it) {
+            if (before.contains(callKey(*it)))
+                continue;
+            qCInfo(lcState).noquote() << QStringLiteral("call %1 counter %2 (recall=%3)")
+                                             .arg(it->number).arg(it->counterNumber).arg(it->recall ? "true" : "false");
+            emit called(*it);
+        }
+    }
+    for (const QJsonValue &v : live.value(QLatin1String("commands")).toArray()) {
+        const QJsonObject c = v.toObject();
+        emit displayCommand(c.value(QLatin1String("command")).toString(), c.value(QLatin1String("args")).toObject().toVariantMap());
+    }
+    emit liveApplied();
+    emit changed();
+}
+
+void StateStore::applyState(const QJsonObject &d, bool live)
+{
     m_branch = d.value(QLatin1String("branch")).toObject();
 
     m_servicesRaw = d.value(QLatin1String("services")).toArray();
@@ -81,85 +69,32 @@ void StateStore::applySnapshot(const QJsonObject &d, bool live)
 
     m_recentCalls.clear();
     for (const QJsonValue &v : d.value(QLatin1String("recentCalls")).toArray())
-        m_recentCalls.append(Call::fromRecentCall(v.toObject()));
+        if (m_recentCalls.size() < MaxRecentCalls)
+            m_recentCalls.append(Call::fromRecentCall(v.toObject()));
 
     m_display = d.value(QLatin1String("display")).toObject();
     const QJsonValue playlist = d.contains(QLatin1String("playlist")) ? d.value(QLatin1String("playlist"))
                                                                        : QJsonValue(QJsonValue::Null);
-    m_branchSettings = d.value(QLatin1String("settings")).toObject();
+    const QJsonObject settings = d.value(QLatin1String("settings")).toObject();
+    const bool settingsMoved = !m_hasState || settings != m_branchSettings;
+    m_branchSettings = settings;
     recomputeSettings();
 
     m_hasState = true;
-    m_resyncPending = false;
-    if (live)
-        qCInfo(lcNet).noquote() << QStringLiteral("online, snapshot lastEventId=%1 layout=%2")
-                                       .arg(m_lastEventId)
-                                       .arg(m_settings.value(QStringLiteral("display.layout")).toString());
-    else
-        qCInfo(lcState).noquote() << "loaded last state lastEventId=" + QString::number(m_lastEventId);
+    if (!live)
+        qCInfo(lcState) << "loaded last state";
+    else if (settingsMoved)
+        qCInfo(lcState).noquote() << "settings applied layout=" + m_settings.value(QStringLiteral("display.layout")).toString();
 
     emit branchChanged();
     emit callsChanged();
     emit queuesChanged();
-    emit settingsChanged();
+    if (settingsMoved)
+        emit settingsChanged();
     if (playlist != m_playlist) {
         m_playlist = playlist;
         emit playlistChanged(m_playlist);
     }
-    if (live) {
-        emit snapshotApplied(QDateTime::fromString(d.value(QLatin1String("serverTime")).toString(), Qt::ISODateWithMs));
-        emit changed();
-    }
-}
-
-void StateStore::applyEvent(const QString &type, const QJsonObject &data)
-{
-    if (type == QLatin1String("ticket.called") || type == QLatin1String("ticket.recalled")) {
-        const Call c = Call::fromEvent(data, type == QLatin1String("ticket.recalled"));
-        if (!m_services.contains(c.serviceId))
-            requestResync(QStringLiteral("unknown service ") + c.serviceId);
-        qCInfo(lcState).noquote() << QStringLiteral("call %1 counter %2 (recall=%3)")
-                                         .arg(c.number).arg(c.counterNumber).arg(c.recall ? "true" : "false");
-        addCall(c);
-        emit called(c);
-    } else if (type == QLatin1String("queue.updated")) {
-        const QJsonObject q = data.value(QLatin1String("queue")).toObject();
-        const QString sid = q.value(QLatin1String("serviceId")).toString();
-        if (!m_services.contains(sid))
-            requestResync(QStringLiteral("unknown service ") + sid);
-        m_queues.insert(sid, q);
-        emit queuesChanged();
-    } else if (type == QLatin1String("counter.updated")) {
-        const QJsonObject c = data.value(QLatin1String("counter")).toObject();
-        m_counters.insert(c.value(kId).toString(), c);
-    } else if (type == QLatin1String("settings.changed")) {
-        setBranchSettings(data.value(QLatin1String("effective")).toObject());
-    } else if (type == QLatin1String("day.closed")) {
-        qCInfo(lcState).noquote() << "day closed" << data.value(QLatin1String("date")).toString();
-        m_recentCalls.clear();
-        for (auto it = m_queues.begin(); it != m_queues.end(); ++it)
-            it->insert(QStringLiteral("lastCall"), QJsonValue::Null);
-        emit callsChanged();
-        emit queuesChanged();
-        emit dayClosed();
-    }
-    // Other ticket.* events: queues arrive through queue.updated.
-}
-
-void StateStore::addCall(const Call &c)
-{
-    m_recentCalls.prepend(c);
-    while (m_recentCalls.size() > MaxRecentCalls)
-        m_recentCalls.removeLast();
-    emit callsChanged();
-}
-
-void StateStore::setBranchSettings(const QJsonObject &effective)
-{
-    m_branchSettings = effective;
-    recomputeSettings();
-    qCInfo(lcState).noquote() << "settings applied layout=" + m_settings.value(QStringLiteral("display.layout")).toString();
-    emit settingsChanged();
 }
 
 void StateStore::recomputeSettings()
@@ -174,15 +109,6 @@ void StateStore::recomputeSettings()
         if (!it.value().isNull())
             s.insert(it.key(), it.value().toVariant());
     m_settings = s;
-}
-
-void StateStore::requestResync(const QString &why)
-{
-    if (m_resyncPending)
-        return;
-    m_resyncPending = true;
-    qCWarning(lcState).noquote() << why << "- asking for a fresh snapshot";
-    emit resyncNeeded();
 }
 
 QList<QJsonObject> StateStore::services() const
@@ -208,8 +134,7 @@ QJsonObject StateStore::toJson() const
         queues.append(q);
     for (const Call &c : m_recentCalls)
         calls.append(c.toRecentCall());
-    return { { QStringLiteral("lastEventId"), m_lastEventId },
-             { QStringLiteral("branch"), m_branch },
+    return { { QStringLiteral("branch"), m_branch },
              { QStringLiteral("services"), m_servicesRaw },
              { QStringLiteral("counters"), counters },
              { QStringLiteral("queues"), queues },
@@ -221,9 +146,9 @@ QJsonObject StateStore::toJson() const
 
 bool StateStore::fromJson(const QJsonObject &o)
 {
-    if (!o.contains(QLatin1String("branch")) || !o.contains(QLatin1String("lastEventId")))
+    if (!o.value(QLatin1String("branch")).isObject())
         return false;
-    // Same shape as a snapshot's data. The next live snapshot replaces it entirely.
-    applySnapshot(o, false);
+    // Same shape as a /live answer. The next read replaces it entirely.
+    applyState(o, false);
     return true;
 }

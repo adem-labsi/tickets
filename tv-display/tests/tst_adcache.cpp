@@ -107,14 +107,14 @@ private slots:
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
         QSignalSpy ready(c.get(), &AdCache::ready);
-        c->want({ { hash, QStringLiteral("/api/v1/ads/a/file") } });
+        c->want({ { hash, QStringLiteral("/ads/a/file") } });
         QVERIFY(ready.wait(5000));
         QVERIFY(c->has(hash));
         QFile f(c->pathFor(hash));
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), body);
         // Already verified: never downloaded again.
-        c->want({ { hash, QStringLiteral("/api/v1/ads/a/file") } });
+        c->want({ { hash, QStringLiteral("/ads/a/file") } });
         QTest::qWait(100);
         QCOMPARE(srv.ranges.size(), 1);
     }

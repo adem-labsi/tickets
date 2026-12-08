@@ -17,7 +17,7 @@ static QJsonObject item(int i, int weight, const QJsonValue &schedule = QJsonVal
                                                   { QStringLiteral("kind"), QStringLiteral("image") },
                                                   { QStringLiteral("mimeType"), QStringLiteral("image/png") },
                                                   { QStringLiteral("sha256"), sha(i) },
-                                                  { QStringLiteral("url"), QStringLiteral("/api/v1/ads/ad%1/file").arg(i) },
+                                                  { QStringLiteral("url"), QStringLiteral("/ads/ad%1/file").arg(i) },
                                                   { QStringLiteral("durationSec"), QJsonValue::Null } } },
              { QStringLiteral("durationSec"), 10 },
              { QStringLiteral("weight"), weight },

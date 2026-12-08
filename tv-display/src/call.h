@@ -17,7 +17,7 @@ struct Call
 
     bool isValid() const { return !number.isEmpty(); }
 
-    // From a RecentCall (snapshot, queue.lastCall)
+    // From a RecentCall (GET /live recentCalls, queue.lastCall)
     static Call fromRecentCall(const QJsonObject &o)
     {
         Call c;

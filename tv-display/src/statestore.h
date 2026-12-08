@@ -1,8 +1,8 @@
 #pragma once
-// Local copy of the branch state (data-model.md: DisplayState).
-// A snapshot replaces everything; then id'd events are applied in order and
-// events with id <= lastEventId are dropped. Targeted messages (no id) are
-// applied when they are for this display.
+// Local copy of the branch state (data-model.md: DisplayState). Each GET /live answer
+// replaces everything (contracts/README.md §2). Calls to announce are the recent calls that
+// were not in the previous answer, oldest first; the first answer after (re)connecting
+// announces nothing. Display commands come once, in the answer.
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -20,11 +20,11 @@ public:
 
     explicit StateStore(QObject *parent = nullptr);
 
-    // Returns false when the message was ignored (old id, other display, unknown type).
-    bool handleMessage(const QJsonObject &msg);
+    // A /live answer. announce: emit called() for the calls not in the previous answer
+    // (false for the first read after connecting: those calls are not news).
+    void applyLive(const QJsonObject &live, bool announce = true);
 
     bool hasState() const { return m_hasState; }
-    qint64 lastEventId() const { return m_lastEventId; }
     QJsonObject branch() const { return m_branch; }
     QJsonObject display() const { return m_display; }
     QString displayId() const { return m_display.value(QLatin1String("id")).toString(); }
@@ -43,8 +43,8 @@ public:
     bool fromJson(const QJsonObject &o); // restores state without emitting called()
 
 signals:
-    void snapshotApplied(const QDateTime &serverTime);
-    void called(const Call &call);   // only for live events, never for snapshot contents
+    void liveApplied();
+    void called(const Call &call);   // only for new calls, never for what was already shown
     void callsChanged();
     void queuesChanged();
     void settingsChanged();
@@ -52,20 +52,13 @@ signals:
     void dayClosed();
     void playlistChanged(const QJsonValue &playlist); // object or null
     void displayCommand(const QString &command, const QVariantMap &args);
-    void resyncNeeded();
     void changed(); // anything worth saving
 
 private:
-    void applySnapshot(const QJsonObject &data, bool live = true);
-    void applyEvent(const QString &type, const QJsonObject &data);
-    void setBranchSettings(const QJsonObject &effective);
+    void applyState(const QJsonObject &data, bool live);
     void recomputeSettings();
-    void addCall(const Call &c);
-    void requestResync(const QString &why);
 
     bool m_hasState = false;
-    bool m_resyncPending = false;
-    qint64 m_lastEventId = -1;
     QJsonObject m_branch;
     QJsonObject m_display;
     QJsonValue m_playlist;

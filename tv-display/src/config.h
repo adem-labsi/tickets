@@ -25,7 +25,10 @@ struct Config
                        const QProcessEnvironment &env = QProcessEnvironment::systemEnvironment(),
                        const QString &machineIdFile = QStringLiteral("/etc/machine-id"));
 
-    QUrl webSocketUrl() const;
-    // Resolves a server-relative URL such as /api/v1/ads/x/file.
+    // GET /events?monitor=<displayKey>: the table names, and this display online while open.
+    QUrl eventsUrl() const;
+    // GET /live?client=display&branchId=…&displayKey=…: what the TV shows.
+    QUrl liveUrl() const;
+    // Resolves a server-relative URL such as /ads/x/file.
     QUrl resolve(const QString &relative) const;
 };

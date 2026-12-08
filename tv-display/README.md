@@ -5,12 +5,18 @@ on the HDMI output. It shows the called tickets, announces them by voice, and pl
 the branch's ads. Spec: [specs/001-tv-display](../specs/001-tv-display/spec.md).
 
 ```
-branch server ──WebSocket (display, no auth)──▶ bq-tv ──▶ calls, announcements, ads, clock
-              ──GET /api/v1/ads/{id}/file─────▶ local ad cache (sha256)
+branch server ──GET /events?monitor=<key> (SSE)──▶ bq-tv ──▶ calls, announcements, ads, clock
+              ──GET /live?client=display…──────▶ (read on connect and after each event)
+              ──GET /ads/{id}/file─────────────▶ local ad cache (sha256)
 ```
 
-- **State.** A snapshot on connect, then numbered events; old or duplicate events are
-  dropped (contract README §2). REST is never used to change anything.
+- **State.** `GET /events` (Server-Sent Events, no auth) only names the table that changed;
+  the TV then reads `GET /live` and replaces its state (contract README §2). A burst of
+  events gives one read. The display is online for the dashboard while its stream is open.
+  REST is never used to change anything.
+- **Announcements.** The calls in `/live` that were not in the previous read, oldest first.
+  The first read after connecting announces nothing. More than 20 calls between two reads
+  would not all be announced (the answer holds the last 20).
 - **Calls.** One row per service or the last N calls, with the current call highlighted.
   Every call and recall is announced, one at a time, in arrival order.
 - **Voice.** Pre-recorded clips per language (ar/fr/en), assembled as
@@ -19,11 +25,13 @@ branch server ──WebSocket (display, no auth)──▶ bq-tv ──▶ calls,
 - **Ads.** Downloaded once, checked against their sha256, played only from the cache.
   Weight and schedule are applied with server time.
 - **Offline.** Keeps the last state (also across restarts), shows a red "offline" dot,
-  and reconnects after 1 s, 2 s, 4 s … at most 30 s.
+  and reconnects after 1 s, 2 s, 4 s … at most 30 s. 45 s without a byte on the stream
+  (the server sends a keep-alive every 25 s) counts as a lost connection. The clock comes
+  from `serverTime` in `/live`, corrected by half the round trip.
 - **Settings.** All `display.*` and `announcement.*` settings apply live, including
   per-TV overrides set in the dashboard.
-- **Remote commands** from the dashboard: `identify`, `reload`, `restartApp` (exit 3),
-  `clearCache`.
+- **Remote commands** from the dashboard, delivered once in `/live`: `identify`, `reload`,
+  `restartApp` (exit 3), `clearCache`.
 
 ## Configuration
 
@@ -40,7 +48,7 @@ TV keeps its identity even when it starts with the screen unplugged.
 On Debian trixie (the binary must be built against the Qt on the ISO, Qt 6.8):
 
 ```
-sudo apt install cmake g++ qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev
+sudo apt install cmake g++ qt6-base-dev qt6-declarative-dev qt6-multimedia-dev
 cmake -S tv-display -B tv-display/build -DCMAKE_BUILD_TYPE=Release
 cmake --build tv-display/build
 ```
@@ -53,7 +61,7 @@ To check the build on Qt 6.8 from another distribution:
 ```
 docker run --rm -v "$PWD/tv-display:/src/tv-display:ro" \
   -v "$PWD/contracts/settings.json:/src/contracts/settings.json:ro" debian:trixie bash -c '
-  apt-get update && apt-get install -y cmake g++ qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev &&
+  apt-get update && apt-get install -y cmake g++ qt6-base-dev qt6-declarative-dev qt6-multimedia-dev &&
   cmake -S /src/tv-display -B /tmp/b && cmake --build /tmp/b -j && cd /tmp/b && QT_QPA_PLATFORM=offscreen ctest'
 ```
 

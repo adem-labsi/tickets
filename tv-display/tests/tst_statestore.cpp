@@ -1,5 +1,5 @@
-// StateStore: snapshot + events (spec US1, US4, US5; data-model.md DisplayState).
-// Fixtures were captured from contracts/mock-server.
+// StateStore: GET /live answers (spec US1, US4, US5; data-model.md DisplayState;
+// contracts/README.md §2). Fixtures were captured from contracts/mock-server.
 #include <QFile>
 #include <QJsonDocument>
 #include <QSignalSpy>
@@ -16,201 +16,205 @@ static QJsonObject fixture(const char *name)
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
-// A fixture event renumbered after the snapshot (the captured ids are older).
-static QJsonObject numbered(const char *name, qint64 id)
+// A RecentCall of ticket A<n> at counter 1, called n seconds after 09:00.
+static QJsonObject call(int n, bool recall = false, int secondsLater = 0)
 {
-    QJsonObject e = fixture(name);
-    e.insert(QStringLiteral("id"), id);
-    return e;
+    const QString num = QStringLiteral("A%1").arg(n, 3, 10, QLatin1Char('0'));
+    return { { QStringLiteral("ticketId"), QStringLiteral("tk_%1").arg(n) },
+             { QStringLiteral("number"), num },
+             { QStringLiteral("serviceId"), QStringLiteral("svc_cash") },
+             { QStringLiteral("counterId"), QStringLiteral("ctr_c1") },
+             { QStringLiteral("counterNumber"), 1 },
+             { QStringLiteral("calledAt"), QStringLiteral("2026-12-08T09:%1:%2.000Z")
+                                               .arg((n + secondsLater) / 60, 2, 10, QLatin1Char('0'))
+                                               .arg((n + secondsLater) % 60, 2, 10, QLatin1Char('0')) },
+             { QStringLiteral("recall"), recall } };
+}
+
+// live.json with these recent calls (newest first, as the server gives them).
+static QJsonObject withCalls(const QList<QJsonObject> &newestFirst, const char *base = "live.json")
+{
+    QJsonObject l = fixture(base);
+    QJsonArray calls;
+    for (const QJsonObject &c : newestFirst)
+        calls.append(c);
+    l.insert(QStringLiteral("recentCalls"), calls);
+    return l;
+}
+
+static QStringList numbers(const QSignalSpy &called)
+{
+    QStringList out;
+    for (const QList<QVariant> &args : called)
+        out.append(args.first().value<Call>().number + (args.first().value<Call>().recall ? QStringLiteral("*") : QString()));
+    return out;
 }
 
 class TestStateStore : public QObject
 {
     Q_OBJECT
 
-    static constexpr qint64 SnapId = 13; // lastEventId of snapshot.json
-
 private slots:
-    void snapshotLoads()
+    void firstReadLoadsAndAnnouncesNothing()
     {
         StateStore s;
-        QSignalSpy applied(&s, &StateStore::snapshotApplied);
+        QSignalSpy applied(&s, &StateStore::liveApplied);
         QSignalSpy called(&s, &StateStore::called);
-        QVERIFY(s.handleMessage(fixture("snapshot.json")));
+        s.applyLive(withCalls({ call(2), call(1) }), false);
         QVERIFY(s.hasState());
-        QCOMPARE(s.lastEventId(), SnapId);
         QCOMPARE(s.services().size(), 4);
         QCOMPARE(s.displayId(), QStringLiteral("dsp_hall"));
         QVERIFY(s.playlist().isObject());
+        QCOMPARE(s.recentCalls().size(), 2);
         QCOMPARE(applied.size(), 1);
-        QVERIFY(applied.first().first().toDateTime().isValid());
-        QCOMPARE(called.size(), 0); // snapshot contents are never announced
+        QCOMPARE(called.size(), 0); // what was already called before we connected is not news
     }
 
     void defaultsFillMissingSettings()
     {
         StateStore s;
-        QJsonObject snap = fixture("snapshot.json");
-        QJsonObject data = snap.value(QLatin1String("data")).toObject();
-        QJsonObject settings = data.value(QLatin1String("settings")).toObject();
+        QJsonObject l = fixture("live.json");
+        QJsonObject settings = l.value(QLatin1String("settings")).toObject();
         settings.remove(QStringLiteral("display.callHighlightSec"));
-        data.insert(QStringLiteral("settings"), settings);
-        snap.insert(QStringLiteral("data"), data);
-        s.handleMessage(snap);
+        l.insert(QStringLiteral("settings"), settings);
+        s.applyLive(l, false);
         QCOMPARE(s.setting(QStringLiteral("display.callHighlightSec")).toInt(), 8); // from settings.json
     }
 
-    void eventsBeforeSnapshotIgnored()
+    void newCallsAnnouncedOldestFirstOnce()
     {
         StateStore s;
-        QVERIFY(!s.handleMessage(numbered("ticket.called.json", 100)));
-    }
-
-    void oldAndDuplicateIdsIgnored()
-    {
-        StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
+        s.applyLive(withCalls({ call(1) }), false);
         QSignalSpy called(&s, &StateStore::called);
-        QVERIFY(!s.handleMessage(numbered("ticket.called.json", SnapId)));     // already in snapshot
-        QVERIFY(s.handleMessage(numbered("ticket.called.json", SnapId + 5)));  // gaps are normal
-        QVERIFY(!s.handleMessage(numbered("ticket.called.json", SnapId + 5))); // duplicate
-        QVERIFY(!s.handleMessage(numbered("ticket.called.json", SnapId + 2))); // older
-        QCOMPARE(called.size(), 1);
-        QCOMPARE(s.lastEventId(), SnapId + 5);
-    }
-
-    void callAndRecall()
-    {
-        StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        QSignalSpy called(&s, &StateStore::called);
-        s.handleMessage(numbered("ticket.called.json", 20));
-        s.handleMessage(numbered("ticket.recalled.json", 21));
+        s.applyLive(withCalls({ call(3), call(2), call(1) }));
+        QCOMPARE(numbers(called), QStringList({ QStringLiteral("A002"), QStringLiteral("A003") }));
+        s.applyLive(withCalls({ call(3), call(2), call(1) })); // read again: nothing new
         QCOMPARE(called.size(), 2);
-        const Call first = called.at(0).first().value<Call>();
-        QCOMPARE(first.number, QStringLiteral("A001"));
-        QCOMPARE(first.counterNumber, 1);
-        QVERIFY(!first.recall);
-        QVERIFY(first.calledAt.isValid());
-        QVERIFY(called.at(1).first().value<Call>().recall);
-        QCOMPARE(s.recentCalls().size(), 2);
+        // A recall of A002 is a new entry (same ticket, later time).
+        s.applyLive(withCalls({ call(2, true, 30), call(3), call(2), call(1) }));
+        QCOMPARE(numbers(called).last(), QStringLiteral("A002*"));
+        const Call c = called.last().first().value<Call>();
+        QCOMPARE(c.counterNumber, 1);
+        QVERIFY(c.calledAt.isValid());
         QVERIFY(s.recentCalls().first().recall); // newest first
     }
 
     void recentCallsCapped()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        for (int i = 0; i < 30; ++i)
-            s.handleMessage(numbered("ticket.called.json", 100 + i));
+        QList<QJsonObject> many;
+        for (int i = 30; i > 0; --i)
+            many.append(call(i));
+        s.applyLive(withCalls(many), false);
         QCOMPARE(s.recentCalls().size(), StateStore::MaxRecentCalls);
     }
 
-    void queueUpdatedSetsLastCall()
+    void queueLastCallShown()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        QSignalSpy queues(&s, &StateStore::queuesChanged);
-        s.handleMessage(numbered("queue.updated.json", 30));
-        QCOMPARE(queues.size(), 1);
-        const QJsonObject q = s.queue(QStringLiteral("svc_cash"));
-        QCOMPARE(q.value(QLatin1String("lastCall")).toObject().value(QLatin1String("number")).toString(), QStringLiteral("A001"));
+        QJsonObject l = withCalls({ call(1) });
+        QJsonArray queues = l.value(QLatin1String("queues")).toArray();
+        QJsonObject cash = queues.at(0).toObject();
+        cash.insert(QStringLiteral("lastCall"), call(1));
+        queues.replace(0, cash);
+        l.insert(QStringLiteral("queues"), queues);
+        QSignalSpy changed(&s, &StateStore::queuesChanged);
+        s.applyLive(l, false);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(s.queue(QStringLiteral("svc_cash")).value(QLatin1String("lastCall")).toObject().value(QLatin1String("number")).toString(),
+                 QStringLiteral("A001"));
+        QCOMPARE(Rows::calls(s).size(), 4); // one row per active service
+        QCOMPARE(Rows::calls(s).first().toMap().value(QStringLiteral("number")).toString(), QStringLiteral("A001"));
     }
 
-    void dayClosedClearsCalls()
+    void dayClosedWhenCallsAreGone()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        s.handleMessage(numbered("ticket.called.json", 20));
-        s.handleMessage(numbered("queue.updated.json", 21));
+        s.applyLive(withCalls({ call(1) }), false);
         QSignalSpy closed(&s, &StateStore::dayClosed);
-        s.handleMessage(numbered("day.closed.json", 22));
+        s.applyLive(withCalls({}));
         QCOMPARE(closed.size(), 1);
         QVERIFY(s.recentCalls().isEmpty());
-        QVERIFY(s.queue(QStringLiteral("svc_cash")).value(QLatin1String("lastCall")).isNull());
+        s.applyLive(withCalls({})); // still empty: not a new close
+        QCOMPARE(closed.size(), 1);
     }
 
-    void targetedMessagesOnlyForThisDisplay()
+    void commandsRunAsTheyCome()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
         QSignalSpy cmd(&s, &StateStore::displayCommand);
-        QJsonObject msg = fixture("display.command.json"); // captured for another display
-        QVERIFY(!s.handleMessage(msg));
-        QJsonObject data = msg.value(QLatin1String("data")).toObject();
-        data.insert(QStringLiteral("displayId"), QStringLiteral("dsp_hall"));
-        msg.insert(QStringLiteral("data"), data);
-        QVERIFY(s.handleMessage(msg)); // no id needed
+        QJsonObject l = fixture("live.json");
+        l.insert(QStringLiteral("commands"),
+                 QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("cmd_1") },
+                                          { QStringLiteral("command"), QStringLiteral("identify") },
+                                          { QStringLiteral("args"), QJsonObject{} },
+                                          { QStringLiteral("issuedAt"), QStringLiteral("2026-12-08T09:00:00.000Z") } } });
+        s.applyLive(l, false); // also on the first read: the server keeps them until we read
         QCOMPARE(cmd.size(), 1);
         QCOMPARE(cmd.first().first().toString(), QStringLiteral("identify"));
+        s.applyLive(fixture("live.json")); // the server gives each command once
+        QCOMPARE(cmd.size(), 1);
     }
 
-    void playlistChanged()
+    void playlistChangedOnlyWhenItChanges()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
+        s.applyLive(fixture("live.json"), false);
         QSignalSpy pl(&s, &StateStore::playlistChanged);
-        QVERIFY(s.handleMessage(fixture("playlist.changed-null.json")));
+        s.applyLive(fixture("live.json"));
+        QCOMPARE(pl.size(), 0);
+        QJsonObject none = fixture("live.json");
+        none.insert(QStringLiteral("playlist"), QJsonValue::Null);
+        s.applyLive(none);
         QCOMPARE(pl.size(), 1);
         QVERIFY(s.playlist().isNull());
-        QVERIFY(s.handleMessage(fixture("playlist.changed.json")));
+        s.applyLive(fixture("live.json"));
         QVERIFY(s.playlist().isObject());
     }
 
-    void settingsChangedKeepsOverrides()
+    void settingsKeepThisDisplaysOverrides()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot-override.json")); // this display: layout adsTop
-        QCOMPARE(s.setting(QStringLiteral("display.layout")).toString(), QStringLiteral("adsTop"));
         QSignalSpy changed(&s, &StateStore::settingsChanged);
-        QJsonObject ev = numbered("settings.changed.json", 1000); // effective layout adsLeft, new ticker
-        QVERIFY(s.handleMessage(ev));
-        QCOMPARE(changed.size(), 1);
+        s.applyLive(fixture("live-override.json"), false); // this display: layout adsTop
         QCOMPARE(s.setting(QStringLiteral("display.layout")).toString(), QStringLiteral("adsTop"));
-        QCOMPARE(s.setting(QStringLiteral("display.tickerText")).toMap().value(QStringLiteral("fr")).toString(),
-                 QStringLiteral("Bienvenue"));
+        QCOMPARE(changed.size(), 1);
+        s.applyLive(fixture("live-override.json"));
+        QCOMPARE(changed.size(), 1); // same settings: no change signal
+        QJsonObject l = fixture("live-override.json");
+        QJsonObject settings = l.value(QLatin1String("settings")).toObject();
+        settings.insert(QStringLiteral("display.tickerText"), QJsonObject{ { QStringLiteral("fr"), QStringLiteral("Bienvenue") } });
+        l.insert(QStringLiteral("settings"), settings);
+        s.applyLive(l);
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(s.setting(QStringLiteral("display.layout")).toString(), QStringLiteral("adsTop"));
+        QCOMPARE(s.setting(QStringLiteral("display.tickerText")).toMap().value(QStringLiteral("fr")).toString(), QStringLiteral("Bienvenue"));
     }
 
-    void unknownServiceAsksResyncOnce()
+    void globalRecentCalls()
     {
         StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        QSignalSpy resync(&s, &StateStore::resyncNeeded);
-        for (int i = 0; i < 3; ++i) {
-            QJsonObject ev = numbered("queue.updated.json", 50 + i);
-            QJsonObject data = ev.value(QLatin1String("data")).toObject();
-            QJsonObject q = data.value(QLatin1String("queue")).toObject();
-            q.insert(QStringLiteral("serviceId"), QStringLiteral("svc_new"));
-            data.insert(QStringLiteral("queue"), q);
-            ev.insert(QStringLiteral("data"), data);
-            s.handleMessage(ev);
-        }
-        QCOMPARE(resync.size(), 1);
-        s.handleMessage(fixture("snapshot.json")); // a fresh snapshot clears the flag
-        QJsonObject ev = numbered("ticket.called.json", 60);
-        QJsonObject data = ev.value(QLatin1String("data")).toObject();
-        QJsonObject t = data.value(QLatin1String("ticket")).toObject();
-        t.insert(QStringLiteral("serviceId"), QStringLiteral("svc_other"));
-        data.insert(QStringLiteral("ticket"), t);
-        ev.insert(QStringLiteral("data"), data);
-        s.handleMessage(ev);
-        QCOMPARE(resync.size(), 2);
+        QJsonObject l = withCalls({ call(5), call(4), call(3), call(2), call(1) });
+        QJsonObject settings = l.value(QLatin1String("settings")).toObject();
+        settings.insert(QStringLiteral("display.recentCallsMode"), QStringLiteral("global"));
+        settings.insert(QStringLiteral("display.recentCallsCount"), 3);
+        l.insert(QStringLiteral("settings"), settings);
+        s.applyLive(l, false);
+        QCOMPARE(Rows::calls(s).size(), 3); // last N
+        QCOMPARE(Rows::queues(s).size(), 4);
     }
 
     void persistenceRoundTrip()
     {
         StateStore a;
-        a.handleMessage(fixture("snapshot.json"));
-        a.handleMessage(numbered("ticket.called.json", 20));
-        a.handleMessage(numbered("queue.updated.json", 21));
+        a.applyLive(withCalls({ call(1) }), false);
         const QJsonObject saved = a.toJson();
 
         StateStore b;
         QSignalSpy called(&b, &StateStore::called);
-        QSignalSpy applied(&b, &StateStore::snapshotApplied);
+        QSignalSpy applied(&b, &StateStore::liveApplied);
         QVERIFY(b.fromJson(saved));
         QVERIFY(b.hasState());
-        QCOMPARE(b.lastEventId(), qint64(21));
         QCOMPARE(b.recentCalls().size(), 1);
         QCOMPARE(b.recentCalls().first().number, QStringLiteral("A001"));
         QCOMPARE(b.playlist(), a.playlist());
@@ -218,29 +222,9 @@ private slots:
         QCOMPARE(called.size(), 0);  // nothing is announced again
         QCOMPARE(applied.size(), 0); // and it does not count as being online
         QVERIFY(!b.fromJson(QJsonObject{}));
-    }
-
-    void rowsPerServiceAndGlobal()
-    {
-        StateStore s;
-        s.handleMessage(fixture("snapshot.json"));
-        s.handleMessage(numbered("queue.updated.json", 20));
-        const QVariantList perService = Rows::calls(s);
-        QCOMPARE(perService.size(), 4); // one row per active service
-        QCOMPARE(perService.first().toMap().value(QStringLiteral("number")).toString(), QStringLiteral("A001"));
-
-        QJsonObject ev = numbered("settings.changed.json", 21);
-        QJsonObject data = ev.value(QLatin1String("data")).toObject();
-        QJsonObject eff = data.value(QLatin1String("effective")).toObject();
-        eff.insert(QStringLiteral("display.recentCallsMode"), QStringLiteral("global"));
-        eff.insert(QStringLiteral("display.recentCallsCount"), 3);
-        data.insert(QStringLiteral("effective"), eff);
-        ev.insert(QStringLiteral("data"), data);
-        s.handleMessage(ev);
-        for (int i = 0; i < 5; ++i)
-            s.handleMessage(numbered("ticket.called.json", 30 + i));
-        QCOMPARE(Rows::calls(s).size(), 3); // last N
-        QCOMPARE(Rows::queues(s).size(), 4);
+        // The first read after a restart announces nothing either.
+        b.applyLive(withCalls({ call(2), call(1) }), false);
+        QCOMPARE(called.size(), 0);
     }
 };
 

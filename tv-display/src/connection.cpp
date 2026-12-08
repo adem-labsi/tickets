@@ -2,40 +2,30 @@
 
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QNetworkReply>
 #include <QNetworkRequest>
 
 #include "log.h"
 
-Connection::Connection(const QUrl &url, const QString &deviceName, QObject *parent)
-    : QObject(parent), m_url(url), m_deviceName(deviceName)
+Connection::Connection(const QUrl &eventsUrl, const QUrl &liveUrl, const QString &deviceName, QObject *parent)
+    : QObject(parent), m_eventsUrl(eventsUrl), m_liveUrl(liveUrl), m_deviceName(deviceName)
 {
+    m_nam.setAutoDeleteReplies(true);
+
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &Connection::open);
-
-    m_ping.setInterval(20000);
-    connect(&m_ping, &QTimer::timeout, this, &Connection::sendPing);
 
     m_silence.setInterval(45000);
     m_silence.setSingleShot(true);
     connect(&m_silence, &QTimer::timeout, this, [this] {
-        qCWarning(lcNet) << "no message for" << m_silence.interval() / 1000 << "s, dropping the connection";
-        m_ws.abort();
+        qCWarning(lcNet) << "nothing from the server for" << m_silence.interval() / 1000 << "s, dropping the connection";
+        if (m_stream)
+            m_stream->abort();
     });
 
-    connect(&m_ws, &QWebSocket::connected, this, [this] {
-        m_gotMessage = false;
-        m_silence.start();
-        m_ping.start();
-        emit connected();
-    });
-    connect(&m_ws, &QWebSocket::textMessageReceived, this, &Connection::onText);
-    connect(&m_ws, &QWebSocket::pong, this, [this] { m_silence.start(); });
-    // A failed connection attempt never emits disconnected(), but it always ends
-    // in UnconnectedState: handle both cases there.
-    connect(&m_ws, &QWebSocket::stateChanged, this, [this](QAbstractSocket::SocketState s) {
-        if (s == QAbstractSocket::UnconnectedState)
-            onDisconnected();
-    });
+    m_readDelay.setInterval(100);
+    m_readDelay.setSingleShot(true);
+    connect(&m_readDelay, &QTimer::timeout, this, &Connection::readLive);
 }
 
 void Connection::start()
@@ -43,87 +33,136 @@ void Connection::start()
     open();
 }
 
+QNetworkRequest Connection::request(const QUrl &url) const
+{
+    QNetworkRequest req(url);
+    req.setRawHeader("X-Device-Name", m_deviceName.toUtf8());
+    req.setRawHeader("X-App-Version", BQTV_VERSION);
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    return req;
+}
+
 void Connection::open()
 {
     m_retry.stop();
-    qCInfo(lcNet).noquote() << "connecting" << m_url.toString();
-    QNetworkRequest req(m_url);
-    req.setRawHeader("X-Device-Name", m_deviceName.toUtf8());
-    req.setRawHeader("X-App-Version", BQTV_VERSION);
-    m_ws.open(req);
+    if (m_stream)
+        return;
+    qCInfo(lcNet).noquote() << "connecting" << m_eventsUrl.toString();
+    QNetworkRequest req = request(m_eventsUrl);
+    req.setRawHeader("Accept", "text/event-stream");
+    m_buffer.clear();
+    QNetworkReply *reply = m_nam.get(req);
+    m_stream = reply;
+    m_silence.start();
+    connect(reply, &QNetworkReply::metaDataChanged, this, [this, reply] {
+        if (reply != m_stream || m_open)
+            return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status != 200) {
+            qCWarning(lcNet) << "GET /events answered" << status;
+            reply->abort();
+            return;
+        }
+        m_open = true;
+        m_firstRead = true;
+        emit connected();
+        readLive();
+    });
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply] {
+        if (reply == m_stream)
+            onStreamData();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (reply != m_stream)
+            return;
+        const QString reason = reply->error() == QNetworkReply::NoError ? QStringLiteral("stream closed") : reply->errorString();
+        lost(reason);
+    });
+}
+
+void Connection::onStreamData()
+{
+    m_silence.start();
+    m_buffer += m_stream->readAll();
+    m_buffer.replace("\r\n", "\n");
+    qsizetype end;
+    while ((end = m_buffer.indexOf("\n\n")) >= 0) {
+        const QByteArray block = m_buffer.left(end);
+        m_buffer.remove(0, end + 2);
+        for (const QByteArray &line : block.split('\n')) {
+            if (!line.startsWith("event:"))
+                continue; // data (always empty), comments (keep-alive)
+            const QString name = QString::fromUtf8(line.mid(6).trimmed());
+            emit event(name);
+            if (name == QLatin1String("users"))
+                continue; // nothing a TV shows
+            qCDebug(lcNet).noquote() << "event" << name;
+            if (!m_readDelay.isActive())
+                m_readDelay.start(); // one read for the events that arrive together
+        }
+    }
+}
+
+void Connection::readLive()
+{
+    if (!m_open)
+        return;
+    if (m_read) {
+        m_readAgain = true;
+        return;
+    }
+    m_readDelay.stop();
+    const qint64 sentAt = QDateTime::currentMSecsSinceEpoch();
+    QNetworkReply *reply = m_nam.get(request(m_liveUrl));
+    m_read = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, sentAt] {
+        if (reply != m_read)
+            return;
+        m_read = nullptr;
+        const qint64 receivedAt = QDateTime::currentMSecsSinceEpoch();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QJsonParseError err{};
+        const QJsonObject body = status == 200 ? QJsonDocument::fromJson(reply->readAll(), &err).object() : QJsonObject();
+        if (status != 200 || err.error != QJsonParseError::NoError) {
+            qCWarning(lcNet).noquote() << QStringLiteral("GET /live failed (%1)")
+                                              .arg(status ? QString::number(status) : reply->errorString());
+            if (m_stream)
+                m_stream->abort(); // reconnect as after a lost stream, with backoff
+            return;
+        }
+        m_backoff.reset(); // the server answers: start again from 1 s next time
+        const bool first = m_firstRead;
+        m_firstRead = false;
+        emit live(body, sentAt, receivedAt, first);
+        if (m_readAgain) {
+            m_readAgain = false;
+            readLive();
+        }
+    });
 }
 
 void Connection::reconnectNow()
 {
     m_backoff.reset();
-    if (m_ws.state() == QAbstractSocket::UnconnectedState) {
-        open();
+    if (m_stream) {
+        m_stream->abort(); // lost() schedules the retry with the (reset) backoff
         return;
     }
-    // onDisconnected() will schedule the retry with the (reset) backoff.
-    m_ws.close(QWebSocketProtocol::CloseCodeNormal, QStringLiteral("reload"));
+    open();
 }
 
-void Connection::sendResync()
+void Connection::lost(const QString &reason)
 {
-    if (isConnected())
-        m_ws.sendTextMessage(QStringLiteral(R"({"type":"resync"})"));
-}
-
-void Connection::sendPing()
-{
-    if (!isConnected())
-        return;
-    const QString nonce = QString::number(++m_nonce);
-    m_pings.insert(nonce, QDateTime::currentMSecsSinceEpoch());
-    if (m_pings.size() > 10) // forget pings that never got an answer
-        m_pings.clear();
-    const QJsonObject ping{ { QStringLiteral("type"), QStringLiteral("ping") },
-                            { QStringLiteral("data"), QJsonObject{ { QStringLiteral("nonce"), nonce } } } };
-    m_ws.sendTextMessage(QString::fromUtf8(QJsonDocument(ping).toJson(QJsonDocument::Compact)));
-}
-
-void Connection::onText(const QString &text)
-{
-    m_silence.start();
-    if (!m_gotMessage) {
-        m_gotMessage = true;
-        m_backoff.reset(); // the server answers: start again from 1 s next time
-    }
-    QJsonParseError err{};
-    const QJsonObject msg = QJsonDocument::fromJson(text.toUtf8(), &err).object();
-    if (err.error != QJsonParseError::NoError) {
-        qCWarning(lcNet) << "invalid JSON from server:" << err.errorString();
-        return;
-    }
-    const QString type = msg.value(QLatin1String("type")).toString();
-    if (type == QLatin1String("pong")) {
-        const QJsonObject data = msg.value(QLatin1String("data")).toObject();
-        const qint64 sent = m_pings.take(data.value(QLatin1String("nonce")).toString());
-        if (sent > 0)
-            emit pong(QDateTime::fromString(data.value(QLatin1String("serverTime")).toString(), Qt::ISODateWithMs),
-                      sent, QDateTime::currentMSecsSinceEpoch());
-        return;
-    }
-    if (type == QLatin1String("error")) {
-        const QJsonObject e = msg.value(QLatin1String("data")).toObject();
-        qCWarning(lcNet).noquote() << "server error" << e.value(QLatin1String("code")).toString()
-                                   << e.value(QLatin1String("message")).toVariant().toString();
-        return;
-    }
-    emit message(msg);
-}
-
-void Connection::onDisconnected()
-{
-    m_ping.stop();
+    m_stream = nullptr;
+    m_open = false;
+    m_readAgain = false;
     m_silence.stop();
-    m_pings.clear();
-    QString reason = m_ws.closeReason();
-    if (reason.isEmpty())
-        reason = m_ws.errorString();
-    if (reason.isEmpty())
-        reason = QStringLiteral("closed");
+    m_readDelay.stop();
+    if (m_read) {
+        QNetworkReply *r = m_read;
+        m_read = nullptr;
+        r->abort();
+    }
     if (m_retry.isActive())
         return;
     const int delay = m_backoff.next();

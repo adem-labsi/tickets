@@ -73,21 +73,33 @@ Config Config::load(const QString &path, const Overrides &cli, const QProcessEnv
     return c;
 }
 
-QUrl Config::webSocketUrl() const
+// The API is at the root of the server (contracts/README.md §2).
+static QUrl apiUrl(const QUrl &server, const QString &endpoint, const QUrlQuery &q)
 {
-    QUrl u = serverUrl;
-    u.setScheme(serverUrl.scheme() == QLatin1String("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
-    QString path = serverUrl.path();
+    QUrl u = server;
+    QString path = server.path();
     if (path.endsWith(QLatin1Char('/')))
         path.chop(1);
-    u.setPath(path + QStringLiteral("/api/v1/ws"));
+    u.setPath(path + endpoint);
+    u.setQuery(q);
+    return u;
+}
+
+QUrl Config::eventsUrl() const
+{
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("monitor"), displayKey);
+    return apiUrl(serverUrl, QStringLiteral("/events"), q);
+}
+
+QUrl Config::liveUrl() const
+{
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("client"), QStringLiteral("display"));
     if (!branchId.isEmpty())
         q.addQueryItem(QStringLiteral("branchId"), branchId);
     q.addQueryItem(QStringLiteral("displayKey"), displayKey);
-    u.setQuery(q);
-    return u;
+    return apiUrl(serverUrl, QStringLiteral("/live"), q);
 }
 
 QUrl Config::resolve(const QString &relative) const

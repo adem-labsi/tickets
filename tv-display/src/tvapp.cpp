@@ -31,7 +31,7 @@ TvApp::TvApp(const Config &config, ClipPlayer *player, QObject *parent)
 {
     m_clock = new ServerClock(this);
     m_store = new StateStore(this);
-    m_conn = new Connection(config.webSocketUrl(), config.deviceName, this);
+    m_conn = new Connection(config.eventsUrl(), config.liveUrl(), config.deviceName, this);
     m_announcer = new Announcer(player, &m_voice, [this] { return m_clock->nowMs(); }, this);
     m_cache = new AdCache(config.cacheDir + QStringLiteral("/ads"),
                           [this](const QString &rel) { return m_config.resolve(rel); }, this);
@@ -65,15 +65,16 @@ TvApp::TvApp(const Config &config, ClipPlayer *player, QObject *parent)
     });
 
     // ------------------------------------------------ connection → state
-    connect(m_conn, &Connection::message, m_store, &StateStore::handleMessage);
-    connect(m_conn, &Connection::disconnected, this, [this] { setOnline(false); });
-    connect(m_conn, &Connection::pong, m_clock, &ServerClock::syncFromPong);
-    connect(m_store, &StateStore::resyncNeeded, m_conn, &Connection::sendResync);
-    connect(m_store, &StateStore::snapshotApplied, this, [this](const QDateTime &serverTime) {
-        m_clock->syncFromSnapshot(serverTime);
-        setOnline(true);
-        saveState();
+    connect(m_conn, &Connection::live, this, [this](const QJsonObject &live, qint64 sentAt, qint64 receivedAt, bool first) {
+        m_clock->syncFromRoundTrip(QDateTime::fromString(live.value(QLatin1String("serverTime")).toString(), Qt::ISODateWithMs),
+                                   sentAt, receivedAt);
+        m_store->applyLive(live, !first);
+        if (m_conn->isConnected())
+            setOnline(true);
+        if (first)
+            saveState();
     });
+    connect(m_conn, &Connection::disconnected, this, [this] { setOnline(false); });
     connect(m_store, &StateStore::changed, this, [this] { m_dirty = true; });
 
     // ------------------------------------------------ state → screen
@@ -85,8 +86,9 @@ TvApp::TvApp(const Config &config, ClipPlayer *player, QObject *parent)
         refreshRows();
         emit settingsChanged();
     });
+    // Queued: a command (reload, restartApp) runs once the /live answer is fully applied.
     connect(m_store, &StateStore::displayCommand, this,
-            [this](const QString &cmd, const QVariantMap &args) { m_commands->run(cmd, args); });
+            [this](const QString &cmd, const QVariantMap &args) { m_commands->run(cmd, args); }, Qt::QueuedConnection);
 
     // ------------------------------------------------ calls → announcements → highlight
     connect(m_store, &StateStore::called, m_announcer, &Announcer::enqueue);
@@ -179,6 +181,8 @@ void TvApp::setOnline(bool on)
     if (m_online == on)
         return;
     m_online = on;
+    if (on)
+        qCInfo(lcNet).noquote() << "online, layout=" + m_store->setting(QStringLiteral("display.layout")).toString();
     emit onlineChanged();
 }
 

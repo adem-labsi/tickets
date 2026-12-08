@@ -68,7 +68,8 @@ private slots:
                                       tmp.filePath(QStringLiteral("machine-id")));
         QCOMPARE(c.serverUrl, QUrl(QStringLiteral("https://srv.bank")));
         QCOMPARE(c.branchId, QStringLiteral("br_east"));
-        QCOMPARE(c.webSocketUrl().scheme(), QStringLiteral("wss"));
+        QCOMPARE(c.eventsUrl().scheme(), QStringLiteral("https"));
+        QCOMPARE(c.liveUrl().host(), QStringLiteral("srv.bank"));
     }
 
     void urls()
@@ -76,18 +77,21 @@ private slots:
         QTemporaryDir data;
         Config c = Config::load(conf(data.path()), { {}, {}, QStringLiteral("k 1") }, {},
                                 tmp.filePath(QStringLiteral("machine-id")));
-        const QUrl ws = c.webSocketUrl();
-        QCOMPARE(ws.scheme(), QStringLiteral("ws"));
-        QCOMPARE(ws.port(), 8080);
-        QCOMPARE(ws.path(), QStringLiteral("/api/v1/ws"));
-        const QUrlQuery q(ws);
+        // The API is at the root of the server, as the Go API serves it.
+        const QUrl events = c.eventsUrl();
+        QCOMPARE(events.scheme(), QStringLiteral("http"));
+        QCOMPARE(events.port(), 8080);
+        QCOMPARE(events.path(), QStringLiteral("/events"));
+        QCOMPARE(QUrlQuery(events).queryItemValue(QStringLiteral("monitor"), QUrl::FullyDecoded), QStringLiteral("k 1"));
+        const QUrl live = c.liveUrl();
+        QCOMPARE(live.path(), QStringLiteral("/live"));
+        const QUrlQuery q(live);
         QCOMPARE(q.queryItemValue(QStringLiteral("client")), QStringLiteral("display"));
         QCOMPARE(q.queryItemValue(QStringLiteral("branchId")), QStringLiteral("br_central"));
         QCOMPARE(q.queryItemValue(QStringLiteral("displayKey"), QUrl::FullyDecoded), QStringLiteral("k 1"));
-        QCOMPARE(c.resolve(QStringLiteral("/api/v1/ads/a1/file")).toString(),
-                 QStringLiteral("http://10.0.0.5:8080/api/v1/ads/a1/file"));
+        QCOMPARE(c.resolve(QStringLiteral("/ads/a1/file")).toString(), QStringLiteral("http://10.0.0.5:8080/ads/a1/file"));
         c.branchId.clear(); // single-branch server
-        QVERIFY(!QUrlQuery(c.webSocketUrl()).hasQueryItem(QStringLiteral("branchId")));
+        QVERIFY(!QUrlQuery(c.liveUrl()).hasQueryItem(QStringLiteral("branchId")));
     }
 
     void missingFileGivesDefaults()
