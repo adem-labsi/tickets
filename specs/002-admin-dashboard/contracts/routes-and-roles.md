@@ -27,7 +27,7 @@ Legend: **R** = page visible, read only. **W** = page visible with its actions.
 | `/texts` | US6 | R | R | W | W | `GET /texts/catalog`, `GET/PATCH /texts` |
 | `/kiosk` | US7 | — | — | W | W | settings `kiosk.*`; `GET /services`, `GET /assets` |
 | `/ticket` | US7 | — | — | W² | W | settings `ticket.*` |
-| `/displays` | US8 | — | W | W | W | snapshot `displays` + `display.status`, `GET /displays`, `PATCH/DELETE /displays/{id}`, `POST /displays/{id}/command` |
+| `/displays` | US8 | — | W | W | W | `/live` `displays` (read again on `displays`), `GET /displays`, `PATCH/DELETE /displays/{id}`, `POST /displays/{id}/command` |
 | `/ads` | US8 | — | W | W | W | `GET/POST /ads`, `DELETE /ads/{id}` |
 | `/playlists` | US8 | — | W | W | W | `GET/POST /playlists`, `PATCH/DELETE /playlists/{id}` |
 | `/voice` | US9 | — | — | W | W | `POST /assets` (voicePack), settings `announcement.voicePack.*` |

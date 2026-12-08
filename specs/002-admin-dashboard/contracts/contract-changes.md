@@ -1,5 +1,11 @@
 # Contract changes needed by the admin dashboard
 
+> **Superseded in part (2026-12-08, constitution 2.0.0):** the API now matches the Go API: no
+> `/api/v1` prefix, a Bearer token instead of the `bq_session` cookie, and `GET /events`
+> (Server-Sent Events naming the changed table) plus `GET /live` instead of the WebSocket
+> snapshot and numbered events. See `contracts/README.md` §2 and §6. What follows records the
+> decisions as they were made.
+
 **Status**: committed on `rania018/client-config-contract` with the mock (CR-1..CR-6, then
 CR-7 found during US2; 50 tests green; `rania018/admin` is stacked on it), not yet agreed
 with the backend side.

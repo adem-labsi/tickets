@@ -1,6 +1,7 @@
 # Data Model: TV Display (bq-tv)
 
-Wire shapes are defined in `contracts/` (repo root): `ws-events.schema.json#/$defs/Snapshot`,
+Wire shapes are defined in `contracts/` (repo root): `events.schema.json#/$defs/Live` (the answer
+of `GET /live`, read when `GET /events` opens and after each event it names),
 `models.schema.json` (`RecentCall`, `QueueSummary`, `ResolvedPlaylist`, `Ad`, `Display`).
 This file describes the display's **local** model built from them.
 
@@ -8,22 +9,26 @@ This file describes the display's **local** model built from them.
 
 | Field | Source | Notes |
 |---|---|---|
-| `lastEventId` | `snapshot.lastEventId`, then each applied event `id` | Events with `id <= lastEventId` dropped |
-| `branch` | `snapshot.branch` | name (i18n) shown in placeholder/header |
-| `services` | `snapshot.services` | id → letter, i18n name, colour |
-| `counters` | `snapshot.counters`, `counter.updated` | id → number |
-| `queues` | `snapshot.queues`, `queue.updated` | per service: `waitingCount`, `estimatedWaitSec`, `lastCall` |
-| `recentCalls` | `snapshot.recentCalls`, `ticket.called/recalled` | newest first, max 20; cleared by `day.closed` |
-| `branchSettings` | `snapshot.settings`, `settings.changed.effective` | already filtered to audience `display` |
-| `display` | `snapshot.display` | own record: id, name, location, key, `layoutOverrides` |
+| `branch` | `live.branch` | name (i18n) shown in placeholder/header |
+| `services` | `live.services` | id → letter, i18n name, colour |
+| `counters` | `live.counters` | id → number |
+| `queues` | `live.queues` | per service: `waitingCount`, `estimatedWaitSec`, `lastCall` |
+| `recentCalls` | `live.recentCalls` | newest first, max 20; empty after the day close |
+| `branchSettings` | `live.settings` | already filtered to audience `display` |
+| `display` | `live.display` | own record: id, name, location, key, `layoutOverrides` |
 | `settings` (derived) | `branchSettings` overlaid with `display.layoutOverrides` | what QML binds to; defaults from `settings.json` when a key is absent |
-| `online` | connection | false until a snapshot is received |
+| `online` | connection | false until `/live` has been read on an open `/events` stream |
+
+Each `/live` answer replaces all of it. Calls to announce: the `recentCalls` entries
+(`ticketId` + `calledAt`) not in the previous answer, oldest first; none for the first answer
+after connecting. `live.commands` are run once each. `recentCalls` turning empty is the day
+close (announcements and the current call are cleared).
 
 Exposed to QML as: `RecentCallsModel` (list), `QueuesModel` (list, joined with service
 names), `settings` (QVariantMap), `branchName`, `online`, `displayInfo`.
 
-**Validation**: a call or queue referencing an unknown service/counter triggers one `resync`;
-the item is still shown with the raw values.
+**Validation**: a call or queue referencing an unknown service/counter is shown with the raw
+values; the next read brings the service.
 
 ## Call
 
@@ -54,7 +59,7 @@ Item: `ad (sha256, kind, mimeType, url, sizeBytes)`, `durationSec`, `weight 1–
 `schedule|null`.
 
 ```
-pending set (playlist.changed / snapshot)
+pending set (a /live answer with another playlist)
    └─ all its files cached? ──yes──▶ becomes active at end of current item
        (items not yet cached are skipped until they are)
 ```
@@ -78,4 +83,4 @@ See `contracts/config.md`.
 
 ## Persisted state
 
-`<dataDir>/last-state.json`: `{ savedAt, snapshot-equivalent DisplayState, activePlaylist }`.
+`<dataDir>/last-state.json`: `{ savedAt, clockOffsetMs, state }`, the state in the shape of a `/live` answer.

@@ -1,7 +1,7 @@
 # Data Model: Admin Dashboard
 
 The dashboard stores no business data: every entity below is a contract type
-(`contracts/models.schema.json`, `ws-events.schema.json`) held in browser memory, or a view
+(`contracts/models.schema.json`, `events.schema.json`) held in browser memory, or a view
 model derived from them. Field lists of contract types are not repeated here; this file
 describes what the dashboard keeps, how it derives it, and the rules it enforces before
 sending anything.
@@ -45,31 +45,28 @@ Field-level rights come from the settings definitions, not from the table (CR-6)
 LiveState {
   status: 'connecting' | 'live' | 'offline'
   offlineSince: Timestamp | null
-  lastEventId: integer            // from snapshot, advanced by each id'd event
-  serverOffsetMs: number          // serverTime − Date.now()
+  serverOffsetMs: number          // serverTime − Date.now(), from each /live read
   branch, services, priorityCategories, counters, queues, recentCalls,
-  settings (EffectiveSettings), texts (EffectiveTexts), assets, displays   // from Snapshot
-  tickets: Map<ticketId, Ticket>  // today's tickets, from GET /tickets then events
+  settings (EffectiveSettings), texts (EffectiveTexts), assets, displays   // from GET /live
+  tickets: Map<ticketId, Ticket>  // today's tickets, from GET /tickets
   ticketsLoaded: boolean
 }
 ```
 
-Transitions:
+Transitions (`GET /events` names the table that changed; contracts/README.md §2):
 
-| Message | Effect |
+| What happens | Effect |
 |---|---|
-| `snapshot` | replace everything except `tickets`; `status=live`; reset backoff; start tickets read (events buffered until it ends) |
-| event with `id <= lastEventId` | dropped |
-| `ticket.created/called/recalled/serving/done/missed/cancelled/transferred` | upsert `data.ticket`; `lastEventId = id` |
-| `queue.updated` | replace that service's `QueueSummary` |
-| `counter.updated` | replace that `Counter` |
-| `settings.changed` | merge `effective`; notify open forms of `keys` (R9) |
-| `texts.changed` | merge `effective`; notify open text editor of `keys` |
-| `assets.changed` | replace `assets` |
-| `day.closed` | clear `tickets` |
-| `display.status` (no id) | update that display's `status`, `lastSeenAt`; unknown `displayId` → re-read `GET /displays` |
-| `pong` (no id) | update `serverOffsetMs` |
-| socket closed | `status=offline`, keep data, reconnect with backoff 1→30 s |
+| `/events` opens (first time or reconnect) | read `GET /live`: replace everything except `tickets`; `status=live`; reset backoff; read today's tickets and the agents |
+| `/events` names a table in `/live` (tickets, counters, services, priority_categories, branches, settings, texts, assets, displays) | read `GET /live` again (one read ~100 ms after a burst), then tell the pages listening to that table |
+| `tickets` | also read today's tickets again (`GET /tickets`, every page) |
+| `users`, or a counter names an agent not known | read `GET /agents` again (once per unknown id) |
+| `ads`, `playlists`, `display_commands` | only the pages listening to them read again |
+| a page saved a display (PATCH/DELETE) | replace or drop that display at once |
+| `/live` read fails, or the stream closes | `status=offline`, keep data, reconnect with backoff 1→30 s; a lost session (401) goes to sign-in |
+
+Open forms (settings, texts) re-read their values on `settings`/`texts` and compare with what
+they had: an edited key whose saved value moved becomes a conflict (R9).
 
 Derived for the live view: per service `{waiting, estimatedWait, lastCall}` from `queues`;
 per counter `{status, agent, currentTicket}` from `counters` + `tickets`; ticket list

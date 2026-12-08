@@ -1,5 +1,11 @@
 # Research: TV Display (bq-tv)
 
+> **Superseded in part (2026-12-08, constitution 2.0.0):** the API now matches the Go API: no
+> `/api/v1` prefix, a Bearer token instead of the `bq_session` cookie, and `GET /events`
+> (Server-Sent Events naming the changed table) plus `GET /live` instead of the WebSocket
+> snapshot and numbered events. See `contracts/README.md` §2 and §6. What follows records the
+> decisions as they were made.
+
 All Technical Context unknowns are resolved below.
 
 ## R1. Toolkit and versions

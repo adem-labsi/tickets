@@ -1,7 +1,7 @@
 # Contract: bq-tv configuration and process interface
 
 The server protocol is **not** redefined here: bq-tv conforms to `contracts/` at the repo root
-(WebSocket `client=display`, `GET /api/v1/ads/{id}/file`). This file covers what bq-tv exposes
+(`GET /events?monitor=<displayKey>`, `GET /live?client=display`, `GET /ads/{id}/file`). This file covers what bq-tv exposes
 to the system: its config file, command line, environment, exit codes and log lines.
 
 ## Config file `/etc/bank-queue/tv.conf` (INI, all keys optional)
@@ -58,10 +58,10 @@ Command-line values override the file. `--config` defaults to `/etc/bank-queue/t
 
 ```
 bq.tv.net:   connecting <url>
-bq.tv.net:   online, snapshot lastEventId=<n> layout=<layout>
-bq.tv.state: loaded last state lastEventId=<n>
+bq.tv.net:   online, layout=<layout>
+bq.tv.state: loaded last state
 bq.tv.state: settings applied layout=<layout>
-bq.tv.state: day closed <date>
+bq.tv.state: day closed
 bq.tv.net:   offline (<reason>), retry in <ms> ms
 bq.tv.state: call <number> counter <n> (recall=<bool>)
 bq.tv.state: event <type> id=<n> ignored (old)

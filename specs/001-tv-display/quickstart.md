@@ -23,7 +23,7 @@ ad cache).
 tv-display/tests/mock-integration.sh tv-display/build/bq-tv
 ```
 
-Expected `ok` lines for: snapshot received; a called ticket is logged as shown within 1 s;
+Expected `ok` lines for: online after reading `/live`; a called ticket is logged as shown within 1 s;
 burst of 10 calls → 10 `announce start/end` pairs in order, never two starts without an end;
 mock stopped → `offline` and retries at 1 s, 2 s, 4 s…; mock restarted → `online`; each
 display command logged; seeded playlist files downloaded and verified; `callsOnly` override

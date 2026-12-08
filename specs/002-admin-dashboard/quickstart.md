@@ -26,9 +26,9 @@ Seeded logins (password `demo`): `super`, `admin`, `manager` (Centrale), `manage
 Useful mock controls (mock only, not part of the contract):
 
 ```bash
-curl -XPOST localhost:8080/api/v1/_mock/reset
-curl -XPOST localhost:8080/api/v1/_mock/sim -H 'content-type: application/json' -d '{"running":false}'
-curl -XPOST localhost:8080/api/v1/_mock/burst -H 'content-type: application/json' -d '{"count":20,"withinSec":5,"branchId":"br_central"}'
+curl -XPOST localhost:8080/_mock/reset
+curl -XPOST localhost:8080/_mock/sim -H 'content-type: application/json' -d '{"running":false}'
+curl -XPOST localhost:8080/_mock/burst -H 'content-type: application/json' -d '{"count":20,"withinSec":5,"branchId":"br_central"}'
 ```
 
 ## Automated checks
@@ -49,8 +49,8 @@ files points outside the server (a unit test greps `build/` for `http://` / `htt
 | Story | Steps | Expected |
 |---|---|---|
 | US1 Sign in | Sign in as `viewer`, `manager`, `admin`, `super`, `agent1`; wrong password once; switch FR/EN/AR; restart the mock while signed in, then click anything | Menus match [routes-and-roles.md](contracts/routes-and-roles.md); viewer sees no change actions; agent sees the `/guichet/` page; wrong password message names no field; Arabic is RTL; after restart → sign-in, then back to the same page |
-| US2 Live view | `manager`, `/live`, simulator running; issue a ticket with `curl -XPOST localhost:8080/api/v1/tickets -d '{"branchId":"br_central","serviceId":"svc_cash"}' -H 'content-type: application/json'`; cancel one ticket; reset service A; stop the mock 10 s, start it again | Waiting count and list update < 2 s; cancelled ticket leaves the queue; reset shows the number cancelled; "not live" badge while down, live again ≤ 35 s, data kept meanwhile |
-| US3 Setup | `admin`: create branch, service `E` (three names), priority category, counter with service E, agent user on that counter; reuse code `A`; delete service A with waiting tickets; delete open counter 1; drag services | New service in the kiosk snapshot (`npm run tail -- kiosk`); new agent signs in to the counter API; `duplicate_code` shown on the code field; deactivate offered; "close it first"; order saved |
+| US2 Live view | `manager`, `/live`, simulator running; issue a ticket with `curl -XPOST localhost:8080/tickets -d '{"branchId":"br_central","serviceId":"svc_cash"}' -H 'content-type: application/json'`; cancel one ticket; reset service A; stop the mock 10 s, start it again | Waiting count and list update < 2 s; cancelled ticket leaves the queue; reset shows the number cancelled; "not live" badge while down, live again ≤ 35 s, data kept meanwhile |
+| US3 Setup | `admin`: create branch, service `E` (three names), priority category, counter with service E, agent user on that counter; reuse code `A`; delete service A with waiting tickets; delete open counter 1; drag services | New service in the kiosk's `/live` (`npm run tail -- kiosk`); new agent signs in to the counter API; `duplicate_code` shown on the code field; deactivate offered; "close it first"; order saved |
 | US4 Settings | `admin`: set `missedCall.graceMinutes` at bank level, override for Centrale, compare Centrale and Est, reset the override; enter an invalid hours range; open as `manager` | Source labels (default/bank/branch/service) correct; invalid fields pointed out, nothing saved; deprecated `display.primaryColor` never shown; manager read-only |
 | US5 Branding | `super`: upload a PNG logo and a TTF font, try a font as logo, set name and primary colour, pick a low-contrast text colour, look at the library, try to delete the used logo; run `npm run tail -- display`; then open the page as `admin` | Previews follow unsaved edits; as `admin` the page is read-only and the library offers only icons and voice packs; font as logo refused (`unsupported_media`); contrast warning names the pair and screens, save allowed; library lists usages; delete refused with list; display receives `settings.changed` / `assets.changed` < 2 s |
 | US6 Texts | `admin`: change a TV text (FR) at bank level, its AR for Centrale; type past `maxLength`; remove `{count}`; open a `ticket.*` text; filter "changed only" | Counter shown, save refused for the field; placeholders listed; no Arabic field for ticket texts; Arabic input RTL; effective texts per branch correct; TV tail shows `texts.changed` |
