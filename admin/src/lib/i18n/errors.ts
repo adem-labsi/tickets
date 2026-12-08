@@ -1,0 +1,76 @@
+// Error code → message (research R17, FR-006). Server errors and validation issues are
+// translated by `code`; `message` is English for logs only and is never shown.
+import type { ApiError } from '$lib/api/errors';
+import type { ValidationIssue } from '$lib/api/types';
+import type { Params } from './index.svelte';
+
+/** Every error `code` of the contract with its own message. */
+export const ERROR_CODES = [
+  'invalid_credentials', 'unauthorized', 'forbidden', 'not_found', 'invalid_json', 'validation_failed',
+  'transfer_disabled', 'ad_in_use', 'asset_in_use', 'playlist_in_use', 'branch_closed', 'branch_inactive',
+  'cannot_delete_self', 'counter_open', 'counter_not_open', 'current_ticket_active', 'daily_limit_reached',
+  'display_offline', 'duplicate_code', 'duplicate_number', 'duplicate_username', 'no_current_ticket',
+  'queue_empty', 'service_has_waiting_tickets', 'service_inactive', 'ticket_not_callable',
+  'ticket_not_cancellable', 'too_large', 'unsupported_media', 'unreachable',
+] as const;
+
+/** Every `ValidationIssueCode` of the contract (CR-1). */
+export const ISSUE_CODES = [
+  'required', 'invalid_type', 'invalid_value', 'invalid_format', 'invalid_body', 'out_of_range', 'too_short',
+  'too_long', 'not_in_options', 'duplicate_item', 'unknown_key', 'unknown_reference', 'immutable',
+  'deprecated_key', 'scope_not_allowed', 'not_overridable', 'range_order', 'range_overlap', 'range_too_large',
+  'placeholders_mismatch', 'language_not_allowed', 'unknown_variable', 'asset_not_found', 'asset_kind',
+  'asset_language', 'duration_required', 'voice_pack_invalid', 'voice_pack_language', 'voice_clip_missing',
+  'profile_unreadable', 'profile_version', 'file_missing', 'checksum_mismatch',
+] as const;
+
+export interface Message {
+  key: string;
+  params?: Params;
+}
+
+const known = new Set<string>(ERROR_CODES);
+const knownIssues = new Set<string>(ISSUE_CODES);
+
+/** Lists become "a, b, c". */
+function flatten(params: unknown): Params {
+  const out: Params = {};
+  if (typeof params !== 'object' || params === null) return out;
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) out[k] = v.map(String).join(', ');
+    else if (typeof v === 'string' || typeof v === 'number') out[k] = v;
+    else if (typeof v === 'boolean') out[k] = String(v);
+  }
+  return out;
+}
+
+/** Message for an error answer. `extra` fills the parameters the page knows (names of playlists…). */
+export function errorMessage(error: Pick<ApiError, 'status' | 'code'>, extra?: Params): Message {
+  if (error.status === 429) return { key: 'error.too_many_attempts' };
+  if (known.has(error.code)) return { key: `error.${error.code}`, params: extra };
+  if (error.status >= 500) return { key: 'error.status.server' };
+  if (error.status === 401) return { key: 'error.unauthorized' };
+  if (error.status === 403) return { key: 'error.forbidden' };
+  if ([400, 404, 409].includes(error.status)) return { key: `error.status.${error.status}` };
+  if (error.status === 413) return { key: 'error.too_large' };
+  if (error.status === 415) return { key: 'error.unsupported_media' };
+  return { key: 'error.generic' };
+}
+
+/** Message for one invalid field (CR-1). Unknown codes say "invalid value". */
+export function issueMessage(issue: Pick<ValidationIssue, 'code' | 'params'>): Message {
+  const p = flatten(issue.params);
+  switch (issue.code) {
+    case 'out_of_range':
+      if (p.min !== undefined && p.max !== undefined) return { key: 'issue.out_of_range', params: p };
+      if (p.min !== undefined) return { key: 'issue.out_of_range_min', params: p };
+      if (p.max !== undefined) return { key: 'issue.out_of_range_max', params: p };
+      return { key: 'issue.invalid_value' };
+    case 'too_short':
+      return { key: 'issue.too_short', params: { ...p, min: p.minLength ?? p.minItems ?? '' } };
+    case 'too_long':
+      return { key: 'issue.too_long', params: { ...p, max: p.maxLength ?? p.maxItems ?? '' } };
+    default:
+      return knownIssues.has(issue.code) ? { key: `issue.${issue.code}`, params: p } : { key: 'issue.invalid_value' };
+  }
+}

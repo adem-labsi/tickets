@@ -1,0 +1,95 @@
+// Pure live-state reducer (Principle III, data-model §3). A snapshot replaces the state; an
+// event with `id <= lastEventId` is dropped; id-less messages (pong, error, display.status)
+// are applied without id checks. Side effects are returned, never performed here.
+import type { Asset, Display, EffectiveSettings, EffectiveTexts, ServerMessage, Snapshot, Ticket } from '$lib/api/types';
+
+export interface LiveData {
+  lastEventId: number;
+  serverTime: string;
+  branch: Snapshot['branch'];
+  services: Snapshot['services'];
+  priorityCategories: Snapshot['priorityCategories'];
+  counters: Snapshot['counters'];
+  queues: Snapshot['queues'];
+  recentCalls: Snapshot['recentCalls'];
+  settings: EffectiveSettings;
+  texts: EffectiveTexts;
+  assets: Asset[];
+  displays: Display[];
+  /** Today's tickets by id: not in the snapshot, read from GET /tickets then kept by events. */
+  tickets: Map<string, Ticket>;
+}
+
+export type Effect =
+  | { type: 'snapshot' }
+  | { type: 'clock'; serverTime: string }
+  | { type: 'settings.changed'; keys: string[] }
+  | { type: 'texts.changed'; keys: string[] }
+  | { type: 'assets.changed' }
+  | { type: 'error'; code: string; message: string };
+
+export interface Result {
+  state: LiveData | null;
+  effects: Effect[];
+}
+
+export function fromSnapshot(s: Snapshot, previousTickets?: Map<string, Ticket>): LiveData {
+  return {
+    lastEventId: s.lastEventId,
+    serverTime: s.serverTime,
+    branch: s.branch,
+    services: s.services,
+    priorityCategories: s.priorityCategories,
+    counters: s.counters,
+    queues: s.queues,
+    recentCalls: s.recentCalls,
+    settings: s.settings as EffectiveSettings,
+    texts: s.texts as EffectiveTexts,
+    assets: s.assets,
+    displays: s.displays ?? [],
+    tickets: previousTickets ?? new Map(),
+  };
+}
+
+export function reduce(state: LiveData | null, msg: ServerMessage): Result {
+  switch (msg.type) {
+    case 'snapshot':
+      // Tickets of the previous state stay until the store has read them again.
+      return {
+        state: fromSnapshot(msg.data, state?.tickets),
+        effects: [{ type: 'snapshot' }, { type: 'clock', serverTime: msg.data.serverTime }],
+      };
+    case 'pong':
+      return { state, effects: [{ type: 'clock', serverTime: msg.data.serverTime }] };
+    case 'error':
+      return { state, effects: [{ type: 'error', code: msg.data.code, message: msg.data.message }] };
+  }
+
+  if (!state) return { state, effects: [] }; // nothing to apply an event to before the snapshot
+
+  if ('id' in msg && typeof msg.id === 'number') {
+    if (msg.id <= state.lastEventId) return { state, effects: [] };
+    const next = applyEvent(state, msg);
+    next.state.lastEventId = msg.id;
+    return next;
+  }
+  return applyEvent(state, msg);
+}
+
+/** Apply one message to a copy of the state. */
+function applyEvent(state: LiveData, msg: ServerMessage): { state: LiveData; effects: Effect[] } {
+  const s: LiveData = { ...state };
+  switch (msg.type) {
+    case 'settings.changed':
+      s.settings = { ...state.settings, ...msg.data.effective } as EffectiveSettings;
+      return { state: s, effects: [{ type: 'settings.changed', keys: msg.data.keys }] };
+    case 'texts.changed':
+      s.texts = { ...state.texts, ...msg.data.effective } as EffectiveTexts;
+      return { state: s, effects: [{ type: 'texts.changed', keys: msg.data.keys }] };
+    case 'assets.changed':
+      s.assets = msg.data.assets;
+      return { state: s, effects: [{ type: 'assets.changed' }] };
+    default:
+      return { state: s, effects: [] };
+  }
+}
