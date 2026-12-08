@@ -4,7 +4,7 @@
 // 58 and 80 mm (AS3), never Arabic on the ticket (AS4), unknown QR variable refused with the
 // allowed ones (AS5), the printed logo read only for a bank admin (AS6).
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openWs, test } from './fixtures';
+import { expect, loginAs, openLive, test, apiOf } from './fixtures';
 
 interface Svc {
   id: string;
@@ -20,13 +20,13 @@ async function blocksShown(page: Page): Promise<string[]> {
 }
 
 async function effective(page: Page, branchId: string): Promise<Record<string, unknown>> {
-  const r = await page.request.get(`/api/v1/settings?scope=branch&scopeId=${branchId}`);
+  const r = await apiOf(page).get(`/settings?scope=branch&scopeId=${branchId}`);
   return ((await r.json()) as { effective: Record<string, unknown> }).effective;
 }
 
 test.describe('US7 kiosk and ticket', () => {
   test('large buttons show the real services; a kiosk receives the layout', async ({ page }) => {
-    const kiosk = await openWs('kiosk', 'br_central');
+    const kiosk = await openLive('kiosk', 'br_central');
     try {
       await loginAs(page, 'admin', 'kiosk?branch=br_central');
       await expect(page.getByTestId('settings-form')).toBeVisible();
@@ -35,7 +35,7 @@ test.describe('US7 kiosk and ticket', () => {
 
       await page.locator('select[name="kiosk.template"]').selectOption('largeButtons');
       await expect(preview).toHaveAttribute('data-template', 'largeButtons');
-      const { items } = (await (await page.request.get('/api/v1/services')).json()) as { items: Svc[] };
+      const { items } = (await (await apiOf(page).get('/services')).json()) as { items: Svc[] };
       const active = items.filter((s) => s.active);
       expect(active.length).toBeGreaterThan(0);
       await expect(preview.locator('[data-service]')).toHaveCount(active.length);
@@ -57,8 +57,8 @@ test.describe('US7 kiosk and ticket', () => {
       await page.locator('select[name="kiosk.template"]').selectOption('largeButtons');
       await page.getByTestId('settings-save').click();
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
-      const changed = await kiosk.waitFor('settings.changed', (m) => (m.data as { effective: Record<string, unknown> }).effective['kiosk.template'] === 'largeButtons', 2000);
-      expect((changed.data as { keys: string[] }).keys).toEqual(expect.arrayContaining(['kiosk.template', 'kiosk.idleScreen']));
+      const live = await kiosk.until((l) => l.settings['kiosk.template'] === 'largeButtons');
+      expect(live.settings).toMatchObject({ 'kiosk.template': 'largeButtons', 'kiosk.idleScreen': 'services' });
       expect(await effective(page, 'br_central')).toMatchObject({ 'kiosk.template': 'largeButtons', 'kiosk.idleScreen': 'services' });
     } finally {
       kiosk.close();
@@ -78,7 +78,7 @@ test.describe('US7 kiosk and ticket', () => {
   });
 
   test('ticket blocks follow at 58 and 80 mm, never in Arabic', async ({ page }) => {
-    const kiosk = await openWs('kiosk', 'br_central');
+    const kiosk = await openLive('kiosk', 'br_central');
     try {
       await loginAs(page, 'admin', 'ticket?branch=br_central');
       await expect(page.getByTestId('settings-form')).toBeVisible();
@@ -116,8 +116,8 @@ test.describe('US7 kiosk and ticket', () => {
 
       await page.getByTestId('settings-save').click();
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
-      const changed = await kiosk.waitFor('settings.changed', (m) => JSON.stringify((m.data as { effective: Record<string, unknown> }).effective['ticket.fields']) === JSON.stringify(blocks), 2000);
-      expect((changed.data as { effective: Record<string, unknown> }).effective['ticket.paperWidthMm']).toBe('80');
+      const live = await kiosk.until((l) => JSON.stringify(l.settings['ticket.fields']) === JSON.stringify(blocks));
+      expect(live.settings['ticket.paperWidthMm']).toBe('80');
     } finally {
       kiosk.close();
     }
@@ -134,7 +134,7 @@ test.describe('US7 kiosk and ticket', () => {
     expect((await effective(page, 'br_central'))['ticket.qrContent']).toBe('{ticketId}');
 
     // The server says the same.
-    const r = await page.request.patch('/api/v1/settings', { data: { scope: 'global', scopeId: null, values: { 'ticket.qrContent': '{foo}' } } });
+    const r = await apiOf(page).patch('/settings', { data: { scope: 'global', scopeId: null, values: { 'ticket.qrContent': '{foo}' } } });
     expect(r.status()).toBe(400);
     expect(JSON.stringify(await r.json())).toContain('unknown_variable');
 

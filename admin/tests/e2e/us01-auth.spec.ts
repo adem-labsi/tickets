@@ -1,7 +1,7 @@
 // US1 independent test: sign in as each seeded user; menu, branch selector, languages,
 // sign-out, and coming back after the session is lost.
 import { menuFor } from '../../src/lib/auth/permissions';
-import { expect, loginAs, resetMock, signInWithForm, test, USERS, type Username } from './fixtures';
+import { expect, loginAs, resetMock, signInWithForm, test, USERS, type Username, apiOf } from './fixtures';
 
 const menu = (page: import('@playwright/test').Page) => page.locator('nav [data-route]');
 
@@ -85,7 +85,7 @@ test.describe('US1 sign-in and roles', () => {
 
   test("the bank's default language applies when this browser has no choice", async ({ page }) => {
     await loginAs(page, 'admin', 'live');
-    const set = await page.request.patch('/api/v1/settings', { data: { scope: 'global', values: { 'ui.defaultLanguage': 'en' } } });
+    const set = await apiOf(page).patch('/settings', { data: { scope: 'global', values: { 'ui.defaultLanguage': 'en' } } });
     expect(set.ok()).toBeTruthy();
     await page.reload();
     await expect(page.locator('nav [data-route="/live"]')).toHaveText('Live'); // browser is fr-FR

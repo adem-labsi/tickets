@@ -56,8 +56,8 @@
     void load();
   });
   const refresh = () => void Promise.all([loadAssets(), loadReferences()]).catch(() => {});
-  $effect(() => branchStore.on('assets.changed', refresh));
-  $effect(() => branchStore.on('settings.changed', () => void loadReferences().catch(() => {})));
+  $effect(() => branchStore.on('assets', refresh));
+  $effect(() => branchStore.on('settings', () => void loadReferences().catch(() => {})));
 
   // Font samples in their own font.
   $effect(() => {

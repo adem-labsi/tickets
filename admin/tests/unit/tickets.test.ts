@@ -9,7 +9,6 @@ function controlled() {
   const fetchPage: FetchPage = (q) => new Promise((resolve, reject) => pending.push({ q, resolve, reject }));
   return { fetchPage, pending };
 }
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const ids = (m: Map<string, Ticket> | null) => [...(m ?? new Map()).keys()].sort();
 
 describe('readAllTickets', () => {
@@ -31,37 +30,16 @@ describe('readAllTickets', () => {
 });
 
 describe('TicketLoader', () => {
-  it('buffers ticket events during the read and applies them after it', async () => {
+  it('reads today\'s tickets into a map by id', async () => {
     const { fetchPage, pending } = controlled();
     const loader = new TicketLoader(fetchPage);
     const result = loader.load('br_central');
     expect(loader.loading).toBe(true);
-    loader.seen(ticket({ id: 'a', status: 'called' })); // newer than the read
-    loader.seen(ticket({ id: 'n', status: 'waiting' })); // issued during the read
-    pending[0]!.resolve({ items: [ticket({ id: 'a', status: 'waiting' }), ticket({ id: 'b' })], nextCursor: null });
+    pending[0]!.resolve({ items: [ticket({ id: 'a', status: 'called' }), ticket({ id: 'b' })], nextCursor: null });
     const map = await result;
-    expect(ids(map)).toEqual(['a', 'b', 'n']);
+    expect(ids(map)).toEqual(['a', 'b']);
     expect(map?.get('a')?.status).toBe('called');
     expect(loader.loading).toBe(false);
-  });
-
-  it('applying an event the read already contains is harmless', async () => {
-    const { fetchPage, pending } = controlled();
-    const loader = new TicketLoader(fetchPage);
-    const result = loader.load('br_central');
-    const same = ticket({ id: 'a', status: 'serving' });
-    loader.seen(same);
-    loader.seen(same);
-    pending[0]!.resolve({ items: [same], nextCursor: null });
-    const map = await result;
-    expect(map?.size).toBe(1);
-    expect(map?.get('a')).toEqual(same);
-  });
-
-  it('does not buffer when no read is running', async () => {
-    const loader = new TicketLoader(async () => ({ items: [], nextCursor: null }));
-    loader.seen(ticket({ id: 'x' }));
-    expect(ids(await loader.load('br_central'))).toEqual([]);
   });
 
   it('a newer read makes the older one return null', async () => {
@@ -89,24 +67,12 @@ describe('TicketLoader', () => {
     expect(await result).toBeNull();
   });
 
-  it('a failed read throws and stops buffering', async () => {
+  it('a failed read throws', async () => {
     const { fetchPage, pending } = controlled();
     const loader = new TicketLoader(fetchPage);
     const result = loader.load('br_central');
     pending[0]!.reject(new Error('down'));
     await expect(result).rejects.toThrow('down');
     expect(loader.loading).toBe(false);
-  });
-
-  it('day.closed during the read drops the read and the earlier events', async () => {
-    const { fetchPage, pending } = controlled();
-    const loader = new TicketLoader(fetchPage);
-    const result = loader.load('br_central');
-    loader.seen(ticket({ id: 'old' }));
-    loader.dayClosed();
-    loader.seen(ticket({ id: 'new' }));
-    await tick();
-    pending[0]!.resolve({ items: [ticket({ id: 'old' }), ticket({ id: 'older' })], nextCursor: null });
-    expect(ids(await result)).toEqual(['new']);
   });
 });

@@ -1,7 +1,7 @@
 // US2 independent test: the live view follows the server within 2 s without reload; cancel
 // and reset work; it says when it is not live and comes back by itself (FR-008, SC-001).
-import { request as pwRequest, type APIRequestContext, type Page, type WebSocketRoute } from '@playwright/test';
-import { expect, loginAs, MOCK, PASSWORD, test } from './fixtures';
+import { request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
+import { bearer, expect, loginAs, MOCK, test } from './fixtures';
 
 const CENTRAL = 'br_central';
 
@@ -15,13 +15,12 @@ async function issue(serviceId: string): Promise<{ id: string; number: string }>
   return res.json();
 }
 
-/** An agent at counter 1 (svc_cash), with its own cookies. */
-async function agentAtCounter1(): Promise<APIRequestContext> {
-  const ctx = await pwRequest.newContext({ baseURL: `${MOCK}/` });
-  const res = await ctx.post('auth/login', { data: { username: 'agent1', password: PASSWORD } });
-  expect(res.ok()).toBeTruthy();
-  return ctx;
+/** Requests to the mock as this user (Bearer token). */
+async function as(username: string): Promise<APIRequestContext> {
+  return pwRequest.newContext({ baseURL: `${MOCK}/`, extraHTTPHeaders: await bearer(username) });
 }
+/** An agent at counter 1 (svc_cash). */
+const agentAtCounter1 = () => as('agent1');
 
 const card = (page: Page, serviceId: string) => page.locator(`[data-testid=service-card][data-service=${serviceId}]`);
 const waiting = (page: Page, serviceId: string) => card(page, serviceId).getByTestId('waiting-count');
@@ -116,29 +115,21 @@ test.describe('US2 live view', () => {
 
   test('when the connection drops it says so, keeps the data, and comes back by itself', async ({ page }) => {
     let blocked = false;
-    let current: WebSocketRoute | null = null;
-    await page.routeWebSocket(/\/api\/v1\/ws/, (ws) => {
-      if (blocked) {
-        void ws.close();
-        return;
-      }
-      current = ws;
-      ws.connectToServer();
-    });
+    await page.route(/\/events(\?|$)/, (route) => (blocked ? route.abort('internetdisconnected') : route.fallback()));
     await openLive(page);
     const t = await issue('svc_cash');
     await expect(row(page, t.number)).toBeVisible();
     const count = await waiting(page, 'svc_cash').textContent();
 
     blocked = true;
-    await current!.close();
+    await fetch(`${MOCK}/_mock/drop-streams`, { method: 'POST' });
     const badge = page.getByTestId('live-badge');
     await expect(badge).toHaveAttribute('data-status', 'offline');
     await expect(badge).toContainText('Hors ligne depuis');
     await expect(waiting(page, 'svc_cash')).toHaveText(count!); // last known values kept
     await expect(row(page, t.number)).toBeVisible();
 
-    // Issued while offline: shown once the socket is back (snapshot + ticket read).
+    // Issued while offline: shown once /events is back (/live + ticket read).
     const later = await issue('svc_cash');
     blocked = false;
     await expect(badge).toHaveAttribute('data-status', 'live', { timeout: 20_000 });
@@ -190,9 +181,8 @@ test.describe('US2 live view', () => {
 
   test('an agent created while the page is open shows by name once seated', async ({ page }) => {
     await openLive(page);
-    const admin = await pwRequest.newContext({ baseURL: `${MOCK}/` });
+    const admin = await as('admin');
     try {
-      expect((await admin.post('auth/login', { data: { username: 'admin', password: PASSWORD } })).ok()).toBeTruthy();
       const created = await admin.post('users', {
         data: { username: 'agent_new', displayName: 'Lina N.', role: 'agent', password: 'longpassword', branchIds: [CENTRAL], counterId: 'ctr_c5' },
       });

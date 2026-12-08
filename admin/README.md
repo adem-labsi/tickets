@@ -6,7 +6,8 @@ ticket, voice packs, TV screens and ads, statistics, audit log, client profile.
 
 SvelteKit 2 + Svelte 5, built as a static single-page app and served by nginx at `/admin/`.
 No Node at runtime, nothing loaded from the internet. It talks only to the API described in
-[`contracts/`](../contracts/) (REST under `/api/v1`, WebSocket at `/api/v1/ws`).
+[`contracts/`](../contracts/) (REST at the root of the server with a Bearer token, live updates through `GET /events` and
+`GET /live`), as the Go API serves it.
 
 Design and decisions: [`specs/002-admin-dashboard/`](../specs/002-admin-dashboard/)
 (spec, plan, research, data model, routes and roles, deploy).
@@ -24,8 +25,8 @@ cd admin && npm install && npm run dev
 ```
 
 `npm run dev` first generates the TypeScript types from the contract
-(`src/lib/api/generated/`, not committed). Vite forwards `/api` (WebSocket included) to the
-mock on port 8080, so the session cookie is same-origin.
+(`src/lib/api/generated/`, not committed). Vite forwards every path outside `/admin` to the
+mock on port 8080, as nginx does to the Go API. Sign-in keeps the token in `localStorage`.
 
 Seeded users, password `demo`: `super` (vendor), `admin` (bank admin), `manager` (Centrale),
 `manager2` (Est), `viewer` (Centrale), `agent1` (counter).
@@ -33,11 +34,11 @@ Seeded users, password `demo`: `super` (vendor), `admin` (bank admin), `manager`
 Mock-only controls, for trying things out (the dashboard never calls them):
 
 ```bash
-curl -XPOST localhost:8080/api/v1/_mock/reset             # back to the seed
-curl -XPOST localhost:8080/api/v1/_mock/profile/bankA     # load a demo bank (also bankB)
-curl -XPOST localhost:8080/api/v1/_mock/burst -H 'content-type: application/json' \
+curl -XPOST localhost:8080/_mock/reset             # back to the seed
+curl -XPOST localhost:8080/_mock/profile/bankA     # load a demo bank (also bankB)
+curl -XPOST localhost:8080/_mock/burst -H 'content-type: application/json' \
      -d '{"count":20,"withinSec":5,"branchId":"br_central"}'
-cd contracts/mock-server && npm run tail -- display       # watch what a TV receives
+cd contracts/mock-server && npm run tail -- display # watch what a TV receives
 ```
 
 ## Tests
@@ -80,8 +81,8 @@ than XML namespace names and Svelte's error and docs links, which are message te
 `build-iso.sh` builds the dashboard first (stopping if the build or the size budget fails;
 without Node it reuses an existing `build/` with a warning) and puts it on the ISO;
 `scripts/main.sh` installs it. The nginx site that proxies the API includes the snippet. That
-site belongs to the backend: it must forward `Upgrade`/`Connection` for `/api/v1/ws` and allow
-request bodies of at least `520m` for ad uploads.
+site belongs to the backend: it proxies everything outside `/admin/` to the Go API, without
+buffering `/events`, and allows request bodies of at least `520m` for ad uploads.
 See [deploy.md](../specs/002-admin-dashboard/contracts/deploy.md).
 
 ## Manual checks

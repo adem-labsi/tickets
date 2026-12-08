@@ -166,7 +166,7 @@ describe('SettingsForm changes by someone else (R9)', () => {
     const f = new SettingsForm(api);
     await f.load({ scope: 'global', scopeId: null, branchId: null });
     at('global', null)['numbering.digits'] = 2;
-    await f.changed(['numbering.digits']);
+    await f.changed();
     expect([f.value('numbering.digits'), f.conflicts]).toEqual([2, []]);
   });
 
@@ -178,7 +178,7 @@ describe('SettingsForm changes by someone else (R9)', () => {
     f.set('missedCall.graceMinutes', 50);
     at('global', null)['numbering.digits'] = 2;
     at('global', null)['missedCall.graceMinutes'] = 60;
-    await f.changed(['numbering.digits', 'missedCall.graceMinutes']);
+    await f.changed();
     expect(f.conflicts).toEqual(['numbering.digits', 'missedCall.graceMinutes']);
     expect(f.value('numbering.digits')).toBe(4);
 
@@ -201,7 +201,7 @@ describe('SettingsForm changes by someone else (R9)', () => {
     });
     const saving = f.save();
     await Promise.resolve();
-    await f.changed(['numbering.digits']); // the server's event arrives before the answer
+    await f.changed(); // the server's event arrives before the answer
     release();
     expect(await saving).toBe('saved');
     expect(f.conflicts).toEqual([]);

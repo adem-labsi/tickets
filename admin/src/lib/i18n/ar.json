@@ -195,6 +195,7 @@
   "error.current_ticket_active": "لا تزال لدى الشباك تذكرة مُنادى عليها.",
   "error.daily_limit_reached": "تم بلوغ الحد الأقصى للتذاكر اليومية.",
   "error.display_offline": "هذه الشاشة غير متصلة.",
+  "error.display_key_taken": "مفتاح هذه الشاشة مستخدم في وكالة أخرى.",
   "error.duplicate_code": "هذا الرمز مستخدم بالفعل.",
   "error.duplicate_number": "هذا الرقم مستخدم بالفعل.",
   "error.duplicate_username": "اسم المستخدم هذا مستخدم بالفعل.",

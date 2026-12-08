@@ -3,23 +3,17 @@
 // scenarios: filters by period, user and action; "load older" appends the next page; a branch
 // manager sees only their branches' entries.
 import type { Page } from '@playwright/test';
-import { expect, loginAs, MOCK, PASSWORD, test } from './fixtures';
+import { bearer, expect, loginAs, MOCK, test } from './fixtures';
 
 const GRACE = 'missedCall.graceMinutes';
 
 /** Act through the API as another user, without touching the browser's session. */
 async function as(username: string) {
-  const res = await fetch(`${MOCK}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username, password: PASSWORD }),
-  });
-  expect(res.ok, `login ${username}`).toBeTruthy();
-  const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  const auth = await bearer(username);
   return async (method: string, path: string, body?: unknown) => {
     const r = await fetch(`${MOCK}${path}`, {
       method,
-      headers: { cookie, ...(body !== undefined && { 'content-type': 'application/json' }) },
+      headers: { ...auth, ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     expect(r.ok, `${method} ${path}`).toBeTruthy();

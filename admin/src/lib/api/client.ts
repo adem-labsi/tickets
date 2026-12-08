@@ -1,12 +1,21 @@
 // Typed REST client on the contract (FR-039, research R3). Every call goes through `call()`,
-// which turns error answers into ApiError and lets the session react to 401 and 403.
+// which turns error answers into ApiError and lets the session react to 401 and 403. The
+// Bearer token of the session is added to every request.
 import createClient from 'openapi-fetch';
 import type { paths } from './generated/openapi';
+import { getToken } from '$lib/auth/token';
 import { ApiError, errorFromBody, isAbort, unreachableError } from './errors';
 
-export const API_BASE = '/api/v1';
+/** The API is served at the root of the server, next to the dashboard at /admin/ (contracts/README.md §2). */
+export const api = createClient<paths>({ baseUrl: '' });
 
-export const api = createClient<paths>({ baseUrl: API_BASE, credentials: 'same-origin' });
+api.use({
+  onRequest({ request }) {
+    const token = getToken();
+    if (token) request.headers.set('authorization', `Bearer ${token}`);
+    return request;
+  },
+});
 
 export interface AuthHooks {
   /** The session is gone (401 `unauthorized`): go to sign-in, then come back. */
@@ -22,7 +31,7 @@ export function setAuthHooks(h: AuthHooks): void {
 }
 
 export interface CallOptions {
-  /** Do not run the 401/403 hooks (boot, sign-in, socket checks handle the answer themselves). */
+  /** Do not run the 401/403 hooks (boot, sign-in, live-update checks handle the answer themselves). */
   quiet?: boolean;
 }
 

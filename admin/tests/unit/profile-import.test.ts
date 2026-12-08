@@ -169,11 +169,11 @@ describe('sending', () => {
     const progress: number[] = [];
     const r = await sendProfile(file(), true, (p) => progress.push(p), answering(200, { dryRun: true, changes }, seen)).done;
     expect(r).toEqual({ ok: true, result: { dryRun: true, changes } });
-    expect(seen[0]!.url).toBe('/api/v1/client-profile/import?dryRun=true');
+    expect(seen[0]!.url).toBe('/client-profile/import?dryRun=true');
     expect(seen[0]!.body.get('file')).toBeInstanceOf(File);
     expect(progress).toEqual([0.5]);
     await sendProfile(file(), false, () => {}, answering(200, { dryRun: false, changes }, seen)).done;
-    expect(seen[1]!.url).toBe('/api/v1/client-profile/import');
+    expect(seen[1]!.url).toBe('/client-profile/import');
   });
 
   it('returns every problem of a 400', async () => {

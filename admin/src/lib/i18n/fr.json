@@ -187,6 +187,7 @@
   "error.current_ticket_active": "Le guichet a encore un ticket appelé.",
   "error.daily_limit_reached": "Le nombre maximal de tickets du jour est atteint.",
   "error.display_offline": "Cet écran est hors ligne.",
+  "error.display_key_taken": "Cette clé d'écran est déjà utilisée dans une autre agence.",
   "error.duplicate_code": "Ce code est déjà utilisé.",
   "error.duplicate_number": "Ce numéro est déjà utilisé.",
   "error.duplicate_username": "Cet identifiant est déjà utilisé.",

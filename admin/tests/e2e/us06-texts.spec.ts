@@ -4,7 +4,7 @@
 // Arabic on a ticket, Arabic typed right to left, reset to the level above, search, screen
 // filter, "changed only", read only below bank admin, and someone else's change (R9).
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openWs, test } from './fixtures';
+import { bearer, expect, loginAs, MOCK, openLive, test, apiOf } from './fixtures';
 
 type Effective = Record<string, Record<string, string>>;
 const text = (page: Page, key: string) => page.locator(`[data-text="${key}"]`);
@@ -24,22 +24,22 @@ async function save(page: Page): Promise<void> {
 }
 
 async function effective(page: Page, branchId: string): Promise<Effective> {
-  const r = await page.request.get(`/api/v1/texts?scope=branch&scopeId=${branchId}`);
+  const r = await apiOf(page).get(`/texts?scope=branch&scopeId=${branchId}`);
   expect(r.ok()).toBeTruthy();
   return (await r.json()).effective;
 }
 
 async function stored(page: Page, scope: string, scopeId?: string): Promise<Record<string, unknown>> {
   const q = new URLSearchParams({ scope, ...(scopeId && { scopeId }) });
-  const { values } = (await (await page.request.get(`/api/v1/texts?${q}`)).json()) as { values: { key: string; value: unknown }[] };
+  const { values } = (await (await apiOf(page).get(`/texts?${q}`)).json()) as { values: { key: string; value: unknown }[] };
   return Object.fromEntries(values.map((v) => [v.key, v.value]));
 }
 
 test.describe('US6 customer texts', () => {
   test('bank wording, Arabic for one branch, both branches compared, TV updated, reset', async ({ page }) => {
     const KEY = 'tv.nowServing';
-    const central = await openWs('display', 'br_central', { displayKey: 'tv-us06-central' });
-    const east = await openWs('display', 'br_east', { displayKey: 'tv-us06-east' });
+    const central = await openLive('display', 'br_central', { displayKey: 'tv-us06-central' });
+    const east = await openLive('display', 'br_east', { displayKey: 'tv-us06-east' });
     try {
       await open(page, 'admin');
       await expect(page.locator('h1')).toHaveText('Textes clients');
@@ -56,9 +56,9 @@ test.describe('US6 customer texts', () => {
       const sent = Date.now();
       await save(page);
       await expect(source(page, KEY, 'fr')).toHaveAttribute('data-source', 'global');
-      const tvEast = await east.waitFor('texts.changed', (m) => (m.data as { effective: Effective }).effective[KEY]?.fr === 'À vous', 2000);
+      const tvEast = await east.until((l) => l.texts[KEY]?.fr === 'À vous', 2000);
       expect(Date.now() - sent).toBeLessThan(2000);
-      expect((tvEast.data as { keys: string[] }).keys).toEqual([KEY]);
+      expect(tvEast.texts[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
 
       // Centrale, Arabic, typed right to left.
       await page.getByTestId('scope-picker').locator('input[value=branch]').check();
@@ -71,7 +71,7 @@ test.describe('US6 customer texts', () => {
       await input(page, KEY, 'ar').fill('دورك');
       await save(page);
       await expect(source(page, KEY, 'ar')).toHaveAttribute('data-source', 'branch');
-      await central.waitFor('texts.changed', (m) => (m.data as { effective: Effective }).effective[KEY]?.ar === 'دورك', 2000);
+      await central.until((l) => l.texts[KEY]?.ar === 'دورك', 2000);
 
       // Effective texts of both branches.
       expect((await effective(page, 'br_central'))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'دورك' });
@@ -132,9 +132,12 @@ test.describe('US6 customer texts', () => {
   });
 
   test('search, filter by screen, changed only', async ({ page }) => {
-    const r = await page.request.post('/api/v1/auth/login', { data: { username: 'admin', password: 'demo' } });
-    expect(r.ok()).toBeTruthy();
-    expect((await page.request.patch('/api/v1/texts', { data: { scope: 'global', scopeId: null, values: { 'kiosk.back': { fr: 'Précédent' } } } })).ok()).toBeTruthy();
+    const r = await fetch(`${MOCK}/texts`, {
+      method: 'PATCH',
+      headers: { ...(await bearer('admin')), 'content-type': 'application/json' },
+      body: JSON.stringify({ scope: 'global', scopeId: null, values: { 'kiosk.back': { fr: 'Précédent' } } }),
+    });
+    expect(r.ok).toBeTruthy();
     await open(page, 'admin');
     const all = await page.locator('[data-text]').count();
     expect(all).toBeGreaterThan(20);
@@ -173,7 +176,7 @@ test.describe('US6 customer texts', () => {
   test('a change by someone else re-reads the texts and names the one being edited', async ({ page }) => {
     await open(page, 'admin');
     await input(page, 'tv.nowServing', 'fr').fill('Mine');
-    const patch = (values: Record<string, unknown>) => page.request.patch('/api/v1/texts', { data: { scope: 'global', scopeId: null, values } });
+    const patch = (values: Record<string, unknown>) => apiOf(page).patch('/texts', { data: { scope: 'global', scopeId: null, values } });
     expect((await patch({ 'tv.nowServing': { fr: 'Theirs' }, 'tv.waiting': { fr: 'Patientez' } })).ok()).toBeTruthy();
     await expect(page.getByTestId('texts-conflict')).toContainText('tv.nowServing');
     await expect(lang(page, 'tv.waiting', 'fr').getByTestId('text-current')).toHaveText('Patientez');

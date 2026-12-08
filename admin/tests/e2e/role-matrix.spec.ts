@@ -1,7 +1,7 @@
 // SC-007: for every role, the menu and every page of routes-and-roles.md follow permissions.ts.
 // Later stories extend this file with their action buttons.
 import { can, canEditAssetKind, canEditSetting, canOpen, menuFor } from '../../src/lib/auth/permissions';
-import { expect, loginAs, MOCK, test, USERS, type Username } from './fixtures';
+import { expect, loginAs, MOCK, test, USERS, type Username, apiOf } from './fixtures';
 
 const ROUTES = [
   '/live', '/setup/branches', '/setup/services', '/setup/priorities', '/setup/counters', '/setup/users',
@@ -60,7 +60,7 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       else await expect(primary, `${role} theme`).toBeDisabled();
       await expect(page.getByTestId('branding-readonly'), `${role} branding note`).toHaveCount(can(role, 'branding.edit') ? 0 : 1);
 
-      const { items: defs } = await (await page.request.get('/api/v1/settings/schema')).json();
+      const { items: defs } = await (await apiOf(page).get('/settings/schema')).json();
       await page.goto('branding/library?branch=br_central');
       await expect(page.locator('[data-kind=logo]')).toBeVisible();
       const kinds = ['logo', 'logoMono', 'background', 'font', 'ticketLogo', 'icon', 'voicePack'] as const;
@@ -112,7 +112,7 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
 
     // US9: the voice page uploads a pack per language for those who may change voices.
     if (canOpen(role, '/voice')) {
-      const { items: defs } = await (await page.request.get('/api/v1/settings/schema')).json();
+      const { items: defs } = await (await apiOf(page).get('/settings/schema')).json();
       await page.goto('voice?branch=br_central');
       await expect(page.locator('[data-testid=voice-lang]')).toHaveCount(3);
       const mayUpload = can(role, 'voice.edit') && canEditAssetKind(role, 'voicePack', defs);

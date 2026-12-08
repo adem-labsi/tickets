@@ -7,6 +7,7 @@ import { ApiError } from '$lib/api/errors';
 import { fieldErrors } from '$lib/api/fieldErrors';
 import type { TextDefinition, TextOverride } from '$lib/api/types';
 import { issueMessage, type Message } from '$lib/i18n/errors';
+import { changedKeys } from '$lib/live/changedKeys';
 import * as R from './rows';
 import type { TextEdits, TextLevel, TextRow } from './rows';
 import type { Lang } from './validate';
@@ -183,15 +184,16 @@ export class TextsForm {
 
   // ------------------------------------------------------------------ changes by others (R9)
 
-  /** `texts.changed` for the selected branch: re-read; edited texts become conflicts. */
-  async changed(keys: readonly string[]): Promise<void> {
+  /** `texts` was named on /events: re-read; edited texts whose saved value moved become conflicts. */
+  async changed(): Promise<void> {
     if (this.saving) {
       this.#rereadAfterSave = true;
       return;
     }
-    const mine = keys.filter((k) => R.isEdited(this.edits, k) && !this.conflicts.includes(k));
-    if (mine.length) this.conflicts = [...this.conflicts, ...mine];
+    const before = this.stored;
     await this.reread();
+    const mine = changedKeys(before, this.stored).filter((k) => R.isEdited(this.edits, k) && !this.conflicts.includes(k));
+    if (mine.length) this.conflicts = [...this.conflicts, ...mine];
   }
 
   keepMine(key: string): void {

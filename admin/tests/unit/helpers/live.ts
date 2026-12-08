@@ -1,8 +1,8 @@
-import type { ServerMessage, Snapshot, Ticket } from '../../../src/lib/api/types';
+import type { Live, Ticket } from '../../../src/lib/api/types';
 
-export const snapshotData = (over: Partial<Snapshot> = {}): Snapshot =>
+/** A /live answer for the dashboard of br_central. */
+export const liveData = (over: Partial<Live> = {}): Live =>
   ({
-    lastEventId: 10,
     serverTime: '2026-12-08T09:00:00Z',
     branch: { id: 'br_central', code: 'AG-001', name: { fr: 'Centrale' }, timezone: 'Africa/Algiers', active: true },
     services: [],
@@ -15,11 +15,7 @@ export const snapshotData = (over: Partial<Snapshot> = {}): Snapshot =>
     assets: [],
     displays: [],
     ...over,
-  }) as Snapshot;
-
-export const msg = (m: object) => ({ v: 1, ts: '2026-12-08T09:00:01Z', branchId: 'br_central', ...m }) as unknown as ServerMessage;
-export const snap = (over: Partial<Snapshot> = {}) => msg({ type: 'snapshot', data: snapshotData(over) });
-
+  }) as Live;
 
 export const ticket = (over: Partial<Ticket> = {}): Ticket => ({
   id: 'tk_1',

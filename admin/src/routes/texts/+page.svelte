@@ -35,7 +35,7 @@
   });
 
   // Someone else changed texts of this branch or the bank (R9).
-  $effect(() => branchStore.on('texts.changed', (keys) => void form.changed(keys)));
+  $effect(() => branchStore.on('texts', () => void form.changed()));
 
   const ready = $derived(form.loaded && form.level === level && (level === 'global' || form.branchId === branchId));
   const screens = $derived(SCREENS.filter((s) => form.rows.some((r) => r.screens.includes(s))));

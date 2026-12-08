@@ -27,7 +27,7 @@ describe('error codes', () => {
 
   it('covers every code named in openapi.yaml', () => {
     const yaml = readFileSync(resolve(contracts, 'openapi.yaml'), 'utf8');
-    const named = [...yaml.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!).filter((c) => !['bq_session', 'bank_admin', 'branch_manager'].includes(c));
+    const named = [...yaml.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!).filter((c) => !['bq_session', 'bank_admin', 'branch_manager', 'expires_at', 'display_commands'].includes(c));
     const missing = [...new Set(named)].filter((c) => !(ERROR_CODES as readonly string[]).includes(c) && !(ISSUE_CODES as readonly string[]).includes(c));
     expect(missing).toEqual([]);
   });

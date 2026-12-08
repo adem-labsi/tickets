@@ -55,8 +55,8 @@
   $effect(() => {
     void load();
   });
-  $effect(() => branchStore.on('assets.changed', () => void loadAssets().catch(() => {})));
-  $effect(() => branchStore.on('settings.changed', () => void loadActive().catch(() => {})));
+  $effect(() => branchStore.on('assets', () => void loadAssets().catch(() => {})));
+  $effect(() => branchStore.on('settings', () => void loadActive().catch(() => {})));
 
   const defOf = (lang: Lang) => defs.find((d) => d.key === keyOf(lang));
   const mayUpload = $derived(can(role, 'voice.edit') && canEditAssetKind(role, 'voicePack', defs));

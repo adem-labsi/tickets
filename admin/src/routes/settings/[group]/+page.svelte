@@ -64,7 +64,7 @@
   });
 
   // Someone else changed settings of this branch or the bank (R9).
-  $effect(() => branchStore.on('settings.changed', (keys) => void form.changed(keys)));
+  $effect(() => branchStore.on('settings', () => void form.changed()));
 
   function pick(next: Scope, service: string | null) {
     const q = new URLSearchParams(page.url.searchParams);

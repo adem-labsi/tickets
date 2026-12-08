@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ticket } from './helpers/live';
 import { counterRows, filterTickets, isCancellable, serviceRows, TICKET_STATUSES, waitingOf } from '../../src/lib/live/view';
 import type { Counter, Service, Ticket } from '../../src/lib/api/types';
-import type { LiveData } from '../../src/lib/live/reducer';
+import type { LiveData } from '../../src/lib/live/live';
 
 type QueueSummary = LiveData['queues'][number];
 

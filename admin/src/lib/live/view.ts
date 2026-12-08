@@ -1,7 +1,7 @@
 // View models of the live page (data-model §3, "Derived for the live view"). Pure functions
 // of the live state, so the page only renders.
 import type { Counter, QueueSummary, Service, Ticket } from '$lib/api/types';
-import type { LiveData } from './reducer';
+import type { LiveData } from './live';
 
 export type TicketStatus = Ticket['status'];
 export const TICKET_STATUSES: readonly TicketStatus[] = ['waiting', 'called', 'serving', 'done', 'missed', 'cancelled'];

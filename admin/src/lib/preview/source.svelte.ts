@@ -56,9 +56,9 @@ export function previewSource(form: SettingsForm): PreviewSource {
   });
 
   // Changes by others: settings (R9), files, texts.
-  $effect(() => branchStore.on('settings.changed', (keys) => void form.changed(keys)));
-  $effect(() => branchStore.on('assets.changed', () => loadAssets()));
-  $effect(() => branchStore.on('texts.changed', () => loadTexts(branchId)));
+  $effect(() => branchStore.on('settings', () => void form.changed()));
+  $effect(() => branchStore.on('assets', () => loadAssets()));
+  $effect(() => branchStore.on('texts', () => loadTexts(branchId)));
 
   // The bank's fonts, as chosen now (unsaved choice included).
   const fontIds = $derived([form.value('brand.fontLatin'), form.value('brand.fontArabic')]);

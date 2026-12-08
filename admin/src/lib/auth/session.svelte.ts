@@ -11,6 +11,7 @@ import { branchStore } from '$lib/live/branchStore.svelte';
 import { serverClock } from '$lib/time/serverClock';
 import { toasts } from '$lib/ui/toast.svelte';
 import { canOpen, routeOf } from './permissions';
+import { clearToken, getToken, setToken } from './token';
 
 export const BRANCH_STORAGE_KEY = 'bq.admin.branch';
 
@@ -89,14 +90,14 @@ async function loadBranches(fetch?: Fetch): Promise<Branch[]> {
 
 let booting: Promise<void> | null = null;
 
-/** Server time before any socket: GET /health, round trip split in two (R7). */
+/** Server time before the first read of /live: GET /health, round trip split in two (R7). */
 async function readServerClock(fetch?: Fetch): Promise<void> {
   const sentAt = Date.now();
   try {
     const h = await call(api.GET('/health', { fetch }), { quiet: true });
     serverClock.update(h.serverTime, Date.now(), sentAt);
   } catch {
-    /* the socket will set it */
+    /* /live will set it */
   }
 }
 
@@ -106,11 +107,13 @@ export function boot(fetch?: Fetch): Promise<void> {
     wireHooks();
     void readServerClock(fetch);
     try {
+      if (!getToken()) throw new ApiError(401, 'unauthorized', 'no token');
       session.user = await call(api.GET('/auth/me', { fetch }), { quiet: true });
       session.branches = await loadBranches(fetch);
       verifiedAt = Date.now();
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) console.warn('session boot', e);
+      else clearToken();
       session.user = null;
       session.branches = [];
     }
@@ -141,7 +144,7 @@ export async function verify(fetch?: Fetch): Promise<boolean> {
   }
 }
 
-/** Re-read the user and branches (after a 403 and after each WS reconnect, R5). */
+/** Re-read the user and branches (after a 403 and after each reconnect of /events, R5). */
 export async function refresh(): Promise<void> {
   if (!session.user) return;
   try {
@@ -163,7 +166,7 @@ export async function refresh(): Promise<void> {
   }
 }
 
-/** Follow a branch: URL is the caller's job; this keeps it on this browser and opens its socket. */
+/** Follow a branch: URL is the caller's job; this keeps it on this browser and opens its live updates. */
 export function selectBranch(id: string | null): void {
   session.selectedBranchId = id;
   if (id) {
@@ -181,7 +184,8 @@ export function branchFor(fromUrl: string | null): string | null {
 }
 
 export async function signIn(username: string, password: string): Promise<User> {
-  const user = await call(api.POST('/auth/login', { body: { username, password } }), { quiet: true });
+  const { token, expires_at, user } = await call(api.POST('/auth/login', { body: { username, password } }), { quiet: true });
+  setToken(token, expires_at);
   session.user = user;
   session.branches = user.role === 'agent' ? [] : await loadBranches();
   verifiedAt = Date.now();
@@ -200,6 +204,7 @@ export async function signOut(): Promise<void> {
 }
 
 function forget(): void {
+  clearToken();
   session.user = null;
   session.branches = [];
   session.selectedBranchId = null;
@@ -226,9 +231,6 @@ function wireHooks(): void {
   branchStore.setHooks({
     onUnauthorized: unauthorized,
     onReconnected: () => void refresh(),
-    onSnapshot: (store) => applyDefaultLanguage(store.data?.settings['ui.defaultLanguage']),
-  });
-  branchStore.on('settings.changed', (keys) => {
-    if (keys.includes('ui.defaultLanguage')) applyDefaultLanguage(branchStore.data?.settings['ui.defaultLanguage']);
+    onLive: (store) => applyDefaultLanguage(store.data?.settings['ui.defaultLanguage']),
   });
 }

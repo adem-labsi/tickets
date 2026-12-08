@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'node ../contracts/mock-server/src/server.mjs --no-sim --quiet',
-      url: 'http://localhost:8080/api/v1/health',
+      url: 'http://localhost:8080/health',
       reuseExistingServer: !process.env.CI,
     },
     {

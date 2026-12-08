@@ -69,7 +69,7 @@
     void load(branchId);
   });
   // The branch's values change under the TVs that follow them.
-  $effect(() => branchStore.on('settings.changed', () => branchId && void readBranchSettings(branchId).catch(() => {})));
+  $effect(() => branchStore.on('settings', () => branchId && void readBranchSettings(branchId).catch(() => {})));
 
   const playlistName = (id: string | null) => (id ? (playlists.find((p) => p.id === id)?.name ?? id) : '');
   const defByKey = $derived(new Map(defs.map((d) => [d.key, d])));

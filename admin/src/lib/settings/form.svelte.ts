@@ -9,6 +9,7 @@ import type { EffectiveSettings, SettingDefinition, SettingValue } from '$lib/ap
 import type { Message } from '$lib/i18n/errors';
 import { isVisible, shownDefinitions } from './dependsOn';
 import { chain, inherited, isSetAt, levelValues, resolve, same, type Resolved, type Scope, type Source, type Stored } from './resolve';
+import { changedKeys } from '$lib/live/changedKeys';
 import { validateEdits, validateSetting, withoutErrorsOf, type FieldErrors, type ValidateContext } from './validate';
 
 export interface ScopeRead {
@@ -285,16 +286,17 @@ export class SettingsForm {
 
   // ------------------------------------------------------------------ changes by others (R9)
 
-  /** `settings.changed` for the selected branch: re-read; edited keys become conflicts. */
-  async changed(keys: readonly string[]): Promise<void> {
+  /** `settings` was named on /events: re-read; edited keys whose saved value moved become conflicts. */
+  async changed(): Promise<void> {
     if (this.saving) {
       // Most likely our own save; read again once it is done.
       this.#rereadAfterSave = true;
       return;
     }
-    const mine = keys.filter((k) => this.edited(k) && !this.conflicts.includes(k));
-    if (mine.length) this.conflicts = [...this.conflicts, ...mine];
+    const before = this.stored;
     await this.reread();
+    const mine = changedKeys(before, this.stored).filter((k) => this.edited(k) && !this.conflicts.includes(k));
+    if (mine.length) this.conflicts = [...this.conflicts, ...mine];
   }
 
   /** Conflict: keep the local edit (it wins when saved). */

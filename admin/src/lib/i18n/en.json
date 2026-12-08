@@ -187,6 +187,7 @@
   "error.current_ticket_active": "The counter still has a called ticket.",
   "error.daily_limit_reached": "The daily ticket limit is reached.",
   "error.display_offline": "This screen is offline.",
+  "error.display_key_taken": "This screen key is already used in another branch.",
   "error.duplicate_code": "This code is already used.",
   "error.duplicate_number": "This number is already used.",
   "error.duplicate_username": "This username is already taken.",

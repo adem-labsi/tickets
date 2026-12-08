@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate TypeScript types from contracts/ (research R3). Output is git-ignored.
 //   contracts/openapi.yaml          → src/lib/api/generated/openapi.d.ts (follows $refs into models.schema.json)
-//   contracts/ws-events.schema.json → src/lib/api/generated/ws.d.ts
+//   contracts/events.schema.json    → src/lib/api/generated/events.d.ts
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,8 +18,9 @@ await mkdir(out, { recursive: true });
 const ast = await openapiTS(pathToFileURL(resolve(contracts, 'openapi.yaml')));
 await writeFile(resolve(out, 'openapi.d.ts'), banner + astToString(ast));
 
-const wsSchema = JSON.parse(await readFile(resolve(contracts, 'ws-events.schema.json'), 'utf8'));
-const ws = await compile(wsSchema, 'ServerMessage', {
+const eventsSchema = JSON.parse(await readFile(resolve(contracts, 'events.schema.json'), 'utf8'));
+// The file has only $defs (EventName, Live, PendingCommand): compile them all.
+const events = await compile(eventsSchema, 'LiveUpdates', {
   cwd: contracts,
   bannerComment: banner,
   additionalProperties: false,
@@ -27,13 +28,5 @@ const ws = await compile(wsSchema, 'ServerMessage', {
   strictIndexSignatures: true,
   format: false,
 });
-// Client → server messages (ping, resync) are not reachable from the root $ref.
-const { $ref: _root, ...defsOnly } = wsSchema;
-const client = await compile({ ...defsOnly, $ref: '#/$defs/ClientMessage', title: 'ClientMessage' }, 'ClientMessage', {
-  cwd: contracts,
-  bannerComment: '',
-  additionalProperties: false,
-  format: false,
-});
-await writeFile(resolve(out, 'ws.d.ts'), ws + '\n' + client);
+await writeFile(resolve(out, 'events.d.ts'), events);
 console.log('types generated in src/lib/api/generated/');

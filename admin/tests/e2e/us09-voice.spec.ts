@@ -4,7 +4,7 @@
 // stubbed: headless browsers have no sound), using it reaches a connected TV, and removing it
 // brings back the TV's own voice (AS4).
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openWs, test } from './fixtures';
+import { expect, loginAs, openLive, test, apiOf } from './fixtures';
 import { VOICE_PACKS } from './fixtures/voice-packs';
 
 const section = (page: Page, lang: string) => page.locator(`[data-testid=voice-lang][data-lang=${lang}]`);
@@ -14,7 +14,7 @@ async function upload(page: Page, lang: string, name: string, buffer: Buffer): P
 }
 
 async function globalVoice(page: Page, lang: string): Promise<unknown> {
-  const r = await page.request.get('/api/v1/settings?scope=global');
+  const r = await apiOf(page).get('/settings?scope=global');
   return ((await r.json()) as { effective: Record<string, unknown> }).effective[`announcement.voicePack.${lang}`];
 }
 
@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('US9 voice', () => {
   test('admin uploads, listens, uses and removes a French voice; a TV follows', async ({ page }) => {
-    const tv = await openWs('display', 'br_central', { displayKey: 'tv-us09-central' });
+    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us09-central' });
     try {
       await loginAs(page, 'admin', 'voice?branch=br_central');
       await expect(page.locator('h1')).toHaveText('Voix');
@@ -74,7 +74,7 @@ test.describe('US9 voice', () => {
       // Use it: the TV is told, and the page says it is in use.
       expect(await globalVoice(page, 'fr')).toBeNull();
       await pack.getByTestId('voice-use').click();
-      await tv.waitFor('settings.changed', (m) => ((m.data as { keys: string[] }).keys ?? []).includes('announcement.voicePack.fr'), 2000);
+      await tv.until((l) => typeof l.settings['announcement.voicePack.fr'] === 'string', 2000);
       await expect(fr.getByTestId('voice-active')).toContainText('voix-banque.zip');
       await expect(pack.getByTestId('voice-in-use')).toBeVisible();
       await expect(pack.getByTestId('voice-use')).toHaveCount(0);
@@ -87,9 +87,8 @@ test.describe('US9 voice', () => {
 
       // AS4: remove → the setting is null again, the TV is told, the built-in voice applies.
       await page.goto('voice?branch=br_central');
-      tv.messages.length = 0;
       await section(page, 'fr').getByTestId('voice-remove').click();
-      await tv.waitFor('settings.changed', (m) => ((m.data as { keys: string[] }).keys ?? []).includes('announcement.voicePack.fr'), 2000);
+      await tv.until((l) => l.settings['announcement.voicePack.fr'] === null, 2000);
       await expect(section(page, 'fr').getByTestId('voice-active')).toContainText('Voix livrée avec la TV');
       expect(await globalVoice(page, 'fr')).toBeNull();
       await expect(section(page, 'fr').locator('[data-testid=voice-pack]', { hasText: 'voix-banque.zip' }).getByTestId('voice-use')).toBeVisible();

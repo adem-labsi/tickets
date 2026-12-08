@@ -4,22 +4,16 @@
 // "nothing would change", and a damaged file lists its problems and applies nothing.
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, loginAs, MOCK, openWs, PASSWORD, resetMock, test } from './fixtures';
+import { bearer, expect, loginAs, MOCK, openLive, resetMock, test, apiOf } from './fixtures';
 import { zip } from './fixtures/voice-packs';
 
 type Json = Record<string, unknown>;
 
 /** Act through the API as a user, without touching the browser's session. */
 async function as(username: string) {
-  const res = await fetch(`${MOCK}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username, password: PASSWORD }),
-  });
-  expect(res.ok, `login ${username}`).toBeTruthy();
-  const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  const auth = await bearer(username);
   return async (path: string) => {
-    const r = await fetch(`${MOCK}${path}`, { headers: { cookie } });
+    const r = await fetch(`${MOCK}${path}`, { headers: auth });
     expect(r.ok, `GET ${path}`).toBeTruthy();
     return r.json();
   };
@@ -97,12 +91,15 @@ test.describe('US12 client profile', () => {
     expect(await brandName()).toEqual(fresh);
 
     // AS3: confirm applies it, and connected screens hear about it.
-    const tv = await openWs('display', 'br_central', { displayKey: 'tv-us12-central' });
+    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us12-central' });
     try {
+      await tv.live();
+      tv.mark();
       await page.getByTestId('profile-confirm').click();
       await expect(importBlock(page)).toHaveAttribute('data-state', 'done');
       await expect(page.getByTestId('profile-done')).toBeVisible();
-      await tv.waitFor('settings.changed', (m) => ((m.data as { keys?: string[] })?.keys ?? []).includes('brand.name'), 2000);
+      await tv.waitFor('settings', 2000);
+      expect((await tv.live()).settings['brand.name']).toEqual(source.settings['brand.name']);
     } finally {
       tv.close();
     }
@@ -148,7 +145,7 @@ test.describe('US12 client profile', () => {
       texts: { 'no.such.text': { fr: 'x' } },
       services: [],
       assets: [
-        { id: 'ast_gone', kind: 'icon', name: 'gone.png', mimeType: 'image/png', sizeBytes: 3, sha256: '0'.repeat(64), language: null, url: '/api/v1/assets/ast_gone/file', createdAt: new Date().toISOString() },
+        { id: 'ast_gone', kind: 'icon', name: 'gone.png', mimeType: 'image/png', sizeBytes: 3, sha256: '0'.repeat(64), language: null, url: '/assets/ast_gone/file', createdAt: new Date().toISOString() },
       ],
     };
     await openProfile(page, 'super');

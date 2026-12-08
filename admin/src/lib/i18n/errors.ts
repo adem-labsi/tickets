@@ -9,7 +9,7 @@ export const ERROR_CODES = [
   'invalid_credentials', 'unauthorized', 'forbidden', 'not_found', 'invalid_json', 'validation_failed',
   'transfer_disabled', 'ad_in_use', 'asset_in_use', 'playlist_in_use', 'branch_closed', 'branch_inactive',
   'cannot_delete_self', 'counter_open', 'counter_not_open', 'current_ticket_active', 'daily_limit_reached',
-  'display_offline', 'duplicate_code', 'duplicate_number', 'duplicate_username', 'no_current_ticket',
+  'display_key_taken', 'display_offline', 'duplicate_code', 'duplicate_number', 'duplicate_username', 'no_current_ticket',
   'queue_empty', 'service_has_waiting_tickets', 'service_inactive', 'ticket_not_callable',
   'ticket_not_cancellable', 'too_large', 'unsupported_media', 'unreachable',
 ] as const;

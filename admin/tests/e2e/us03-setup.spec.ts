@@ -3,7 +3,7 @@
 // acceptance scenarios: taken code, delete refused (waiting tickets, open counter), reorder,
 // roles a bank admin may give, no delete of one's own account.
 import type { Locator, Page } from '@playwright/test';
-import { expect, loginAs, MOCK, openWs, test } from './fixtures';
+import { expect, loginAs, MOCK, openLive, test } from './fixtures';
 
 const CENTRAL = 'br_central';
 
@@ -74,11 +74,11 @@ test.describe('US3 bank structure', () => {
     const created = (await services()).find((x) => x.code === 'E')!;
     expect(created.name).toEqual({ fr: 'Change de devises', en: 'Currency exchange', ar: 'صرف العملات' });
 
-    // The kiosk gets it in its snapshot.
-    const kiosk = await openWs('kiosk', CENTRAL);
+    // The kiosk gets it in /live.
+    const kiosk = await openLive('kiosk', CENTRAL);
     try {
-      const snap = (await kiosk.waitFor('snapshot')) as { data: { services: ApiService[] } };
-      expect(snap.data.services.map((x) => x.code)).toContain('E');
+      const live = (await kiosk.live()) as unknown as { services: ApiService[] };
+      expect(live.services.map((x) => x.code)).toContain('E');
     } finally {
       kiosk.close();
     }
@@ -121,7 +121,7 @@ test.describe('US3 bank structure', () => {
     // The new agent signs in to the counter application.
     const login = await fetch(`${MOCK}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'agent9', password: 'secret-123' }) });
     expect(login.status).toBe(200);
-    const me = await login.json();
+    const { user: me } = await login.json();
     expect(me).toMatchObject({ role: 'agent', branchIds: [CENTRAL] });
     expect(me.counterId).toMatch(/^ctr_/);
   });
@@ -181,10 +181,10 @@ test.describe('US3 bank structure', () => {
     await page.reload();
     await expect.poll(() => shownCodes(page)).toEqual(['D', 'B', 'A', 'C']);
 
-    const kiosk = await openWs('kiosk', CENTRAL);
+    const kiosk = await openLive('kiosk', CENTRAL);
     try {
-      const snap = (await kiosk.waitFor('snapshot')) as { data: { services: ApiService[] } };
-      expect(snap.data.services.sort((a, b) => a.sortOrder - b.sortOrder).map((x) => x.code)).toEqual(['D', 'B', 'A', 'C']);
+      const live = (await kiosk.live()) as unknown as { services: ApiService[] };
+      expect(live.services.sort((a, b) => a.sortOrder - b.sortOrder).map((x) => x.code)).toEqual(['D', 'B', 'A', 'C']);
     } finally {
       kiosk.close();
     }

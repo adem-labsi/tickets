@@ -3,7 +3,8 @@
 // message; the server stays the authority (413, 415, 400). A failed or cancelled upload changes
 // nothing on the server.
 import type { Ad, Asset, AssetKind, Lang } from './types';
-import { API_BASE, reportAuthError } from './client';
+import { authHeader } from '$lib/auth/token';
+import { reportAuthError } from './client';
 import { ApiError, errorFromBody, unreachableError } from './errors';
 import { errorMessage, issueMessage, type Message } from '$lib/i18n/errors';
 
@@ -101,7 +102,7 @@ export const xhrSender: Sender = ({ url, body, onProgress }) => {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<SendResult>((resolve, reject) => {
     xhr.open('POST', url);
-    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(authHeader())) xhr.setRequestHeader(name, value);
     xhr.responseType = 'text';
     xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0);
     xhr.onload = () => {
@@ -225,7 +226,7 @@ export function uploadAsset(upload: Upload, sender: Sender = xhrSender): Running
   const r = run<Asset>(
     upload,
     () => precheckAsset(upload.file, upload.kind, upload.language),
-    `${API_BASE}/assets`,
+    '/assets',
     () => {
       const body = new FormData();
       body.append('kind', upload.kind);
@@ -244,7 +245,7 @@ export function uploadAd(upload: AdUpload, sender: Sender = xhrSender): Running<
   const r = run<Ad>(
     upload,
     () => precheckAd(upload.file),
-    `${API_BASE}/ads`,
+    '/ads',
     () => {
       const body = new FormData();
       body.append('branchId', upload.branchId);

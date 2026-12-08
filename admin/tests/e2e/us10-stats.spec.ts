@@ -3,19 +3,19 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { addDays, periodBounds, presetPeriod } from '../../src/lib/stats/query';
-import { expect, loginAs, test } from './fixtures';
+import { expect, loginAs, test, apiOf } from './fixtures';
 
 const TZ = 'Africa/Algiers';
 
 async function serverNow(page: Page): Promise<number> {
-  const h = await (await page.request.get('/api/v1/health')).json();
+  const h = await (await apiOf(page).get('/health')).json();
   return Date.parse(h.serverTime);
 }
 
 /** The server's own figures for a period, to compare with the page. */
 async function summary(page: Page, period: { from: string; to: string }, branchId?: string) {
   const params = new URLSearchParams({ ...periodBounds(period, TZ), ...(branchId ? { branchId } : {}) });
-  return (await page.request.get(`/api/v1/stats/summary?${params}`)).json();
+  return (await apiOf(page).get(`/stats/summary?${params}`)).json();
 }
 
 async function download(page: Page, format: 'xlsx' | 'csv') {

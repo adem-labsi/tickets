@@ -90,7 +90,7 @@ describe('uploadAsset', () => {
     await until(() => calls.length > 0);
     expect(u.state).toBe('sending');
     const body = calls[0]!.req.body;
-    expect(calls[0]!.req.url).toBe('/api/v1/assets');
+    expect(calls[0]!.req.url).toBe('/assets');
     expect(body.get('kind')).toBe('voicePack');
     expect(body.get('language')).toBe('ar');
     expect(body.get('name')).toBe('pack-ar.zip');
@@ -198,7 +198,7 @@ describe('ads (US8)', () => {
     const { done } = uploadAd(u, sender);
     await until(() => calls.length > 0);
     const body = calls[0]!.req.body;
-    expect(calls[0]!.req.url).toBe('/api/v1/ads');
+    expect(calls[0]!.req.url).toBe('/ads');
     expect(body.get('branchId')).toBe('br_central');
     expect(body.get('title')).toBe('promo été');
     expect(body.get('durationSec')).toBe('15');

@@ -1,7 +1,6 @@
 // Today's tickets of a branch (research R4, data-model §3 `LiveState.tickets`). They are not
-// in the snapshot: after each snapshot the store reads every page of GET /tickets. Ticket
-// events that arrive during the read are buffered and applied after it, upserting by id. A
-// ticket event carries the whole Ticket, so applying one twice is harmless.
+// in /live: the store reads every page of GET /tickets when the branch is selected and each
+// time /events names `tickets`. A newer read supersedes an older one.
 import { api, call } from '$lib/api/client';
 import type { Ticket } from '$lib/api/types';
 
@@ -33,58 +32,35 @@ export class TicketLoader {
   #fetchPage: FetchPage;
   #generation = 0;
   #abort: AbortController | null = null;
-  /** Ticket events seen since the read started; null when no read is running. */
-  #buffer: Ticket[] | null = null;
-  /** The day closed during the read: what the read returns may be yesterday's. */
-  #dayClosed = false;
 
   constructor(fetchPage: FetchPage = fetchTicketPage) {
     this.#fetchPage = fetchPage;
   }
 
   get loading(): boolean {
-    return this.#buffer !== null;
+    return this.#abort !== null;
   }
 
-  /** Read the tickets and merge the buffered events; null if superseded or cancelled. */
+  /** Read the tickets; null if superseded or cancelled. */
   async load(branchId: string): Promise<Map<string, Ticket> | null> {
     this.cancel();
     const generation = this.#generation;
     const abort = (this.#abort = new AbortController());
-    this.#buffer = [];
-    this.#dayClosed = false;
-    let list: Ticket[];
     try {
-      list = await readAllTickets(branchId, this.#fetchPage, abort.signal);
+      const list = await readAllTickets(branchId, this.#fetchPage, abort.signal);
+      if (generation !== this.#generation) return null;
+      return new Map(list.map((t) => [t.id, t]));
     } catch (e) {
       if (generation !== this.#generation) return null;
-      this.#buffer = null;
       throw e;
+    } finally {
+      if (generation === this.#generation) this.#abort = null;
     }
-    if (generation !== this.#generation) return null;
-    const tickets = new Map<string, Ticket>(this.#dayClosed ? [] : list.map((t) => [t.id, t]));
-    for (const t of this.#buffer ?? []) tickets.set(t.id, t);
-    this.#buffer = null;
-    this.#abort = null;
-    return tickets;
-  }
-
-  /** A ticket event was applied to the live state. */
-  seen(ticket: Ticket): void {
-    this.#buffer?.push(ticket);
-  }
-
-  /** `day.closed` arrived: drop what was buffered and what the read returns. */
-  dayClosed(): void {
-    if (!this.#buffer) return;
-    this.#buffer = [];
-    this.#dayClosed = true;
   }
 
   cancel(): void {
     this.#generation++;
     this.#abort?.abort();
     this.#abort = null;
-    this.#buffer = null;
   }
 }

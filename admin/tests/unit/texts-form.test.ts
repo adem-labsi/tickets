@@ -77,14 +77,14 @@ describe('TextsForm', () => {
     expect(f.errors['tv.nowServing.fr']).toBeUndefined();
   });
 
-  it('re-reads on texts.changed; an edited text becomes a conflict', async () => {
+  it('re-reads on `texts`; an edited text becomes a conflict', async () => {
     const { api, at } = fakeApi();
     const f = new TextsForm(api);
     await f.load('global', null);
     f.set(row(f, 'tv.nowServing'), 'fr', 'Mine');
     at('global', null)['tv.nowServing'] = { fr: 'Theirs' };
     at('global', null)['kiosk.peopleWaiting'] = { en: '{count} in line' };
-    await f.changed(['tv.nowServing', 'kiosk.peopleWaiting']);
+    await f.changed();
     expect(f.conflicts).toEqual(['tv.nowServing']);
     expect(row(f, 'kiosk.peopleWaiting').stored.global).toEqual({ en: '{count} in line' });
     expect(f.edits['tv.nowServing']).toEqual({ fr: 'Mine' });

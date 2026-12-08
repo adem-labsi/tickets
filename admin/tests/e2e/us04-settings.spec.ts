@@ -3,7 +3,7 @@
 // out and nothing is saved, deprecated settings never show, `dependsOn` hides, managers and
 // viewers read only, and an edit by someone else updates the form or raises the banner (R9).
 import type { Browser, Page } from '@playwright/test';
-import { expect, loginAs, test } from './fixtures';
+import { expect, loginAs, test, apiOf } from './fixtures';
 
 const GRACE = 'missedCall.graceMinutes';
 const row = (page: Page, key: string) => page.locator(`[data-setting="${key}"]`);
@@ -13,7 +13,7 @@ const input = (page: Page, key: string) => page.locator(`[name="${key}"]`);
 /** Stored values at one level, read as the bank admin would (the mock needs a session). */
 async function stored(page: Page, scope: string, scopeId?: string): Promise<Record<string, unknown>> {
   const q = new URLSearchParams({ scope, ...(scopeId && { scopeId }) });
-  const r = await page.request.get(`/api/v1/settings?${q}`);
+  const r = await apiOf(page).get(`/settings?${q}`);
   expect(r.ok()).toBeTruthy();
   const { values } = (await r.json()) as { values: { key: string; value: unknown }[] };
   return Object.fromEntries(values.map((v) => [v.key, v.value]));

@@ -3,7 +3,7 @@
 // are grouped by kind and action, and nothing is applied until the admin confirms. A refused
 // file lists every problem; a 403 means the file would change the bank's look (CR-6).
 import type { Schemas, ValidationIssue } from '$lib/api/types';
-import { API_BASE, reportAuthError } from '$lib/api/client';
+import { reportAuthError } from '$lib/api/client';
 import { errorFromBody, unreachableError } from '$lib/api/errors';
 import { sniffType, xhrSender, type Sender, type Sending } from '$lib/api/upload';
 import { errorMessage, type Message } from '$lib/i18n/errors';
@@ -184,7 +184,7 @@ export function sendProfile(file: File, dryRun: boolean, onProgress: (p: number)
   let sending: Sending;
   try {
     sending = sender({
-      url: `${API_BASE}/client-profile/import${dryRun ? '?dryRun=true' : ''}`,
+      url: `/client-profile/import${dryRun ? '?dryRun=true' : ''}`,
       body,
       onProgress: (loaded, total) => {
         if (total > 0) onProgress(Math.min(1, loaded / total));

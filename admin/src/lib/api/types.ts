@@ -1,6 +1,6 @@
 // Short names for the contract types generated from contracts/ (see scripts/gen-types.mjs).
 import type { components } from './generated/openapi';
-import type * as WS from './generated/ws';
+import type * as EV from './generated/events';
 
 export type Schemas = components['schemas'];
 
@@ -43,7 +43,8 @@ export type StatsSeries = Schemas['StatsSeries'];
 export type StatsBreakdownRow = Schemas['StatsBreakdownRow'];
 export type AuditEntry = Schemas['AuditEntry'];
 
-export type ServerMessage = WS.BankQueueWebSocketProtocolV1;
-export type ClientMessage = WS.ClientMessage;
-export type Snapshot = WS.Snapshot;
-export type MessageOf<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
+/** Name of an event on GET /events: the table that changed. */
+export type EventName = EV.EventName;
+/** What GET /live answers. */
+export type Live = EV.Live;
+export type PendingCommand = EV.PendingCommand;

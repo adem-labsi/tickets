@@ -28,14 +28,18 @@ location /admin/ {
 }
 ```
 
-The `/api/` proxy (owned by the backend/site config, not this feature) must forward
-`Upgrade` and `Connection` for `/api/v1/ws`, and raise `client_max_body_size` to at least
-`520m` for ad uploads. `/` may redirect to `/admin/` until the counter UI exists.
+The Go API is served at the root of the server (`/auth/login`, `/events`, `/live`, …), so the
+site proxies everything outside `/admin/` to it (owned by the backend/site config, not this
+feature). For `GET /events` (Server-Sent Events) it must not buffer (`proxy_buffering off`,
+or the API's `X-Accel-Buffering: no`) and keep the connection open past the 25 s keep-alive
+(`proxy_read_timeout` above it). It raises `client_max_body_size` to at least `520m` for ad
+uploads.
 
 ## Development
 
-- `vite.config.ts`: `server.proxy = { '/api': { target: 'http://localhost:8080', ws: true } }`
-  so cookies are same-origin with the mock (contract README §7).
+- `vite.config.ts` proxies every path outside `/admin` to the mock on port 8080, as nginx does
+  to the Go API, and cuts the browser's `/events` stream when the mock cuts it.
+- Sign-in keeps the Bearer token in `localStorage` (`bq.admin.token`); every request sends it.
 - `npm run dev` expects `contracts/mock-server` running (`npm start`).
 
 ## ISO

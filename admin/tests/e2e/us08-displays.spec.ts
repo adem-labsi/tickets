@@ -5,7 +5,7 @@
 // image without duration refused, deleting a used ad or an assigned playlist refused with the
 // reason, and a "calls only" layout for one TV only.
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openWs, test } from './fixtures';
+import { expect, loginAs, openLive, test, apiOf } from './fixtures';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -19,7 +19,7 @@ interface DisplayJson {
 }
 
 async function displays(page: Page): Promise<DisplayJson[]> {
-  const r = await page.request.get('/api/v1/displays?branchId=br_central');
+  const r = await apiOf(page).get('/displays?branchId=br_central');
   return ((await r.json()) as { items: DisplayJson[] }).items;
 }
 
@@ -38,7 +38,7 @@ test.describe('US8 displays, ads and playlists', () => {
     await expect(row(page, 'dsp_hall')).toBeVisible();
 
     // The TV connects while the page is open: the page learns about it without a reload.
-    const tv = await openWs('display', 'br_central', { displayKey: 'tv-us08-new' });
+    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us08-new' });
     try {
       const { id } = await displayByKey(page, 'tv-us08-new');
       const r = row(page, id);
@@ -59,8 +59,8 @@ test.describe('US8 displays, ads and playlists', () => {
 
       // Identify reaches the TV.
       await r.locator('[data-command=identify]').click();
-      const cmd = await tv.waitFor('display.command', (m) => (m.data as { command: string }).command === 'identify');
-      expect((cmd.data as { displayId: string }).displayId).toBe(id);
+      const cmd = await tv.until((l) => !!l.commands?.some((c) => c.command === 'identify'));
+      expect((cmd.display as { id: string }).id).toBe(id);
 
       // It disconnects: offline within 30 s, with its last-seen time, and no commands.
       tv.close();
@@ -76,7 +76,7 @@ test.describe('US8 displays, ads and playlists', () => {
   });
 
   test('an image ad in a weekday-morning playlist reaches the TV; no duration is refused', async ({ page }) => {
-    const tv = await openWs('display', 'br_central', { displayKey: 'tv-us08-ads' });
+    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us08-ads' });
     try {
       await loginAs(page, 'manager', 'ads?branch=br_central');
       await page.locator('input[name=ad-file]').setInputFiles({ name: 'promo.png', mimeType: 'image/png', buffer: PNG });
@@ -112,14 +112,14 @@ test.describe('US8 displays, ads and playlists', () => {
       await expect(pl.getByTestId('playlist-items')).toContainText('promo');
       await expect(pl.getByTestId('playlist-items')).toContainText('poids 3');
       await expect(pl.getByTestId('playlist-items')).toContainText('lun., mar., mer., jeu., ven. · 08:00–12:00');
-      const { items: lists } = (await (await page.request.get('/api/v1/playlists?branchId=br_central')).json()) as { items: { id: string; name: string; items: unknown[] }[] };
+      const { items: lists } = (await (await apiOf(page).get('/playlists?branchId=br_central')).json()) as { items: { id: string; name: string; items: unknown[] }[] };
       const matin = lists.find((p) => p.name === 'Matin')!;
       expect(matin.items).toEqual([
         { adId: expect.any(String), durationSec: 8, weight: 3, schedule: { startDate: null, endDate: null, daysOfWeek: [1, 2, 3, 4, 5], startTime: '08:00', endTime: '12:00' } },
       ]);
       // The server refuses an image without duration too.
       const adId = (matin.items[0] as { adId: string }).adId;
-      const refused = await page.request.post('/api/v1/playlists', { data: { branchId: 'br_central', name: 'X', items: [{ adId, durationSec: null, weight: 1, schedule: null }] } });
+      const refused = await apiOf(page).post('/playlists', { data: { branchId: 'br_central', name: 'X', items: [{ adId, durationSec: null, weight: 1, schedule: null }] } });
       expect(refused.status()).toBe(400);
       expect(JSON.stringify(await refused.json())).toContain('duration_required');
 
@@ -132,8 +132,8 @@ test.describe('US8 displays, ads and playlists', () => {
       await dform.locator('select[name=playlistId]').selectOption({ label: 'Matin' });
       await dform.getByTestId('form-submit').click();
       await expect(dform).toBeHidden();
-      const changed = await tv.waitFor('playlist.changed', (m) => (m.data as { playlist: { name: string } | null }).playlist?.name === 'Matin');
-      const items = (changed.data as { playlist: { items: { weight: number; schedule: { daysOfWeek: number[] } }[] } }).playlist.items;
+      const changed = await tv.until((l) => l.playlist?.name === 'Matin');
+      const items = changed.playlist!.items;
       expect(items[0]).toMatchObject({ weight: 3, schedule: { daysOfWeek: [1, 2, 3, 4, 5], startTime: '08:00', endTime: '12:00' } });
 
       // Changing the playlist reaches the TV again.
@@ -142,7 +142,7 @@ test.describe('US8 displays, ads and playlists', () => {
       await form.getByTestId('playlist-item').locator('input[name=weight]').fill('5');
       await form.getByTestId('form-submit').click();
       await expect(form).toBeHidden();
-      await tv.waitFor('playlist.changed', (m) => (m.data as { playlist: { items: { weight: number }[] } | null }).playlist?.items[0]?.weight === 5);
+      await tv.until((l) => l.playlist?.items[0]?.weight === 5);
     } finally {
       tv.close();
     }
@@ -170,11 +170,11 @@ test.describe('US8 displays, ads and playlists', () => {
   });
 
   test('a "calls only" layout for one TV leaves the others on the branch layout', async ({ page }) => {
-    const hall = await openWs('display', 'br_central', { displayKey: 'dev-display-hall' });
-    const other = await openWs('display', 'br_central', { displayKey: 'tv-us08-other' });
+    const hall = await openLive('display', 'br_central', { displayKey: 'dev-display-hall' });
+    const other = await openLive('display', 'br_central', { displayKey: 'tv-us08-other' });
     try {
       await loginAs(page, 'manager', 'displays?branch=br_central');
-      const branchLayout = ((await (await page.request.get('/api/v1/settings?scope=branch&scopeId=br_central')).json()) as { effective: Record<string, unknown> }).effective['display.layout'];
+      const branchLayout = ((await (await apiOf(page).get('/settings?scope=branch&scopeId=br_central')).json()) as { effective: Record<string, unknown> }).effective['display.layout'];
       expect(branchLayout).not.toBe('callsOnly');
       const r = row(page, 'dsp_hall');
       await expect(r.getByTestId('display-same')).toBeVisible();
@@ -189,12 +189,9 @@ test.describe('US8 displays, ads and playlists', () => {
       await expect(form).toBeHidden();
       await expect(r.getByTestId('display-own')).toHaveText('1 réglage propre');
 
-      // Only that TV gets a new snapshot with "calls only".
-      await hall.waitFor('snapshot', (m) => (m.data as { settings: Record<string, unknown> }).settings['display.layout'] === 'callsOnly');
-      await page.waitForTimeout(300);
-      const otherSnaps = other.messages.filter((m) => m.type === 'snapshot');
-      expect(otherSnaps).toHaveLength(1);
-      expect((otherSnaps[0]!.data as { settings: Record<string, unknown> }).settings['display.layout']).toBe(branchLayout);
+      // Only that TV reads "calls only".
+      await hall.until((l) => l.settings['display.layout'] === 'callsOnly');
+      expect((await other.live()).settings['display.layout']).toBe(branchLayout);
       const all = await displays(page);
       expect(all.find((d) => d.id === 'dsp_hall')!.layoutOverrides).toEqual({ 'display.layout': 'callsOnly' });
       expect(all.find((d) => d.key === 'tv-us08-other')!.layoutOverrides).toEqual({});
