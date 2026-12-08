@@ -159,19 +159,19 @@ fixtures that every story uses.
 
 **Independent Test**: as `super`, upload a logo and a font, set name and two colours, check previews, and a connected display receives the change < 2 s; as `admin`, the page is read-only.
 
-- [ ] T065 [P] [US5] Write `admin/tests/e2e/us05-branding.spec.ts`: as `super`, upload PNG logo and TTF font; font as logo refused; change `theme.primary` → previews change before save; low-contrast text colour → warning names pair and screens, save allowed; library lists usages; delete used logo refused with list, unused deleted; a `display` ws client receives `settings.changed`/`assets.changed` < 2 s (SC-006); branch-level background changes only that branch; as `admin`, every branding field is read-only and the library upload offers only `icon` and `voicePack` (US5 AS8)
-- [ ] T066 [P] [US5] WCAG relative luminance and ratio, checked pairs of R12 with screens from `audience`, per data-model.md `ContrastWarning.ratio` and `ContrastWarning.screens` in `admin/src/lib/branding/contrast.ts` + test `admin/tests/unit/contrast.test.ts`
-- [ ] T067 [P] [US5] Asset references (asset settings at every scope of their `scopes`, `Service.icon`) in the CR-2 `AssetReference` shape per data-model.md `Asset.references` in `admin/src/lib/branding/assetRefs.ts` + test `admin/tests/unit/assetRefs.test.ts` (R16)
-- [ ] T068 [P] [US5] XHR upload with progress and `abort()`, pre-checks of size and type per kind per data-model.md `Upload.file`, `Upload.kind`, `Upload.language`, `Upload.state` (20 MB assets; ads 500 MB added in US8) in `admin/src/lib/api/upload.ts` + test `admin/tests/unit/upload.test.ts` (R13)
-- [ ] T069 [P] [US5] Load font assets with `FontFace`, scoped to previews, in `admin/src/lib/branding/fonts.ts`
-- [ ] T070 [P] [US5] `UploadProgress.svelte` (progress, cancel, error) in `admin/src/lib/ui/UploadProgress.svelte`
-- [ ] T071 [P] [US5] `TvPreview.svelte` (layouts by `display.layout`, theme colours, logos, fonts, texts, sample call from first real service/counter) in `admin/src/lib/preview/TvPreview.svelte` (R11)
-- [ ] T072 [P] [US5] `KioskPreview.svelte` (default template, theme, logo, services with icons and colours) in `admin/src/lib/preview/KioskPreview.svelte`
-- [ ] T073 [P] [US5] `TicketPreview.svelte` (logo, default blocks, `fr`/`en` only, at `ticket.paperWidthMm` drawn at `mm × 96 / 25.4` px scaled with real width label) in `admin/src/lib/preview/TicketPreview.svelte`
-- [ ] T074 [US5] Branding page: `brand.*` and `theme.*` via `SettingsForm` with scope picker (read-only for bank admins through `editRole`, previews still shown), theme draft (effective + unsaved edits) per data-model.md `ThemeDraft` feeding the three previews, contrast warnings, in `admin/src/routes/branding/+page.svelte`
-- [ ] T075 [US5] Library page: assets by kind with thumbnails, upload with kind limited to `canEditAssetKind` (and language for voice packs), delete hidden for kinds the user cannot edit, references per asset, delete only when unused, `409 asset_in_use` shows the server list, refresh on `assets.changed`, in `admin/src/routes/branding/library/+page.svelte`
-- [ ] T076 [US5] Add US5 strings; extend role matrix with branding/library actions
-- [ ] T077 [US5] Run checks and e2e `us05`; commit and push (end of US5)
+- [X] T065 [P] [US5] Write `admin/tests/e2e/us05-branding.spec.ts`: as `super`, upload PNG logo and TTF font; font as logo refused; change `theme.primary` → previews change before save; low-contrast text colour → warning names pair and screens, save allowed; library lists usages; delete used logo refused with list, unused deleted; a `display` ws client receives `settings.changed`/`assets.changed` < 2 s (SC-006); branch-level background changes only that branch; as `admin`, every branding field is read-only and the library upload offers only `icon` and `voicePack` (US5 AS8)
+- [X] T066 [P] [US5] WCAG relative luminance and ratio, checked pairs of R12 with screens from `audience`, per data-model.md `ContrastWarning.ratio` and `ContrastWarning.screens` in `admin/src/lib/branding/contrast.ts` + test `admin/tests/unit/contrast.test.ts`
+- [X] T067 [P] [US5] Asset references (asset settings at every scope of their `scopes`, `Service.icon`) in the CR-2 `AssetReference` shape per data-model.md `Asset.references` in `admin/src/lib/branding/assetRefs.ts` + test `admin/tests/unit/assetRefs.test.ts` (R16)
+- [X] T068 [P] [US5] XHR upload with progress and `abort()`, pre-checks of size and type per kind per data-model.md `Upload.file`, `Upload.kind`, `Upload.language`, `Upload.state` (20 MB assets; ads 500 MB added in US8) in `admin/src/lib/api/upload.ts` + test `admin/tests/unit/upload.test.ts` (R13)
+- [X] T069 [P] [US5] Load font assets with `FontFace`, scoped to previews, in `admin/src/lib/branding/fonts.ts`
+- [X] T070 [P] [US5] `UploadProgress.svelte` (progress, cancel, error) in `admin/src/lib/ui/UploadProgress.svelte`
+- [X] T071 [P] [US5] `TvPreview.svelte` (layouts by `display.layout`, theme colours, logos, fonts, texts, sample call from first real service/counter) in `admin/src/lib/preview/TvPreview.svelte` (R11)
+- [X] T072 [P] [US5] `KioskPreview.svelte` (default template, theme, logo, services with icons and colours) in `admin/src/lib/preview/KioskPreview.svelte`
+- [X] T073 [P] [US5] `TicketPreview.svelte` (logo, default blocks, `fr`/`en` only, at `ticket.paperWidthMm` drawn at `mm × 96 / 25.4` px scaled with real width label) in `admin/src/lib/preview/TicketPreview.svelte`
+- [X] T074 [US5] Branding page: `brand.*` and `theme.*` via `SettingsForm` with scope picker (read-only for bank admins through `editRole`, previews still shown), theme draft (effective + unsaved edits) per data-model.md `ThemeDraft` feeding the three previews, contrast warnings, in `admin/src/routes/branding/+page.svelte`
+- [X] T075 [US5] Library page: assets by kind with thumbnails, upload with kind limited to `canEditAssetKind` (and language for voice packs), delete hidden for kinds the user cannot edit, references per asset, delete only when unused, `409 asset_in_use` shows the server list, refresh on `assets.changed`, in `admin/src/routes/branding/library/+page.svelte`
+- [X] T076 [US5] Add US5 strings; extend role matrix with branding/library actions
+- [X] T077 [US5] Run checks and e2e `us05`; commit and push (end of US5)
 
 **Checkpoint**: a new bank's look can be set from files alone (SC-003).
 

@@ -1,6 +1,6 @@
 // SC-007: for every role, the menu and every page of routes-and-roles.md follow permissions.ts.
 // Later stories extend this file with their action buttons.
-import { can, canEditSetting, canOpen, menuFor } from '../../src/lib/auth/permissions';
+import { can, canEditAssetKind, canEditSetting, canOpen, menuFor } from '../../src/lib/auth/permissions';
 import { expect, loginAs, MOCK, test, USERS, type Username } from './fixtures';
 
 const ROUTES = [
@@ -50,6 +50,23 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
     const brandName = page.locator('[name="brand.name.fr"]');
     if (canEditSetting(role, { editRole: 'superadmin' })) await expect(brandName, `${role} brand`).toBeEnabled();
     else await expect(brandName, `${role} brand`).toBeDisabled();
+
+    // US5: the look is read only below superadmin; the library offers the kinds the role may change.
+    if (canOpen(role, '/branding')) {
+      await page.goto('branding?branch=br_central');
+      await expect(page.getByTestId('settings-form')).toBeVisible();
+      const primary = page.locator('[name="theme.primary"]');
+      if (canEditSetting(role, { editRole: 'superadmin' })) await expect(primary, `${role} theme`).toBeEnabled();
+      else await expect(primary, `${role} theme`).toBeDisabled();
+      await expect(page.getByTestId('branding-readonly'), `${role} branding note`).toHaveCount(can(role, 'branding.edit') ? 0 : 1);
+
+      const { items: defs } = await (await page.request.get('/api/v1/settings/schema')).json();
+      await page.goto('branding/library?branch=br_central');
+      await expect(page.locator('[data-kind=logo]')).toBeVisible();
+      const kinds = ['logo', 'logoMono', 'background', 'font', 'ticketLogo', 'icon', 'voicePack'] as const;
+      const offered = await page.locator('select[name=upload-kind] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+      expect(offered, `${role} upload kinds`).toEqual(kinds.filter((k) => canEditAssetKind(role, k, defs)));
+    }
 
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {

@@ -1,0 +1,135 @@
+<script lang="ts">
+  // Printed ticket preview (research R11): the blocks of `ticket.fields` in order, on paper of
+  // `ticket.paperWidthMm` drawn at its real size (mm × 96 / 25.4 px), in black on white like a
+  // thermal printer, in French and/or English only (tickets are never Arabic).
+  import { fontStack } from '$lib/branding/fonts';
+  import { t } from '$lib/i18n/index.svelte';
+  import { assetUrl, catalogText, inLang, paperMm, paperPx, sampleCall, ticketLangs, type PreviewData } from './model';
+
+  let { data }: { data: PreviewData } = $props();
+
+  const v = (k: string) => data.value(k);
+  const mm = $derived(paperMm(v('ticket.paperWidthMm')));
+  const width = $derived(paperPx(mm));
+  const langs = $derived(ticketLangs(v('ticket.languages')));
+  const fields = $derived(Array.isArray(v('ticket.fields')) ? (v('ticket.fields') as string[]) : []);
+  const logo = $derived(assetUrl(data.assets, v('ticket.logo')));
+  const call = $derived(sampleCall(data.services, data.counters));
+  const now = new Date();
+  const date = now.toLocaleDateString('fr-FR');
+  const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const tx = (key: string, lang: (typeof langs)[number], params: Record<string, string | number> = {}) => catalogText(data.texts, key, lang, params);
+  // A fixed pattern that reads as a QR code.
+  const qr = Array.from({ length: 21 * 21 }, (_, i) => {
+    const x = i % 21;
+    const y = Math.floor(i / 21);
+    const finder = (a: number, b: number) => a >= 0 && a < 7 && b >= 0 && b < 7 && (a % 6 === 0 || b % 6 === 0 || (a > 1 && a < 5 && b > 1 && b < 5));
+    if (finder(x, y) || finder(x - 14, y) || finder(x, y - 14)) return true;
+    if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) return false;
+    return ((x * 7 + y * 13 + x * y) % 5) < 2;
+  });
+</script>
+
+{#snippet lines(get: (l: (typeof langs)[number]) => string, cls = '')}
+  {#each langs as l, i (l)}
+    {@const s = get(l)}
+    {#if s}<div class={[cls, i > 0 && "second"]} lang={l}>{s}</div>{/if}
+  {/each}
+{/snippet}
+
+<figure class="frame" aria-label={t('preview.ticket')}>
+  <div class="paper" style:inline-size="{width}px" style:--p-font={fontStack(data.fonts.latin)} data-testid="ticket-preview" data-width-mm={mm} dir="ltr">
+    {#each fields as f (f)}
+      {#if f === 'logo'}
+        {#if logo}<img class="logo" src={logo} alt="" data-testid="ticket-logo" />{/if}
+      {:else if f === 'bankName'}
+        {@render lines((l) => inLang(v('brand.name'), l), 'bank')}
+      {:else if f === 'branchName'}
+        {@render lines((l) => inLang(data.branchName, l))}
+      {:else if f === 'header'}
+        {@render lines((l) => inLang(v('ticket.headerText'), l), 'header')}
+      {:else if f === 'number'}
+        {@render lines((l) => tx('ticket.number', l), 'small')}
+        <div class="number">{call.number}</div>
+      {:else if f === 'service'}
+        {@render lines((l) => (call.service ? `${tx('ticket.service', l)} : ${inLang(call.service.name, l)}` : ''))}
+      {:else if f === 'dateTime'}
+        {@render lines((l) => tx('ticket.issuedAt', l, { date, time }), 'small')}
+      {:else if f === 'queueInfo'}
+        {#if v('ticket.showPosition') !== false}{@render lines((l) => tx('ticket.peopleAhead', l, { count: 4 }))}{/if}
+        {#if v('ticket.showEstimatedWait') !== false}{@render lines((l) => tx('ticket.estimatedWait', l, { minutes: 12 }))}{/if}
+      {:else if f === 'footer'}
+        {@render lines((l) => inLang(v('ticket.footerText'), l), 'small')}
+      {:else if f === 'qr'}
+        <div class="qr" aria-hidden="true">{#each qr as on, i (i)}<span class:on></span>{/each}</div>
+      {/if}
+    {/each}
+  </div>
+  <figcaption class="muted" data-testid="ticket-width">{t('preview.paperWidth', { mm })}</figcaption>
+</figure>
+
+<style>
+  .frame {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .paper {
+    background: #fff;
+    color: #000;
+    font-family: var(--p-font);
+    font-size: 12px;
+    text-align: center;
+    padding-block: 10px 16px;
+    padding-inline: 8px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    max-inline-size: 100%;
+    overflow: hidden;
+  }
+  .logo {
+    max-inline-size: 70%;
+    max-block-size: 60px;
+    object-fit: contain;
+    filter: grayscale(1) contrast(1.4);
+  }
+  .bank {
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .header {
+    font-weight: 600;
+  }
+  .second {
+    font-size: 0.9em;
+  }
+  .small {
+    font-size: 11px;
+  }
+  .number {
+    font-size: 40px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: 1px;
+  }
+  .qr {
+    display: grid;
+    grid-template-columns: repeat(21, 3px);
+    margin-block-start: 4px;
+  }
+  .qr span {
+    block-size: 3px;
+  }
+  .qr span.on {
+    background: #000;
+  }
+  figcaption {
+    margin-block-start: 0.35rem;
+    font-size: 0.85rem;
+  }
+</style>

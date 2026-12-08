@@ -42,11 +42,14 @@ export async function call<D>(request: Promise<FetchResult<D>>, opts: CallOption
   // A proxy without the server behind it answers 502/503/504 with no contract body.
   if ([502, 503, 504].includes(response.status) && !hasErrorBody(result.error)) throw unreachableError();
   const error = errorFromBody(response.status, result.error);
-  if (!opts.quiet) {
-    if (error.status === 401 && error.code === 'unauthorized') hooks.onUnauthorized?.();
-    else if (error.status === 403) hooks.onForbidden?.(error);
-  }
+  if (!opts.quiet) reportAuthError(error);
   throw error;
+}
+
+/** Let the session react to a 401 or 403 answer (also used by uploads, which do not go through `call`). */
+export function reportAuthError(error: ApiError): void {
+  if (error.status === 401 && error.code === 'unauthorized') hooks.onUnauthorized?.();
+  else if (error.status === 403) hooks.onForbidden?.(error);
 }
 
 function hasErrorBody(body: unknown): boolean {

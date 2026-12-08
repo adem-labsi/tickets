@@ -1,0 +1,187 @@
+// File uploads (research R13): XMLHttpRequest with FormData, because fetch cannot report upload
+// progress; `abort()` cancels. Size and file type are checked before sending for an early
+// message; the server stays the authority (413, 415, 400). A failed or cancelled upload changes
+// nothing on the server.
+import type { Asset, AssetKind, Lang } from './types';
+import { API_BASE, reportAuthError } from './client';
+import { ApiError, errorFromBody, unreachableError } from './errors';
+import { errorMessage, issueMessage, type Message } from '$lib/i18n/errors';
+
+/** Contract limit for `POST /assets` (ads have their own, US8). */
+export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
+
+/** File types per asset kind (contract `AssetKind`). */
+export const ASSET_TYPES: Record<AssetKind, readonly string[]> = {
+  logo: ['image/png', 'image/svg+xml'],
+  logoMono: ['image/png', 'image/svg+xml'],
+  icon: ['image/png', 'image/svg+xml'],
+  ticketLogo: ['image/png'],
+  background: ['image/png', 'image/jpeg'],
+  font: ['font/ttf', 'font/otf'],
+  voicePack: ['application/zip'],
+};
+
+export const ASSET_KINDS = Object.keys(ASSET_TYPES) as AssetKind[];
+
+const EXTENSIONS: Record<string, string> = {
+  'image/png': '.png',
+  'image/svg+xml': '.svg',
+  'image/jpeg': '.jpg,.jpeg',
+  'font/ttf': '.ttf',
+  'font/otf': '.otf',
+  'application/zip': '.zip',
+};
+
+/** Short name of a file type for messages ("PNG, SVG"). */
+export const typeName = (mime: string): string => (EXTENSIONS[mime] ?? mime).split(',')[0]!.slice(1).toUpperCase();
+
+/** `accept` attribute of a file input for a kind. */
+export const acceptFor = (kind: AssetKind): string => ASSET_TYPES[kind].flatMap((m) => [EXTENSIONS[m] ?? '', m]).filter(Boolean).join(',');
+
+/** File type from the first bytes, as the server does (never from the name or the browser's guess). */
+export function sniffType(head: Uint8Array): string | null {
+  const hex = [...head.subarray(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex === '89504e47') return 'image/png';
+  if (hex.startsWith('ffd8ff')) return 'image/jpeg';
+  if (hex === '504b0304') return 'application/zip';
+  if (hex === '00010000' || hex === '74727565') return 'font/ttf';
+  if (hex === '4f54544f') return 'font/otf';
+  const text = new TextDecoder().decode(head.subarray(0, 1024)).trimStart();
+  if (text.startsWith('<') && /<svg[\s>]/.test(text)) return 'image/svg+xml';
+  return null;
+}
+
+/** Why this file cannot be sent as this kind, or null when it looks fine. */
+export async function precheckAsset(file: Blob, kind: AssetKind, language: Lang | null = null): Promise<Message | null> {
+  if (file.size > MAX_ASSET_BYTES) return { key: 'upload.tooLarge', params: { max: '20 MB' } };
+  if (file.size === 0) return { key: 'upload.empty' };
+  if (kind === 'voicePack' && !language) return { key: 'upload.languageRequired' };
+  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  const type = sniffType(head);
+  if (!type || !ASSET_TYPES[kind].includes(type)) return { key: 'upload.wrongType', params: { allowed: ASSET_TYPES[kind].map(typeName).join(', ') } };
+  return null;
+}
+
+// ------------------------------------------------------------------ sending
+
+export interface SendRequest {
+  url: string;
+  body: FormData;
+  onProgress: (loaded: number, total: number) => void;
+}
+export interface SendResult {
+  status: number;
+  body: unknown;
+}
+export interface Sending {
+  promise: Promise<SendResult>;
+  abort(): void;
+}
+/** Sends one multipart request; injectable for tests. Rejects with an AbortError when aborted. */
+export type Sender = (req: SendRequest) => Sending;
+
+export const xhrSender: Sender = ({ url, body, onProgress }) => {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<SendResult>((resolve, reject) => {
+    xhr.open('POST', url);
+    xhr.withCredentials = true;
+    xhr.responseType = 'text';
+    xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0);
+    xhr.onload = () => {
+      let parsed: unknown;
+      try {
+        parsed = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        parsed = undefined;
+      }
+      resolve({ status: xhr.status, body: parsed });
+    };
+    xhr.onerror = () => reject(unreachableError());
+    xhr.onabort = () => reject(new DOMException('upload cancelled', 'AbortError'));
+    xhr.send(body);
+  });
+  return { promise, abort: () => xhr.abort() };
+};
+
+export type UploadState = 'checking' | 'sending' | 'done' | 'failed' | 'cancelled';
+
+/** One upload (data-model §6 `Upload`). The page keeps it in `$state`; this module updates it. */
+export interface Upload {
+  file: File;
+  kind: AssetKind;
+  language: Lang | null;
+  /** 0..1 */
+  progress: number;
+  state: UploadState;
+  error: Message | null;
+  asset: Asset | null;
+}
+
+export function newUpload(file: File, kind: AssetKind, language: Lang | null = null): Upload {
+  return { file, kind, language: kind === 'voicePack' ? language : null, progress: 0, state: 'checking', error: null, asset: null };
+}
+
+/** Message for a failed upload: the first invalid field of a 400, else the error code. */
+export function uploadError(e: ApiError): Message {
+  const issue = e.issues[0];
+  return issue ? issueMessage(issue) : errorMessage(e);
+}
+
+/**
+ * Check then send `upload` to `POST /assets`, updating it as it goes. Resolves with the new
+ * asset, or null when the file was refused, the upload failed or was cancelled (see `state`).
+ */
+export function uploadAsset(upload: Upload, sender: Sender = xhrSender): { done: Promise<Asset | null>; cancel(): void } {
+  let sending: Sending | null = null;
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    if (sending) sending.abort();
+    else if (upload.state === 'checking') upload.state = 'cancelled';
+  };
+  const done = (async (): Promise<Asset | null> => {
+    const refused = await precheckAsset(upload.file, upload.kind, upload.language);
+    if (cancelled) return null;
+    if (refused) {
+      upload.state = 'failed';
+      upload.error = refused;
+      return null;
+    }
+    const body = new FormData();
+    body.append('kind', upload.kind);
+    if (upload.language) body.append('language', upload.language);
+    body.append('name', upload.file.name);
+    body.append('file', upload.file, upload.file.name);
+    upload.state = 'sending';
+    sending = sender({
+      url: `${API_BASE}/assets`,
+      body,
+      onProgress: (loaded, total) => {
+        if (total > 0) upload.progress = Math.min(1, loaded / total);
+      },
+    });
+    try {
+      const { status, body: answer } = await sending.promise;
+      if (status >= 200 && status < 300) {
+        upload.progress = 1;
+        upload.state = 'done';
+        upload.asset = answer as Asset;
+        return upload.asset;
+      }
+      const error = [502, 503, 504].includes(status) && !(answer && typeof answer === 'object' && 'error' in answer) ? unreachableError() : errorFromBody(status, answer);
+      reportAuthError(error);
+      upload.state = 'failed';
+      upload.error = uploadError(error);
+      return null;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        upload.state = 'cancelled';
+        return null;
+      }
+      upload.state = 'failed';
+      upload.error = errorMessage(e instanceof ApiError ? e : unreachableError(e));
+      return null;
+    }
+  })();
+  return { done, cancel };
+}
