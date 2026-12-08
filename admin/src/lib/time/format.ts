@@ -32,6 +32,11 @@ export function formatDate(w: When, timeZone: string, lang: UiLang): string {
   return dtf(lang, timeZone, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(toDate(w));
 }
 
+/** 08/12 (fr), 08/12 (en-GB): day and month, for chart axes. */
+export function formatDayMonth(w: When, timeZone: string, lang: UiLang): string {
+  return dtf(lang, timeZone, { month: '2-digit', day: '2-digit' }).format(toDate(w));
+}
+
 export function formatDateTime(w: When, timeZone: string, lang: UiLang): string {
   return `${formatDate(w, timeZone, lang)} ${formatTime(w, timeZone, lang)}`;
 }

@@ -254,12 +254,12 @@ fixtures that every story uses.
 
 **Independent Test**: on the mock's history, choose a period; check figures, a chart, one breakdown and the export file.
 
-- [ ] T111 [P] [US10] Write `admin/tests/e2e/us10-stats.spec.ts`: last 7 days Centrale then all branches; figures < 3 s; breakdown by service and hour; `agent` only for admin; export xlsx and csv named `tickets-<from>-<to>`; manager export without agent column; a period without history → "no data"
-- [ ] T112 [P] [US10] Query helpers per data-model.md `StatsQuery.from`, `StatsQuery.to`, `StatsQuery.interval` (hour for one day, else day), `StatsQuery.by` (`agent` only with `stats.byAgent`), empty state, export file name, in `admin/src/lib/stats/query.ts` + test `admin/tests/unit/stats-query.test.ts`
-- [ ] T113 [P] [US10] `LineChart.svelte` and `BarChart.svelte` (SVG, `Intl` axis labels, RTL aware, table view) in `admin/src/lib/charts/` (R15)
-- [ ] T114 [US10] Stats page: period picker (server dates in branch timezone), branch or all, key figures (`/stats/summary`), chart (`/stats/timeseries`), breakdown (`/stats/breakdown`), export (`/stats/export`, xlsx default, csv) in `admin/src/routes/stats/+page.svelte`
-- [ ] T115 [US10] Add US10 strings; extend role matrix with agent breakdown
-- [ ] T116 [US10] Run checks and e2e `us10`; commit and push (end of US10)
+- [X] T111 [P] [US10] Write `admin/tests/e2e/us10-stats.spec.ts`: last 7 days Centrale then all branches; figures < 3 s; breakdown by service and hour; `agent` only for admin; export xlsx and csv named `tickets-<from>-<to>`; manager export without agent column; a period without history → "no data"
+- [X] T112 [P] [US10] Query helpers per data-model.md `StatsQuery.from`, `StatsQuery.to`, `StatsQuery.interval` (hour for one day, else day), `StatsQuery.by` (`agent` only with `stats.byAgent`), empty state, export file name, in `admin/src/lib/stats/query.ts` + test `admin/tests/unit/stats-query.test.ts`
+- [X] T113 [P] [US10] `LineChart.svelte` and `BarChart.svelte` (SVG, `Intl` axis labels, RTL aware, table view) in `admin/src/lib/charts/` (R15)
+- [X] T114 [US10] Stats page: period picker (server dates in branch timezone), branch or all, key figures (`/stats/summary`), chart (`/stats/timeseries`), breakdown (`/stats/breakdown`), export (`/stats/export`, xlsx default, csv) in `admin/src/routes/stats/+page.svelte`
+- [X] T115 [US10] Add US10 strings; extend role matrix with agent breakdown
+- [X] T116 [US10] Run checks and e2e `us10`; commit and push (end of US10)
 
 ---
 

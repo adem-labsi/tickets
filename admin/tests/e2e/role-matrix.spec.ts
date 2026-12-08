@@ -119,6 +119,12 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
       await expect(page.locator('input[name=voice-file]'), `${role} voice upload`).toHaveCount(mayUpload ? 3 : 0);
     }
 
+    // US10: every staff role reads statistics; per-agent figures are for bank admins and above.
+    await page.goto('stats?branch=br_central');
+    await expect(page.getByTestId('stats-summary')).toBeVisible();
+    await expect(page.locator('select[name=by] option[value=agent]'), `${role} stats by agent`).toHaveCount(can(role, 'stats.byAgent') ? 1 : 0);
+    await expect(page.locator('select[name=scope]'), `${role} stats all branches`).toHaveCount(USERS[username].branches.length > 1 ? 1 : 0);
+
     // US2: cancel and reset on the live view.
     const res = await fetch(`${MOCK}/tickets`, {
       method: 'POST',

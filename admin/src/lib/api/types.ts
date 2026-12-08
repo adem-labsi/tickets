@@ -37,6 +37,10 @@ export type TextOverride = Schemas['TextOverride'];
 export type TextScope = Schemas['TextScope'];
 export type I18nTextPartial = Schemas['I18nTextPartial'];
 export type FullText = Schemas['FullText'];
+export type StatsSummary = Schemas['StatsSummary'];
+export type StatsMetric = Schemas['StatsMetric'];
+export type StatsSeries = Schemas['StatsSeries'];
+export type StatsBreakdownRow = Schemas['StatsBreakdownRow'];
 
 export type ServerMessage = WS.BankQueueWebSocketProtocolV1;
 export type ClientMessage = WS.ClientMessage;

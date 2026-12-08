@@ -76,7 +76,7 @@
   </thead>
   <tbody>
     {#each shown as row (rowKey(row))}
-      <tr>
+      <tr data-key={rowKey(row)}>
         {#each columns as c (c.key)}<td style:text-align={c.align ?? 'start'}>{@render c.cell(row)}</td>{/each}
       </tr>
     {:else}

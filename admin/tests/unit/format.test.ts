@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatDuration, formatTime, isoDate } from '../../src/lib/time/format';
+import { formatDate, formatDateTime, formatDayMonth, formatDuration, formatTime, isoDate } from '../../src/lib/time/format';
 
 const ARABIC_INDIC = /[٠-٩۰-۹]/;
 const instant = '2026-12-08T08:05:09Z'; // 09:05 in Algiers (UTC+1)
@@ -22,6 +22,8 @@ describe('format', () => {
   it('formats dates', () => {
     expect(formatDate(instant, 'Africa/Algiers', 'fr')).toBe('08/12/2026');
     expect(formatDateTime(instant, 'Africa/Algiers', 'fr')).toBe('08/12/2026 09:05');
+    expect(formatDayMonth('2026-12-08T23:30:00Z', 'Africa/Algiers', 'fr')).toBe('09/12');
+    expect(formatDayMonth(instant, 'Africa/Algiers', 'ar')).not.toMatch(ARABIC_INDIC);
   });
 
   it('gives the server date in a timezone', () => {
