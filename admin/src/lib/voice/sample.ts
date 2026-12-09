@@ -39,7 +39,7 @@ export function sample_from(files: Map<string, Uint8Array>, sample_call: { ticke
 }
 
 /** Download a voice pack and build its sample. Throws `api_error` or `sample_error`. */
-export async function load_sample(asset_id: string, sample_call: { ticket: string; counter: number }): Promise<sample> {
+export async function load_sample(asset_id: number, sample_call: { ticket: string; counter: number }): Promise<sample> {
   const data = await call(api.GET('/assets/{asset_id}/file', { params: { path: { asset_id } }, parseAs: 'arrayBuffer' }));
   let files: Map<string, Uint8Array>;
   try {

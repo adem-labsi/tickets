@@ -39,7 +39,7 @@
   let generation = 0;
 
   /** Users met in the log so far, for the user filter of managers (they cannot list users). */
-  let seen = $state<{ user_id: string | null; username: string }[]>([]);
+  let seen = $state<{ user_id: number | null; username: string }[]>([]);
 
   async function load(more = false) {
     const gen = more ? generation : ++generation;
@@ -93,7 +93,12 @@
       .catch(() => (listed = null));
   });
   const users = $derived(
-    user_options(listed, seen, draft.user_id ? { id: draft.user_id, name: seen.find((s) => s.user_id === draft.user_id)?.username ?? draft.user_id } : null, collator),
+    user_options(
+      listed,
+      seen,
+      draft.user_id ? { id: Number(draft.user_id), name: seen.find((s) => s.user_id === Number(draft.user_id))?.username ?? draft.user_id } : null,
+      collator,
+    ),
   );
 
   const actions = $derived(
@@ -104,9 +109,9 @@
     const key = action_key(action);
     return key ? t(key) : action;
   }
-  function branch_label(id: string | null): string {
-    if (!id) return t('audit.bank_wide');
-    return localized(branches.find((b) => b.id === id)?.name) || id;
+  function branch_label(id: number | null): string {
+    if (id === null) return t('audit.bank_wide');
+    return localized(branches.find((b) => b.id === id)?.name) || String(id);
   }
   const user_label = (e: audit_entry) => (e.user_id ? e.username : t('audit.system'));
   /** An entry's time is read in its branch's timezone; bank-wide ones in the selected branch's. */

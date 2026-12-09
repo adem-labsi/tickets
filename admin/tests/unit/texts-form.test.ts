@@ -11,13 +11,13 @@ type level = Record<string, Record<string, string>>;
 
 function fake_api(initial: Record<string, level> = {}) {
   const db: Record<string, level> = { 'global|': {}, ...initial };
-  const at = (scope: string, id: string | null) => (db[`${scope}|${id ?? ''}`] ??= {});
-  const read = (scope: string, id: string | null) =>
+  const at = (scope: string, id: number | null) => (db[`${scope}|${id ?? ''}`] ??= {});
+  const read = (scope: string, id: number | null) =>
     Object.entries(at(scope, id)).map(([key, value]) => ({ key, scope, scope_id: id, value, updated_at: '', updated_by: null }));
   const api = {
     catalog: vi.fn(async () => CATALOG),
-    read: vi.fn(async (scope: string, id: string | null) => read(scope, id)),
-    patch: vi.fn(async (scope: string, id: string | null, values: Record<string, Record<string, string> | null>) => {
+    read: vi.fn(async (scope: string, id: number | null) => read(scope, id)),
+    patch: vi.fn(async (scope: string, id: number | null, values: Record<string, Record<string, string> | null>) => {
       for (const [k, v] of Object.entries(values)) {
         if (v === null) delete at(scope, id)[k];
         else at(scope, id)[k] = v;
@@ -34,11 +34,11 @@ beforeEach(() => forget_catalog());
 
 describe('texts_form', () => {
   it('reads the catalog once and the bank and branch overrides', async () => {
-    const { api } = fake_api({ 'global|': { 'tv.now_serving': { fr: 'À vous' } }, 'branch|br_central': { 'tv.now_serving': { ar: 'دورك' } } });
+    const { api } = fake_api({ 'global|': { 'tv.now_serving': { fr: 'À vous' } }, 'branch|1': { 'tv.now_serving': { ar: 'دورك' } } });
     const f = new texts_form(api);
-    await f.load('global', 'br_central');
+    await f.load('global', 1);
     expect(api.read.mock.calls).toEqual([['global', null]]);
-    await f.load('branch', 'br_central');
+    await f.load('branch', 1);
     expect(api.catalog).toHaveBeenCalledTimes(1);
     expect(row(f, 'tv.now_serving').stored).toEqual({ global: { fr: 'À vous' }, branch: { ar: 'دورك' } });
   });
@@ -46,7 +46,7 @@ describe('texts_form', () => {
   it('refuses to save while a value is wrong, then saves every edit in one PATCH', async () => {
     const { api, at } = fake_api();
     const f = new texts_form(api);
-    await f.load('branch', 'br_central');
+    await f.load('branch', 1);
     f.set(row(f, 'kiosk.people_waiting'), 'fr', 'personnes');
     expect(f.errors['kiosk.people_waiting.fr']).toMatchObject({ key: 'issue.placeholders_mismatch' });
     expect(await f.save()).toBe('invalid');
@@ -55,8 +55,8 @@ describe('texts_form', () => {
     f.set(row(f, 'tv.now_serving'), 'ar', 'دورك');
     expect(f.invalid).toBe(false);
     expect(await f.save()).toBe('saved');
-    expect(api.patch).toHaveBeenCalledWith('branch', 'br_central', { 'kiosk.people_waiting': { fr: '{count} personnes' }, 'tv.now_serving': { ar: 'دورك' } });
-    expect(at('branch', 'br_central')['tv.now_serving']).toEqual({ ar: 'دورك' });
+    expect(api.patch).toHaveBeenCalledWith('branch', 1, { 'kiosk.people_waiting': { fr: '{count} personnes' }, 'tv.now_serving': { ar: 'دورك' } });
+    expect(at('branch', 1)['tv.now_serving']).toEqual({ ar: 'دورك' });
     expect(f.dirty).toBe(false);
     expect(row(f, 'tv.now_serving').stored.branch).toEqual({ ar: 'دورك' });
   });

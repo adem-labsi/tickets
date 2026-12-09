@@ -33,14 +33,14 @@ export function service_rows(d: Pick<live_data, 'services' | 'queues'>): service
 export interface counter_row {
   counter: counter;
   status: counter['status'];
-  agent_user_id: string | null;
+  agent_user_id: number | null;
   /** Display name from GET /agents (CR-7); null until it is known. */
   agent_name: string | null;
   current_ticket: ticket_t | null;
 }
 
 /** Active counters by number, with their agent and the ticket they are on. */
-export function counter_rows(d: Pick<live_data, 'counters' | 'tickets'>, agent_names: ReadonlyMap<string, string> = new Map()): counter_row[] {
+export function counter_rows(d: Pick<live_data, 'counters' | 'tickets'>, agent_names: ReadonlyMap<number, string> = new Map()): counter_row[] {
   return d.counters
     .filter((c) => c.active)
     .sort((a, b) => a.number - b.number)
@@ -56,7 +56,7 @@ export function counter_rows(d: Pick<live_data, 'counters' | 'tickets'>, agent_n
 export interface ticket_filter {
   /** Ticket number: exact or prefix, case and spaces ignored ("a04" finds A045). */
   number?: string;
-  service_id?: string;
+  service_id?: number;
   status?: ticket_status;
 }
 
@@ -69,7 +69,7 @@ export function matches_ticket(t: ticket_t, f: ticket_filter): boolean {
 }
 
 /** Today's tickets matching the filter, newest first; an exact number match comes first. */
-export function filter_tickets(tickets: ReadonlyMap<string, ticket_t>, f: ticket_filter = {}): ticket_t[] {
+export function filter_tickets(tickets: ReadonlyMap<number, ticket_t>, f: ticket_filter = {}): ticket_t[] {
   const n = (f.number ?? '').replace(/\s+/g, '').toUpperCase();
   return [...tickets.values()]
     .filter((t) => matches_ticket(t, f))
@@ -84,6 +84,6 @@ export function filter_tickets(tickets: ReadonlyMap<string, ticket_t>, f: ticket
 }
 
 /** Waiting tickets of a service (named in the reset confirmation). */
-export function waiting_of(tickets: ReadonlyMap<string, ticket_t>, service_id: string): ticket_t[] {
+export function waiting_of(tickets: ReadonlyMap<number, ticket_t>, service_id: number): ticket_t[] {
   return [...tickets.values()].filter((t) => t.service_id === service_id && t.status === 'waiting');
 }

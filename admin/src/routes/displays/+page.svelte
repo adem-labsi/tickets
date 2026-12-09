@@ -47,11 +47,11 @@
   let loaded = $state(false);
   let load_error = $state('');
 
-  async function read_branch_settings(id: string) {
+  async function read_branch_settings(id: number) {
     const r = await call(api.GET('/settings', { params: { query: { scope: 'branch', scope_id: id } } }));
     if (id === branch_id) branch_settings = r.effective;
   }
-  async function load(id = branch_id) {
+  async function load(id: number | null = branch_id) {
     if (!id) return;
     try {
       const [p, d] = await Promise.all([call(api.GET('/playlists', { params: { query: { branch_id: id } } })), load_schema(), read_branch_settings(id)]);
@@ -71,7 +71,7 @@
   // The branch's values change under the TVs that follow them.
   $effect(() => branch_store.on('settings', () => branch_id && void read_branch_settings(branch_id).catch(() => {})));
 
-  const playlist_name = (id: string | null) => (id ? (playlists.find((p) => p.id === id)?.name ?? id) : '');
+  const playlist_name = (id: number | null) => (id ? (playlists.find((p) => p.id === id)?.name ?? String(id)) : '');
   const def_by_key = $derived(new Map(defs.map((d) => [d.key, d])));
   const own_settings = (d: display) => Object.keys(d.layout_overrides).filter((k) => def_by_key.has(k));
 
@@ -101,7 +101,7 @@
   let editing = $state<display | null>(null);
   let name = $state('');
   let location = $state('');
-  let playlist_id = $state('');
+  let playlist_id = $state<number | null>(null);
   let overrides = $state<overrides_t>({});
   let errors = $state<field_errors_t>({});
   let form_error = $state('');
@@ -110,7 +110,7 @@
     editing = d;
     name = d.is_new ? '' : d.name;
     location = d.location;
-    playlist_id = d.playlist_id ?? '';
+    playlist_id = d.playlist_id;
     overrides = { ...d.layout_overrides };
     errors = {};
     form_error = '';
@@ -138,10 +138,10 @@
     if (!name.trim()) errors.name = { key: 'issue.required' };
     form_error = '';
     if (has_errors(errors)) return false;
-    const body: { name: string; location: string; playlist_id: string | null; layout_overrides?: overrides_t } = {
+    const body: { name: string; location: string; playlist_id: number | null; layout_overrides?: overrides_t } = {
       name: name.trim(),
       location: location.trim(),
-      playlist_id: playlist_id || null,
+      playlist_id,
     };
     if (!same(own, d.layout_overrides)) body.layout_overrides = own;
     try {
@@ -258,7 +258,7 @@
   </div>
   <Field label={t('displays.playlist')} error={field_text(errors, 'playlist_id')} help={t('displays.playlist_help')}>
     {#snippet children(a)}
-      <select {...a} name="playlist_id" bind:value={playlist_id}>
+      <select {...a} name="playlist_id" value={playlist_id ?? ''} onchange={(e) => (playlist_id = e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
         <option value="">{t('displays.no_playlist')}</option>
         {#each playlists as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
       </select>

@@ -194,16 +194,16 @@ describe('ads (US8)', () => {
 
   it('sends branch, title, duration and file, and gives the ad', async () => {
     const { sender, calls } = fake_sender();
-    const u = new_ad_upload(new File([MP4 as BlobPart], 'promo été.mp4'), 'br_central', 15);
+    const u = new_ad_upload(new File([MP4 as BlobPart], 'promo été.mp4'), 1, 15);
     const { done } = upload_ad(u, sender);
     await until(() => calls.length > 0);
     const body = calls[0]!.req.body;
     expect(calls[0]!.req.url).toBe('/ads');
-    expect(body.get('branch_id')).toBe('br_central');
+    expect(body.get('branch_id')).toBe('1');
     expect(body.get('title')).toBe('promo été');
     expect(body.get('duration_sec')).toBe('15');
     expect((body.get('file') as File).name).toBe('promo été.mp4');
-    const ad = { id: 'ad_1', kind: 'video' };
+    const ad = { id: 7, kind: 'video' };
     calls[0]!.resolve({ status: 201, body: ad });
     expect(await done).toEqual(ad);
     expect(u).toMatchObject({ state: 'done', progress: 1, ad });
@@ -211,7 +211,7 @@ describe('ads (US8)', () => {
 
   it('an image has no duration; cancel aborts', async () => {
     const { sender, calls } = fake_sender();
-    const u = new_ad_upload(new File([PNG as BlobPart], 'a.png'), 'br_central');
+    const u = new_ad_upload(new File([PNG as BlobPart], 'a.png'), 1);
     const { done, cancel } = upload_ad(u, sender);
     await until(() => calls.length > 0);
     expect(calls[0]!.req.body.has('duration_sec')).toBe(false);

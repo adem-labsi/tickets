@@ -15,6 +15,6 @@
   disabled={readonly}
   aria-describedby={describedby}
   aria-invalid={invalid ? 'true' : undefined}
-  value={typeof value === 'string' ? value : null}
+  value={typeof value === 'number' ? value : null}
   onchange={(v) => set(v)}
 />

@@ -26,12 +26,12 @@ export class api_error extends Error {
   }
 
   /** CR-2: playlists that use an ad (`ad_in_use`). */
-  get playlist_ids(): string[] {
+  get playlist_ids(): number[] {
     return this.code === 'ad_in_use' ? id_list(this.details, 'playlist_ids') : [];
   }
 
   /** CR-2: displays that use a playlist (`playlist_in_use`). */
-  get display_ids(): string[] {
+  get display_ids(): number[] {
     return this.code === 'playlist_in_use' ? id_list(this.details, 'display_ids') : [];
   }
 }
@@ -40,9 +40,9 @@ function is_issue(x: unknown): x is validation_issue {
   return typeof x === 'object' && x !== null && typeof (x as validation_issue).path === 'string' && typeof (x as validation_issue).code === 'string';
 }
 
-function id_list(details: unknown, field: string): string[] {
+function id_list(details: unknown, field: string): number[] {
   const list = typeof details === 'object' && details !== null ? (details as Record<string, unknown>)[field] : undefined;
-  return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  return Array.isArray(list) ? list.filter((x): x is number => typeof x === 'number' && Number.isInteger(x)) : [];
 }
 
 /** Error from an HTTP status and a parsed body (which may be anything, or nothing). */

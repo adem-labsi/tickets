@@ -21,8 +21,8 @@ export interface scope_read {
 export interface settings_api {
   schema(): Promise<setting_definition[]>;
   /** Stored values at one level; `branch_id` resolves the effective values of a service for a branch. */
-  read(scope: scope_t, scope_id: string | null, branch_id?: string | null): Promise<scope_read>;
-  patch(scope: scope_t, scope_id: string | null, values: Record<string, unknown>): Promise<scope_read>;
+  read(scope: scope_t, scope_id: number | null, branch_id?: number | null): Promise<scope_read>;
+  patch(scope: scope_t, scope_id: number | null, values: Record<string, unknown>): Promise<scope_read>;
 }
 
 export const http_settings_api: settings_api = {
@@ -54,17 +54,17 @@ export function forget_schema(): void {
 export interface target {
   scope: scope_t;
   /** Branch or service id; null at bank level. */
-  scope_id: string | null;
+  scope_id: number | null;
   /** The selected branch: the level above a service, and the branch its effective values are for. */
-  branch_id: string | null;
+  branch_id: number | null;
 }
 
 export type save_result = 'saved' | 'invalid' | 'failed' | 'nothing';
 
 export class settings_form {
   scope = $state<scope_t>('global');
-  scope_id = $state<string | null>(null);
-  branch_id = $state<string | null>(null);
+  scope_id = $state<number | null>(null);
+  branch_id = $state<number | null>(null);
   /** Definitions a dashboard shows (deprecated aliases removed). */
   definitions = $state<setting_definition[]>([]);
   stored = $state<stored>({ global: {} });

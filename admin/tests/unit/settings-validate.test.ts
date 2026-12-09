@@ -94,15 +94,15 @@ describe('validate_setting', () => {
   it('asset: exists, of an allowed kind, in the right language', () => {
     const v = d('announcement.voice_pack.ar', 'asset', { asset_kinds: ['voicePack'], asset_language: 'ar' });
     const assets = [
-      { id: 'as_ar', kind: 'voicePack' as const, language: 'ar' as const },
-      { id: 'as_fr', kind: 'voicePack' as const, language: 'fr' as const },
-      { id: 'as_logo', kind: 'logo' as const, language: null },
+      { id: 1, kind: 'voicePack' as const, language: 'ar' as const },
+      { id: 2, kind: 'voicePack' as const, language: 'fr' as const },
+      { id: 3, kind: 'logo' as const, language: null },
     ];
-    expect(validate_setting(v, 'as_ar', { assets })).toEqual({});
-    expect(codes(validate_setting(v, 'as_fr', { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_language' });
-    expect(codes(validate_setting(v, 'as_logo', { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_kind' });
-    expect(codes(validate_setting(v, 'as_gone', { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_not_found' });
-    expect(validate_setting(v, 'as_gone')).toEqual({});
+    expect(validate_setting(v, 1, { assets })).toEqual({});
+    expect(codes(validate_setting(v, 2, { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_language' });
+    expect(codes(validate_setting(v, 3, { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_kind' });
+    expect(codes(validate_setting(v, 99, { assets }))).toEqual({ 'announcement.voice_pack.ar': 'issue.asset_not_found' });
+    expect(validate_setting(v, 99)).toEqual({});
   });
 });
 

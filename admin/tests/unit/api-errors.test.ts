@@ -25,8 +25,8 @@ describe('api_error parsing', () => {
   it('gives "in use" details (CR-2)', () => {
     const refs = [{ kind: 'setting', key: 'brand.logo', scope: 'global', scope_id: null }];
     expect(error_from_body(409, { error: { code: 'asset_in_use', message: '', details: refs } }).asset_references).toEqual(refs);
-    expect(error_from_body(409, { error: { code: 'ad_in_use', message: '', details: { playlist_ids: ['pl_1'] } } }).playlist_ids).toEqual(['pl_1']);
-    expect(error_from_body(409, { error: { code: 'playlist_in_use', message: '', details: { display_ids: ['d1'] } } }).display_ids).toEqual(['d1']);
+    expect(error_from_body(409, { error: { code: 'ad_in_use', message: '', details: { playlist_ids: [3] } } }).playlist_ids).toEqual([3]);
+    expect(error_from_body(409, { error: { code: 'playlist_in_use', message: '', details: { display_ids: [4] } } }).display_ids).toEqual([4]);
     expect(error_from_body(409, { error: { code: 'counter_open', message: '' } }).issues).toEqual([]);
   });
 

@@ -25,7 +25,7 @@ describe('clean_i18n', () => {
 });
 
 describe('branch', () => {
-  const ctx = { branches: [{ id: 'b1', code: 'AG-001' }], timezones: ['Africa/Algiers', 'UTC'] };
+  const ctx = { branches: [{ id: 1, code: 'AG-001' }], timezones: ['Africa/Algiers', 'UTC'] };
   const ok = { code: 'AG-003', name: { fr: 'Ouest' }, timezone: 'Africa/Algiers', active: true };
 
   it('accepts a valid branch', () => expect(validate_branch(ok, ctx)).toEqual({}));
@@ -40,7 +40,7 @@ describe('branch', () => {
     expect(keys(validate_branch({ ...ok, code: ' ', timezone: '' }, ctx))).toEqual({ code: 'issue.required', timezone: 'issue.required' });
   });
 
-  it('keeps its own code when edited', () => expect(validate_branch({ ...ok, code: 'AG-001' }, { ...ctx, self_id: 'b1' })).toEqual({}));
+  it('keeps its own code when edited', () => expect(validate_branch({ ...ok, code: 'AG-001' }, { ...ctx, self_id: 1 })).toEqual({}));
 
   it('lists browser timezones and keeps those already in use', () => {
     const list = timezones(['Etc/Unknown']);
@@ -51,25 +51,25 @@ describe('branch', () => {
 });
 
 describe('service', () => {
-  const ctx = { services: [{ id: 's1', code: 'A' }], assets: [{ id: 'ic1', kind: 'icon' as const }, { id: 'lg1', kind: 'logo' as const }] };
-  const ok = { code: 'E', name: { fr: 'Change' }, color: '#123ABC', icon: 'ic1', active: true };
+  const ctx = { services: [{ id: 3, code: 'A' }], assets: [{ id: 4, kind: 'icon' as const }, { id: 5, kind: 'logo' as const }] };
+  const ok = { code: 'E', name: { fr: 'Change' }, color: '#123ABC', icon: 4, active: true };
 
   it('accepts a valid service', () => expect(validate_service(ok, ctx)).toEqual({}));
 
   it('code: one or two capital letters, not taken by another service', () => {
     for (const code of ['e', 'ABC', 'A1', 'É']) expect(keys(validate_service({ ...ok, code }, ctx))).toEqual({ code: 'setup.services.code_format' });
     expect(keys(validate_service({ ...ok, code: 'A' }, ctx))).toEqual({ code: 'error.duplicate_code' });
-    expect(validate_service({ ...ok, code: 'A' }, { ...ctx, self_id: 's1' })).toEqual({});
+    expect(validate_service({ ...ok, code: 'A' }, { ...ctx, self_id: 3 })).toEqual({});
     expect(validate_service({ ...ok, code: 'EF' }, ctx)).toEqual({});
   });
 
   it('French name required; colour #RRGGBB; icon must be an icon asset', () => {
-    expect(keys(validate_service({ ...ok, name: { fr: '', en: 'Change' }, color: 'red', icon: 'lg1' }, ctx))).toEqual({
+    expect(keys(validate_service({ ...ok, name: { fr: '', en: 'Change' }, color: 'red', icon: 5 }, ctx))).toEqual({
       'name.fr': 'issue.required',
       color: 'issue.invalid_format',
       icon: 'issue.asset_kind',
     });
-    expect(keys(validate_service({ ...ok, icon: 'gone' }, ctx))).toEqual({ icon: 'issue.asset_not_found' });
+    expect(keys(validate_service({ ...ok, icon: 99 }, ctx))).toEqual({ icon: 'issue.asset_not_found' });
     expect(validate_service({ ...ok, color: '', icon: null }, ctx)).toEqual({});
   });
 });
@@ -83,16 +83,16 @@ describe('priority category', () => {
 });
 
 describe('counter', () => {
-  const ctx = { counters: [{ id: 'c1', number: 1 }], services: [{ id: 's1' }, { id: 's2' }] };
-  const ok = { number: 6, name: { fr: '' }, service_ids: ['s1'], active: true };
+  const ctx = { counters: [{ id: 6, number: 1 }], services: [{ id: 7 }, { id: 8 }] };
+  const ok = { number: 6, name: { fr: '' }, service_ids: [7], active: true };
 
   it('accepts a counter with no name (the server names it)', () => expect(validate_counter(ok, ctx)).toEqual({}));
 
   it('number ≥ 1 and unique in the branch; at least one known service', () => {
     expect(keys(validate_counter({ ...ok, number: 0, service_ids: [] }, ctx))).toEqual({ number: 'issue.out_of_range_min', service_ids: 'setup.counters.services_required' });
     expect(keys(validate_counter({ ...ok, number: 1 }, ctx))).toEqual({ number: 'error.duplicate_number' });
-    expect(validate_counter({ ...ok, number: 1 }, { ...ctx, self_id: 'c1' })).toEqual({});
-    expect(keys(validate_counter({ ...ok, service_ids: ['s9'] }, ctx))).toEqual({ service_ids: 'issue.unknown_reference' });
+    expect(validate_counter({ ...ok, number: 1 }, { ...ctx, self_id: 6 })).toEqual({});
+    expect(keys(validate_counter({ ...ok, service_ids: [99] }, ctx))).toEqual({ service_ids: 'issue.unknown_reference' });
   });
 
   it('a name in another language needs the French one', () => {
@@ -102,12 +102,12 @@ describe('counter', () => {
 
 describe('user', () => {
   const counters = [
-    { id: 'c1', branch_id: 'b1' },
-    { id: 'e1', branch_id: 'b2' },
+    { id: 9, branch_id: 1 },
+    { id: 10, branch_id: 2 },
   ];
-  const users = [{ id: 'u1', username: 'amina' }];
+  const users = [{ id: 11, username: 'amina' }];
   const create = { mode: 'create' as const, actor: 'bank_admin' as const, users, counters };
-  const agent: user_draft = { username: 'karim', display_name: 'Karim', role: 'agent', password: 'secret12', active: true, branch_ids: ['b1'], counter_id: 'c1' };
+  const agent: user_draft = { username: 'karim', display_name: 'Karim', role: 'agent', password: 'secret12', active: true, branch_ids: [1], counter_id: 9 };
 
   it('accepts a valid agent', () => expect(validate_user(agent, create)).toEqual({}));
 
@@ -122,7 +122,7 @@ describe('user', () => {
   });
 
   it('on edit the username is not checked and the password is optional', () => {
-    expect(validate_user({ ...agent, username: '', password: '' }, { ...create, mode: 'edit', self_id: 'u1' })).toEqual({});
+    expect(validate_user({ ...agent, username: '', password: '' }, { ...create, mode: 'edit', self_id: 11 })).toEqual({});
     expect(keys(validate_user({ ...agent, password: '1234' }, { ...create, mode: 'edit' }))).toEqual({ password: 'issue.too_short' });
   });
 
@@ -145,9 +145,9 @@ describe('user', () => {
   });
 
   it("an agent's counter belongs to one of its branches", () => {
-    expect(counters_for_branches(counters, ['b2']).map((c) => c.id)).toEqual(['e1']);
-    expect(counters_for_branches(counters, []).map((c) => c.id)).toEqual(['c1', 'e1']);
-    expect(keys(validate_user({ ...agent, counter_id: 'e1' }, create))).toEqual({ counter_id: 'setup.users.counter_outside_branches' });
+    expect(counters_for_branches(counters, [2]).map((c) => c.id)).toEqual([10]);
+    expect(counters_for_branches(counters, []).map((c) => c.id)).toEqual([9, 10]);
+    expect(keys(validate_user({ ...agent, counter_id: 10 }, create))).toEqual({ counter_id: 'setup.users.counter_outside_branches' });
     expect(validate_user({ ...agent, counter_id: null }, create)).toEqual({});
   });
 });

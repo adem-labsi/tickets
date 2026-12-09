@@ -5,17 +5,17 @@ import { clean_draft, draft_of, empty_schedule, is_always, new_item, validate_pl
 import type { playlist_item } from '../../src/lib/api/types';
 
 const ads = [
-  { id: 'ad_img', kind: 'image' as const },
-  { id: 'ad_vid', kind: 'video' as const },
+  { id: 1, kind: 'image' as const },
+  { id: 2, kind: 'video' as const },
 ];
-const item = (over: Partial<playlist_item> = {}): playlist_item => ({ ad_id: 'ad_img', duration_sec: 10, weight: 1, schedule: null, ...over });
+const item = (over: Partial<playlist_item> = {}): playlist_item => ({ ad_id: 1, duration_sec: 10, weight: 1, schedule: null, ...over });
 const draft = (items: playlist_item[], name = 'Hall'): playlist_draft => ({ name, items });
 const codes = (d: playlist_draft) => Object.fromEntries(Object.entries(validate_playlist(d, ads)).map(([k, m]) => [k, m.key]));
 
 describe('validate_playlist', () => {
   it('accepts a weekday-morning item with weight 3', () => {
     const schedule = { ...empty_schedule(), days_of_week: [1, 2, 3, 4, 5], start_time: '08:00', end_time: '12:00' };
-    expect(codes(draft([item({ weight: 3, schedule }), item({ ad_id: 'ad_vid', duration_sec: null })]))).toEqual({});
+    expect(codes(draft([item({ weight: 3, schedule }), item({ ad_id: 2, duration_sec: null })]))).toEqual({});
   });
 
   it('needs a name', () => {
@@ -26,8 +26,8 @@ describe('validate_playlist', () => {
     expect(codes(draft([item({ duration_sec: null })]))).toEqual({ 'items.0.duration_sec': 'issue.duration_required' });
     expect(codes(draft([item({ duration_sec: 0 })]))).toEqual({ 'items.0.duration_sec': 'issue.out_of_range_min' });
     expect(codes(draft([item({ duration_sec: 2.5 })]))).toEqual({ 'items.0.duration_sec': 'issue.out_of_range_min' });
-    expect(codes(draft([item({ ad_id: 'ad_vid', duration_sec: null })]))).toEqual({});
-    expect(codes(draft([item({ ad_id: 'ad_vid', duration_sec: 15 })]))).toEqual({});
+    expect(codes(draft([item({ ad_id: 2, duration_sec: null })]))).toEqual({});
+    expect(codes(draft([item({ ad_id: 2, duration_sec: 15 })]))).toEqual({});
   });
 
   it('weight is an integer from 1 to 10', () => {
@@ -36,7 +36,7 @@ describe('validate_playlist', () => {
   });
 
   it('only ads of the same branch', () => {
-    expect(codes(draft([item(), item({ ad_id: 'ad_other_branch' })]))).toEqual({ 'items.1.ad_id': 'issue.unknown_reference' });
+    expect(codes(draft([item(), item({ ad_id: 99 })]))).toEqual({ 'items.1.ad_id': 'issue.unknown_reference' });
   });
 
   it('schedule: dates and times in order, well formed, weekdays 0–6 once', () => {
@@ -58,8 +58,8 @@ describe('validate_playlist', () => {
 
 describe('drafts', () => {
   it('a new item: images get a duration, videos none', () => {
-    expect(new_item(ads[0]!)).toEqual({ ad_id: 'ad_img', duration_sec: 10, weight: 1, schedule: null });
-    expect(new_item(ads[1]!)).toEqual({ ad_id: 'ad_vid', duration_sec: null, weight: 1, schedule: null });
+    expect(new_item(ads[0]!)).toEqual({ ad_id: 1, duration_sec: 10, weight: 1, schedule: null });
+    expect(new_item(ads[1]!)).toEqual({ ad_id: 2, duration_sec: null, weight: 1, schedule: null });
   });
 
   it('clean_draft trims, turns blanks into null, an empty schedule into "always", sorts days', () => {
@@ -78,7 +78,7 @@ describe('drafts', () => {
   });
 
   it('draft_of copies the playlist so edits do not touch it', () => {
-    const p = { id: 'pl', branch_id: 'br', name: 'A', updated_at: '', items: [item({ schedule: { ...empty_schedule(), days_of_week: [1] } })] };
+    const p = { id: 5, branch_id: 1, name: 'A', updated_at: '', items: [item({ schedule: { ...empty_schedule(), days_of_week: [1] } })] };
     const d = draft_of(p);
     d.items[0]!.schedule!.days_of_week.push(2);
     expect(p.items[0]!.schedule!.days_of_week).toEqual([1]);

@@ -15,15 +15,15 @@ type level = Record<string, unknown>;
 /** In-memory server: stored values per `scope|id`. */
 function fake_api(initial: Record<string, level> = {}) {
   const db: Record<string, level> = { 'global|': {}, ...initial };
-  const at = (scope: string, id: string | null) => (db[`${scope}|${id ?? ''}`] ??= {});
-  const read = (scope: string, id: string | null) => ({
+  const at = (scope: string, id: number | null) => (db[`${scope}|${id ?? ''}`] ??= {});
+  const read = (scope: string, id: number | null) => ({
     values: Object.entries(at(scope, id)).map(([key, value]) => ({ key, scope, scope_id: id, value, updated_at: '', updated_by: null })),
     effective: {},
   });
   const api = {
     schema: vi.fn(async () => DEFS),
-    read: vi.fn(async (scope: string, id: string | null, _branch_id?: string | null) => read(scope, id)),
-    patch: vi.fn(async (scope: string, id: string | null, values: level) => {
+    read: vi.fn(async (scope: string, id: number | null, _branch_id?: number | null) => read(scope, id)),
+    patch: vi.fn(async (scope: string, id: number | null, values: level) => {
       for (const [k, v] of Object.entries(values)) {
         if (v === null) delete at(scope, id)[k];
         else at(scope, id)[k] = v;
@@ -41,17 +41,17 @@ describe('settings_form load and sources', () => {
     const { api } = fake_api();
     const f = new settings_form(api);
     await f.load({ scope: 'global', scope_id: null, branch_id: null });
-    await f.load({ scope: 'branch', scope_id: 'br_central', branch_id: 'br_central' });
+    await f.load({ scope: 'branch', scope_id: 1, branch_id: 1 });
     expect(api.schema).toHaveBeenCalledTimes(1);
     expect(f.definitions.map((d) => d.key)).not.toContain('display.primary_color');
   });
 
   it('reads the level and every level above it', async () => {
-    const { api } = fake_api({ 'global|': { 'missed_call.grace_minutes': 20 }, 'branch|br_central': { 'missed_call.grace_minutes': 30 } });
+    const { api } = fake_api({ 'global|': { 'missed_call.grace_minutes': 20 }, 'branch|1': { 'missed_call.grace_minutes': 30 } });
     const f = new settings_form(api);
-    await f.load({ scope: 'service', scope_id: 'svc_cash', branch_id: 'br_central' });
-    expect(api.read.mock.calls.map((c) => c.slice(0, 2))).toEqual([['service', 'svc_cash'], ['branch', 'br_central'], ['global', null]]);
-    expect(api.read.mock.calls[0]?.[2]).toBe('br_central');
+    await f.load({ scope: 'service', scope_id: 3, branch_id: 1 });
+    expect(api.read.mock.calls.map((c) => c.slice(0, 2))).toEqual([['service', 3], ['branch', 1], ['global', null]]);
+    expect(api.read.mock.calls[0]?.[2]).toBe(1);
     expect(f.value('missed_call.grace_minutes')).toBe(30);
     expect(f.source('missed_call.grace_minutes')).toBe('branch');
     expect(f.source('missed_call.policy')).toBe('default');
@@ -60,7 +60,7 @@ describe('settings_form load and sources', () => {
   it('gives a branch the bank value until it overrides it', async () => {
     const { api } = fake_api({ 'global|': { 'missed_call.grace_minutes': 20 } });
     const f = new settings_form(api);
-    await f.load({ scope: 'branch', scope_id: 'br_east', branch_id: 'br_east' });
+    await f.load({ scope: 'branch', scope_id: 2, branch_id: 2 });
     expect([f.value('missed_call.grace_minutes'), f.source('missed_call.grace_minutes'), f.set_here('missed_call.grace_minutes')]).toEqual([20, 'global', false]);
   });
 
@@ -78,18 +78,18 @@ describe('settings_form edits and save', () => {
   it('overrides for a branch, then puts the bank value back', async () => {
     const { api, at } = fake_api({ 'global|': { 'missed_call.grace_minutes': 20 } });
     const f = new settings_form(api);
-    await f.load({ scope: 'branch', scope_id: 'br_central', branch_id: 'br_central' });
+    await f.load({ scope: 'branch', scope_id: 1, branch_id: 1 });
     f.set('missed_call.grace_minutes', 45);
     expect([f.value('missed_call.grace_minutes'), f.source('missed_call.grace_minutes'), f.dirty]).toEqual([45, 'branch', true]);
     expect(await f.save()).toBe('saved');
-    expect(api.patch).toHaveBeenLastCalledWith('branch', 'br_central', { 'missed_call.grace_minutes': 45 });
-    expect(at('branch', 'br_central')).toEqual({ 'missed_call.grace_minutes': 45 });
+    expect(api.patch).toHaveBeenLastCalledWith('branch', 1, { 'missed_call.grace_minutes': 45 });
+    expect(at('branch', 1)).toEqual({ 'missed_call.grace_minutes': 45 });
     expect([f.dirty, f.source('missed_call.grace_minutes')]).toEqual([false, 'branch']);
 
     f.use_above('missed_call.grace_minutes');
     expect([f.value('missed_call.grace_minutes'), f.source('missed_call.grace_minutes'), f.set_here('missed_call.grace_minutes')]).toEqual([20, 'global', false]);
     expect(await f.save()).toBe('saved');
-    expect(api.patch).toHaveBeenLastCalledWith('branch', 'br_central', { 'missed_call.grace_minutes': null });
+    expect(api.patch).toHaveBeenLastCalledWith('branch', 1, { 'missed_call.grace_minutes': null });
     expect(f.source('missed_call.grace_minutes')).toBe('global');
   });
 

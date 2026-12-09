@@ -114,8 +114,8 @@ function check_holidays(e: field_errors_t, def: def, path: string, value: unknow
 
 function check_asset(e: field_errors_t, def: def, path: string, value: unknown, ctx: validate_context): void {
   if (value === null) return;
-  if (typeof value !== 'string' || !value) {
-    e[path] = issue('invalid_type', { expected: 'string' });
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    e[path] = issue('invalid_type', { expected: 'integer' });
     return;
   }
   if (!ctx.assets) return;

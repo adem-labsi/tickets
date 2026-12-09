@@ -34,7 +34,7 @@ export function preview_source(form: settings_form): preview_source {
       })
       .catch(() => {});
   }
-  function load_texts(id: string | null) {
+  function load_texts(id: number | null) {
     call(api.GET('/texts', { params: { query: id ? { scope: 'branch', scope_id: id } : { scope: 'global' } } }))
       .then((r) => (texts = r.effective))
       .catch(() => {});

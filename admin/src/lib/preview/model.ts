@@ -30,7 +30,7 @@ export const color = (v: unknown, fallback: string): string => (typeof v === 'st
 
 /** URL of an asset given its id, when it is in the library. */
 export function asset_url(assets: readonly asset[], id: unknown): string | null {
-  return typeof id === 'string' ? (assets.find((a) => a.id === id)?.url ?? null) : null;
+  return typeof id === 'number' ? (assets.find((a) => a.id === id)?.url ?? null) : null;
 }
 
 /** Text of an i18n value in one language ('' when missing). */

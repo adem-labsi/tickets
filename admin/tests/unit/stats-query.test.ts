@@ -94,6 +94,6 @@ describe('stats query', () => {
   it('leaves the branch out for all branches', () => {
     const period = { from: '2026-12-08', to: '2026-12-08' };
     expect(base_params({ period, branch_id: null, time_zone: 'UTC' })).toEqual({ from: '2026-12-08T00:00:00.000Z', to: '2026-12-09T00:00:00.000Z' });
-    expect(base_params({ period, branch_id: 'br_central', time_zone: 'UTC' }).branch_id).toBe('br_central');
+    expect(base_params({ period, branch_id: 1, time_zone: 'UTC' }).branch_id).toBe(1);
   });
 });

@@ -33,7 +33,7 @@
   const me = $derived(session.user);
   const actor = $derived(me?.role);
   const branches = $derived(session.branches);
-  const branch_name = (id: string) => localized(branches.find((b) => b.id === id)?.name) || id;
+  const branch_name = (id: number) => localized(branches.find((b) => b.id === id)?.name) || String(id);
   const time_zone = $derived(session.selected_branch?.timezone ?? 'UTC');
 
   let users = $state<user[]>([]);
@@ -96,7 +96,7 @@
     open = true;
   }
 
-  function toggle_branch(id: string, on: boolean) {
+  function toggle_branch(id: number, on: boolean) {
     draft.branch_ids = on ? [...draft.branch_ids, id] : draft.branch_ids.filter((x) => x !== id);
     if (draft.counter_id && !counters_for_branches(counters, draft.branch_ids).some((c) => c.id === draft.counter_id)) draft.counter_id = null;
   }
@@ -142,7 +142,7 @@
     { key: 'username', label: t('setup.users.username'), sort_value: (r) => r.username, cell: username_cell },
     { key: 'role', label: t('setup.users.role'), sort_value: (r) => ROLES.indexOf(r.role), cell: role_cell },
     { key: 'branches', label: t('setup.users.branches'), sort_value: branches_text, cell: branches_cell },
-    { key: 'counter', label: t('setup.users.counter'), sort_value: (r) => counter_by_id.get(r.counter_id ?? '')?.number, cell: counter_cell },
+    { key: 'counter', label: t('setup.users.counter'), sort_value: (r) => (r.counter_id ? counter_by_id.get(r.counter_id)?.number : undefined), cell: counter_cell },
     { key: 'active', label: t('setup.active'), sort_value: (r) => Number(r.active), cell: active_cell },
     { key: 'login', label: t('setup.users.last_login'), sort_value: (r) => r.last_login_at ?? '', cell: login_cell },
     { key: 'actions', label: t('setup.actions'), cell: actions_cell, align: 'end' },
@@ -153,7 +153,7 @@
 {#snippet username_cell(r: user)}<span dir="ltr">{r.username}</span>{/snippet}
 {#snippet role_cell(r: user)}{t(`role.${r.role}`)}{/snippet}
 {#snippet branches_cell(r: user)}<bdi>{branches_text(r)}</bdi>{/snippet}
-{#snippet counter_cell(r: user)}{@const c = counter_by_id.get(r.counter_id ?? '')}{#if c}<bdi>{counter_label(c)}</bdi>{:else}—{/if}{/snippet}
+{#snippet counter_cell(r: user)}{@const c = r.counter_id ? counter_by_id.get(r.counter_id) : undefined}{#if c}<bdi>{counter_label(c)}</bdi>{:else}—{/if}{/snippet}
 {#snippet active_cell(r: user)}<span class="chip" class:on={r.active} class:off={!r.active}>{r.active ? t('setup.active') : t('setup.inactive')}</span>{/snippet}
 {#snippet login_cell(r: user)}{#if r.last_login_at}<span class="num">{format_date_time(r.last_login_at, time_zone, i18n.lang)}</span>{:else}<span class="muted">{t('setup.users.never')}</span>{/if}{/snippet}
 {#snippet actions_cell(r: user)}
@@ -231,7 +231,7 @@
       {#if draft.role === 'agent'}
         <Field label={t('setup.users.counter')} error={field_text(errors, 'counter_id')} help={t('setup.users.counter_help')}>
           {#snippet children(a)}
-            <select {...a} name="counter_id" value={draft.counter_id ?? ''} onchange={(e) => (draft.counter_id = e.currentTarget.value || null)}>
+            <select {...a} name="counter_id" value={draft.counter_id ?? ''} onchange={(e) => (draft.counter_id = e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
               <option value="">{t('setup.users.no_counter')}</option>
               {#each counter_choices as c (c.id)}<option value={c.id}>{counter_label(c)}</option>{/each}
             </select>

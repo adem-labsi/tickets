@@ -18,7 +18,7 @@
   interface props {
     rows: T[];
     columns: column<T>[];
-    row_key: (row: T) => string;
+    row_key: (row: T) => string | number;
     filter?: (row: T) => boolean;
     empty?: string;
     caption?: string;

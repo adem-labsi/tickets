@@ -22,30 +22,30 @@ describe('move', () => {
 });
 
 describe('sort_order_patches', () => {
-  const s = (id: string, sort_order: number) => ({ id, sort_order });
+  const s = (id: number, sort_order: number) => ({ id, sort_order });
 
   it('patches only what moved', () => {
-    const before = [s('A', 0), s('B', 1), s('C', 2), s('D', 3)];
+    const before = [s(1, 0), s(2, 1), s(3, 2), s(4, 3)];
     const after = move(before, 3, 1); // A D B C
     expect(sort_order_patches(after)).toEqual([
-      { id: 'D', sort_order: 1 },
-      { id: 'B', sort_order: 2 },
-      { id: 'C', sort_order: 3 },
+      { id: 4, sort_order: 1 },
+      { id: 2, sort_order: 2 },
+      { id: 3, sort_order: 3 },
     ]);
   });
 
-  it('no change → nothing to send', () => expect(sort_order_patches([s('A', 0), s('B', 1)])).toEqual([]));
+  it('no change → nothing to send', () => expect(sort_order_patches([s(1, 0), s(2, 1)])).toEqual([]));
 
   it('closes gaps left by deleted services', () => {
-    expect(sort_order_patches([s('A', 0), s('C', 2), s('E', 4)])).toEqual([
-      { id: 'C', sort_order: 1 },
-      { id: 'E', sort_order: 2 },
+    expect(sort_order_patches([s(1, 0), s(3, 2), s(5, 4)])).toEqual([
+      { id: 3, sort_order: 1 },
+      { id: 5, sort_order: 2 },
     ]);
   });
 
   it('by_sort_order sorts a copy', () => {
-    const list = [s('B', 1), s('A', 0)];
-    expect(by_sort_order(list).map((x) => x.id)).toEqual(['A', 'B']);
-    expect(list[0]!.id).toBe('B');
+    const list = [s(2, 1), s(1, 0)];
+    expect(by_sort_order(list).map((x) => x.id)).toEqual([1, 2]);
+    expect(list[0]!.id).toBe(2);
   });
 });

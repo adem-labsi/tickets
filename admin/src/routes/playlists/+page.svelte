@@ -34,7 +34,7 @@
   let loaded = $state(false);
   let load_error = $state('');
 
-  async function load(id = branch_id) {
+  async function load(id: number | null = branch_id) {
     if (!id) return;
     try {
       const q = { params: { query: { branch_id: id } } };
@@ -75,7 +75,7 @@
   let editing = $state<playlist | null>(null);
   let name = $state('');
   let rows = $state<row[]>([]);
-  let add_ad_id = $state('');
+  let add_ad_id = $state<number | null>(null);
   let errors = $state<field_errors_t>({});
   let form_error = $state('');
   let next_key = 0;
@@ -85,17 +85,17 @@
     const d = draft_of(p);
     name = d.name;
     rows = d.items.map((item) => ({ key: next_key++, item }));
-    add_ad_id = '';
+    add_ad_id = null;
     errors = {};
     form_error = '';
     open = true;
   }
 
   function add_item() {
-    const ad = ad_by_id.get(add_ad_id);
+    const ad = add_ad_id !== null ? ad_by_id.get(add_ad_id) : undefined;
     if (!ad) return;
     rows = [...rows, { key: next_key++, item: new_item(ad) }];
-    add_ad_id = '';
+    add_ad_id = null;
   }
   function remove_row(key: number) {
     rows = rows.filter((r) => r.key !== key);
@@ -143,7 +143,7 @@
   }
   function delete_error(e: unknown): string {
     if (e instanceof api_error && e.code === 'playlist_in_use') {
-      const names = e.display_ids.map((id) => displays.find((d) => d.id === id)?.name ?? id);
+      const names = (e.display_ids ?? []).map((id) => displays.find((d) => d.id === id)?.name ?? String(id));
       return t('error.playlist_in_use', { displays: names.join(', ') });
     }
     return describe_error(e);
@@ -179,7 +179,7 @@
     <ol class="summary" data-testid="playlist-items">
       {#each r.items as it, i (i)}
         <li data-ad={it.ad_id}>
-          <bdi>{ad_by_id.get(it.ad_id)?.title ?? it.ad_id}</bdi>
+          <bdi>{ad_by_id.get(it.ad_id)?.title ?? String(it.ad_id)}</bdi>
           <span class="muted">
             · {it.duration_sec ? format_duration(it.duration_sec, i18n.lang) : t('playlists.full_video')} · {t('playlists.weight_short', { weight: it.weight })} · {describe_schedule(it)}
           </span>
@@ -233,7 +233,7 @@
     <SortableList
       items={rows}
       key={(r) => String(r.key)}
-      name={(r) => ad_by_id.get(r.item.ad_id)?.title ?? r.item.ad_id}
+      name={(r) => ad_by_id.get(r.item.ad_id)?.title ?? String(r.item.ad_id)}
       label={t('playlists.items')}
       onreorder={(next) => {
         rows = next;
@@ -249,11 +249,11 @@
             <span class="thumb" aria-hidden="true">
               {#if ad?.kind === 'image'}<img src={ad.url} alt="" />{:else}<span>▶</span>{/if}
             </span>
-            <strong><bdi>{ad?.title ?? row.item.ad_id}</bdi></strong>
+            <strong><bdi>{ad?.title ?? String(row.item.ad_id)}</bdi></strong>
             <span class="muted">{ad ? t(`ads.kind.${ad.kind}`) : ''}</span>
             {#if field_text(errors, `${at}.ad_id`)}<small class="error" role="alert">{field_text(errors, `${at}.ad_id`)}</small>{/if}
             <span class="spacer"></span>
-            <Button variant="ghost" data-testid="item-remove" aria-label={t('playlists.remove_named', { name: ad?.title ?? row.item.ad_id })} onclick={() => remove_row(row.key)}>{t('playlists.remove')}</Button>
+            <Button variant="ghost" data-testid="item-remove" aria-label={t('playlists.remove_named', { name: ad?.title ?? String(row.item.ad_id) })} onclick={() => remove_row(row.key)}>{t('playlists.remove')}</Button>
           </div>
           <div class="item-fields">
             <Field label={t('playlists.duration')} error={field_text(errors, `${at}.duration_sec`)} help={ad?.kind === 'video' ? t('playlists.duration_video_help') : t('playlists.duration_image_help')}>
@@ -321,11 +321,11 @@
 
   <div class="add">
     <label for="pl-add">{t('playlists.add_ad')}</label>
-    <select id="pl-add" name="add-ad" bind:value={add_ad_id}>
+    <select id="pl-add" name="add-ad" value={add_ad_id ?? ''} onchange={(e) => (add_ad_id = e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
       <option value="">{ads.length ? t('playlists.pick_ad') : t('playlists.no_ads')}</option>
       {#each ads as a (a.id)}<option value={a.id}>{a.title} ({t(`ads.kind.${a.kind}`)})</option>{/each}
     </select>
-    <Button data-testid="item-add" disabled={!add_ad_id} onclick={add_item}>{t('playlists.add')}</Button>
+    <Button data-testid="item-add" disabled={add_ad_id === null} onclick={add_item}>{t('playlists.add')}</Button>
   </div>
 </FormDialog>
 

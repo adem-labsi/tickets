@@ -24,11 +24,11 @@
   let loaded = $state(false);
   let load_error = $state('');
 
-  async function read_playlists(id: string) {
+  async function read_playlists(id: number) {
     const r = await call(api.GET('/playlists', { params: { query: { branch_id: id } } }));
     if (id === branch_id) playlists = r.items;
   }
-  async function load(id = branch_id) {
+  async function load(id: number | null = branch_id) {
     if (!id) return;
     try {
       const [a] = await Promise.all([call(api.GET('/ads', { params: { query: { branch_id: id } } })), read_playlists(id)]);
@@ -48,7 +48,7 @@
 
   /** Ad id → names of the playlists that use it. */
   const used_by = $derived.by(() => {
-    const out = new Map<string, string[]>();
+    const out = new Map<number, string[]>();
     for (const p of playlists) for (const id of new Set(p.items.map((i) => i.ad_id))) out.set(id, [...(out.get(id) ?? []), p.name]);
     return out;
   });
@@ -121,7 +121,7 @@
   }
   function delete_error(e: unknown): string {
     if (e instanceof api_error && e.code === 'ad_in_use') {
-      const names = e.playlist_ids.map((id) => playlists.find((p) => p.id === id)?.name ?? id);
+      const names = (e.playlist_ids ?? []).map((id) => playlists.find((p) => p.id === id)?.name ?? String(id));
       return t('error.ad_in_use', { playlists: names.join(', ') });
     }
     return describe_error(e);

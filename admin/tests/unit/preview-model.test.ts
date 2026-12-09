@@ -30,7 +30,7 @@ describe('preview model', () => {
   it('fills catalog placeholders and finds asset URLs', () => {
     expect(catalog_text({ 'kiosk.people_waiting': { fr: '{count} en attente', en: '', ar: '' } } as never, 'kiosk.people_waiting', 'fr', { count: 4 })).toBe('4 en attente');
     expect(catalog_text({} as never, 'missing', 'fr')).toBe('');
-    expect(asset_url([{ id: 'a', url: '/f/a' }] as never, 'a')).toBe('/f/a');
+    expect(asset_url([{ id: 1, url: '/f/a' }] as never, 1)).toBe('/f/a');
     expect(asset_url([], null)).toBeNull();
   });
 

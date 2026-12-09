@@ -45,9 +45,9 @@ export const load: LayoutLoad = async ({ url, fetch }) => {
     const from_url = url.searchParams.get('branch');
     const branch = branch_for(from_url);
     if (!branch) redirect(307, `${base}/no-branch`);
-    if (branch !== from_url) {
+    if (String(branch) !== from_url) {
       const to = new URL(url);
-      to.searchParams.set('branch', branch);
+      to.searchParams.set('branch', String(branch));
       redirect(307, to.pathname + to.search);
     }
     if (branch !== session.selected_branch_id) select_branch(branch);

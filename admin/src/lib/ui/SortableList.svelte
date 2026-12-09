@@ -7,7 +7,7 @@
 
   interface props {
     items: T[];
-    key: (item: T) => string;
+    key: (item: T) => string | number;
     /** Name of an item for the buttons' labels ("Move up: Cash withdrawal"). */
     name: (item: T) => string;
     item: Snippet<[T, number]>;

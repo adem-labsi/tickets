@@ -31,8 +31,8 @@ export interface branch_store_hooks {
 }
 
 export type agent_ref = schemas['agent_ref'];
-export type fetch_agents = (branch_id: string) => Promise<agent_ref[]>;
-export type fetch_live = (branch_id: string) => Promise<live>;
+export type fetch_agents = (branch_id: number) => Promise<agent_ref[]>;
+export type fetch_live = (branch_id: number) => Promise<live>;
 
 /** What the dashboard shows of a branch (GET /live?client=dashboard). */
 export const fetch_live: fetch_live = (branch_id) =>
@@ -54,14 +54,14 @@ export const check_session: auth_check = async () => {
 };
 
 export class branch_store_t {
-  branch_id = $state<string | null>(null);
+  branch_id = $state<number | null>(null);
   status = $state<live_status>('connecting');
   /** Server time (ms) when the connection was lost. */
   offline_since = $state<number | null>(null);
   /** Replaced, never mutated: `$state.raw` keeps big lists out of deep proxies. */
   data = $state.raw<live_data | null>(null);
   /** Agent id → display name (CR-7). */
-  agents = $state.raw<ReadonlyMap<string, string>>(new Map());
+  agents = $state.raw<ReadonlyMap<number, string>>(new Map());
   /** The last read of today's tickets failed (the page offers to try again). */
   tickets_error = $state.raw<unknown>(null);
 
@@ -77,7 +77,7 @@ export class branch_store_t {
   #fetch_agents: fetch_agents;
   #agents_generation = 0;
   /** Unknown agent ids already asked for since the last read (one re-read per id). */
-  #agents_asked = new Set<string>();
+  #agents_asked = new Set<number>();
   #live_generation = 0;
   /** Events named since the last read, and whether the stream (re)opened. */
   #pending = new Set<event_name>();
@@ -105,7 +105,7 @@ export class branch_store_t {
   }
 
   /** Follow this branch (no-op if already followed); `null` stops. */
-  select(branch_id: string | null): void {
+  select(branch_id: number | null): void {
     if (branch_id === this.branch_id && (this.#events || branch_id === null)) return;
     this.stop();
     this.branch_id = branch_id;
@@ -190,7 +190,7 @@ export class branch_store_t {
   }
 
   /** Put one display as the server answered it (after a PATCH), or drop it (`null`, after a DELETE). */
-  put_display(id: string, display: display | null): void {
+  put_display(id: number, display: display | null): void {
     this.update((d) => ({ ...d, displays: display ? d.displays.map((x) => (x.id === id ? display : x)) : d.displays.filter((x) => x.id !== id) }));
   }
 
@@ -279,7 +279,7 @@ export class branch_store_t {
 
   /** A counter names an agent the store does not know: read the agents (once per id). */
   #ask_unknown_agents(): void {
-    const unknown = (this.data?.counters ?? []).map((c) => c.agent_user_id).filter((id): id is string => !!id && !this.agents.has(id) && !this.#agents_asked.has(id));
+    const unknown = (this.data?.counters ?? []).map((c) => c.agent_user_id).filter((id): id is number => id !== null && !this.agents.has(id) && !this.#agents_asked.has(id));
     if (!unknown.length) return;
     for (const id of unknown) this.#agents_asked.add(id);
     void this.reload_agents();

@@ -11,7 +11,7 @@ export function move<T>(list: readonly T[], from: number, to: number): T[] {
 }
 
 export interface sort_patch {
-  id: string;
+  id: number;
   sort_order: number;
 }
 
@@ -19,7 +19,7 @@ export interface sort_patch {
  * New `sort_order` for a list in its new order: each item's position. Only items whose value
  * changes are returned, so a drag patches as few services as possible (data-model §4).
  */
-export function sort_order_patches(ordered: readonly { id: string; sort_order: number }[]): sort_patch[] {
+export function sort_order_patches(ordered: readonly { id: number; sort_order: number }[]): sort_patch[] {
   return ordered.flatMap((item, i) => (item.sort_order === i ? [] : [{ id: item.id, sort_order: i }]));
 }
 

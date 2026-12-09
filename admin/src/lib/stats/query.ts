@@ -155,12 +155,12 @@ export function export_file_name(p: period, format: export_format): string {
 export interface stats_query {
   period: period;
   /** null = every branch the user can reach */
-  branch_id: string | null;
+  branch_id: number | null;
   time_zone: string;
 }
 
 /** Query parameters shared by every `/stats/*` call (`branch_id` omitted for all branches). */
-export function base_params(q: stats_query): { from: string; to: string; branch_id?: string } {
+export function base_params(q: stats_query): { from: string; to: string; branch_id?: number } {
   const b = period_bounds(q.period, q.time_zone);
   return q.branch_id ? { ...b, branch_id: q.branch_id } : b;
 }

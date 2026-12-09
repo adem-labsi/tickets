@@ -26,12 +26,12 @@
 
   let defs = $state<setting_definition[]>([]);
   let assets = $state<asset[]>([]);
-  let references = $state<Map<string, asset_reference[]>>(new Map());
+  let references = $state<Map<number, asset_reference[]>>(new Map());
   let services = $state<service[]>([]);
   let branches = $state<branch_t[]>([]);
   let loaded = $state(false);
   let load_error = $state('');
-  let fonts = $state<Record<string, string | null>>({});
+  let fonts = $state<Record<number, string | null>>({});
 
   async function load_assets() {
     assets = (await call(api.GET('/assets'))).items;
@@ -70,19 +70,19 @@
   const groups = $derived(ORDER.map((kind) => ({ kind, items: assets.filter((a) => a.kind === kind).sort((a, b) => a.name.localeCompare(b.name)) })));
 
   const by_key = $derived(new Map(defs.map((d) => [d.key, d])));
-  const branch_name = (id: string | null) => {
+  const branch_name = (id: number | null) => {
     const b = branches.find((x) => x.id === id) ?? session.branches.find((x) => x.id === id);
-    return b ? localized(b.name) : (id ?? '');
+    return b ? localized(b.name) : (id === null ? '' : String(id));
   };
-  const service_name = (id: string) => {
+  const service_name = (id: number) => {
     const s = services.find((x) => x.id === id);
-    return s ? `${s.code} · ${localized(s.name)}` : id;
+    return s ? `${s.code} · ${localized(s.name)}` : String(id);
   };
   /** "Logo (whole bank)", "Background picture (Agence Centrale)", "Service A · Retrait d'espèces". */
   function describe(r: asset_reference): string {
     if (r.kind === 'service') return t('library.ref.service', { service: service_name(r.service_id) });
     const setting = localized(by_key.get(r.key)?.label) || r.key;
-    const where = r.scope === 'global' ? t('settings.scope.global') : r.scope === 'branch' ? branch_name(r.scope_id) : service_name(r.scope_id ?? '');
+    const where = r.scope === 'global' ? t('settings.scope.global') : r.scope === 'branch' ? branch_name(r.scope_id) : service_name(r.scope_id ?? 0);
     return t('library.ref.setting', { setting, where });
   }
 

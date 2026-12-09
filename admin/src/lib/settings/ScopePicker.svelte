@@ -7,13 +7,13 @@
 
   interface props {
     scope: scope_t;
-    service_id: string | null;
+    service_id: number | null;
     /** Levels the page's settings can be set at. */
     scopes: readonly scope_t[];
     branch: branch_t | null;
     services: service[];
     disabled?: boolean;
-    onchange: (scope: scope_t, service_id: string | null) => void;
+    onchange: (scope: scope_t, service_id: number | null) => void;
   }
   let { scope, service_id, scopes, branch, services, disabled = false, onchange }: props = $props();
 
@@ -35,7 +35,7 @@
   {#if scopes.includes('service') && branch && active.length}
     <span class="opt">
       <label><input type="radio" {name} value="service" checked={scope === 'service'} onchange={() => onchange('service', service_id ?? active[0]?.id ?? null)} /> {t('settings.scope.service')}</label>
-      <select name="scope-service" aria-label={t('settings.scope.service')} value={service_id ?? ''} onchange={(e) => onchange('service', e.currentTarget.value)}>
+      <select name="scope-service" aria-label={t('settings.scope.service')} value={service_id ?? ''} onchange={(e) => onchange('service', Number(e.currentTarget.value))}>
         {#if !service_id}<option value="" disabled>{t('settings.scope.pick_service')}</option>{/if}
         {#each active as s (s.id)}<option value={s.id}>{s.code} · {localized(s.name)}</option>{/each}
       </select>

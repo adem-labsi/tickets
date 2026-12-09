@@ -143,13 +143,13 @@
   let service_names = $state<Map<string, string>>(new Map());
   $effect(() => {
     void call(api.GET('/services')).then(
-      (r) => (service_names = new Map(r.items.map((s) => [s.id, localized(s.name)]))),
+      (r) => (service_names = new Map(r.items.map((s) => [String(s.id), localized(s.name)]))),
       () => {},
     );
   });
   function row_label(r: stats_breakdown_row, kind: breakdown_by): string {
     if (kind === 'branch') {
-      const b = session.branches.find((x) => x.id === r.key);
+      const b = session.branches.find((x) => String(x.id) === r.key);
       if (b) return localized(b.name);
     }
     if (kind === 'service') return service_names.get(r.key) ?? r.label;

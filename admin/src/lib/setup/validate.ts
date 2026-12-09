@@ -41,7 +41,7 @@ export interface branch_draft {
 
 export const BRANCH_CODE_MAX = 16;
 
-export function validate_branch(d: branch_draft, ctx: { branches: readonly Pick<branch_t, 'id' | 'code'>[]; self_id?: string; timezones: readonly string[] }): field_errors_t {
+export function validate_branch(d: branch_draft, ctx: { branches: readonly Pick<branch_t, 'id' | 'code'>[]; self_id?: number; timezones: readonly string[] }): field_errors_t {
   const e: field_errors_t = {};
   const code = d.code.trim();
   if (!code) e.code = issue('required');
@@ -70,14 +70,14 @@ export interface service_draft {
   code: string;
   name: i18n_draft;
   color: string;
-  icon: string | null;
+  icon: number | null;
   active: boolean;
 }
 
 export const SERVICE_CODE = /^[A-Z]{1,2}$/;
 export const COLOR = /^#[0-9A-Fa-f]{6}$/;
 
-export function validate_service(d: service_draft, ctx: { services: readonly Pick<service, 'id' | 'code'>[]; self_id?: string; assets: readonly Pick<asset, 'id' | 'kind'>[] }): field_errors_t {
+export function validate_service(d: service_draft, ctx: { services: readonly Pick<service, 'id' | 'code'>[]; self_id?: number; assets: readonly Pick<asset, 'id' | 'kind'>[] }): field_errors_t {
   const e: field_errors_t = {};
   if (!d.code) e.code = issue('required');
   else if (!SERVICE_CODE.test(d.code)) e.code = { key: 'setup.services.code_format' };
@@ -115,11 +115,11 @@ export function validate_priority(d: priority_draft): field_errors_t {
 export interface counter_draft {
   number: number;
   name: i18n_draft;
-  service_ids: string[];
+  service_ids: number[];
   active: boolean;
 }
 
-export function validate_counter(d: counter_draft, ctx: { counters: readonly Pick<counter, 'id' | 'number'>[]; self_id?: string; services: readonly Pick<service, 'id'>[] }): field_errors_t {
+export function validate_counter(d: counter_draft, ctx: { counters: readonly Pick<counter, 'id' | 'number'>[]; self_id?: number; services: readonly Pick<service, 'id'>[] }): field_errors_t {
   const e: field_errors_t = {};
   if (!Number.isInteger(d.number) || d.number < 1) e.number = issue('out_of_range', { min: 1 });
   else if (ctx.counters.some((c) => c.number === d.number && c.id !== ctx.self_id)) e.number = { key: 'error.duplicate_number' };
@@ -138,8 +138,8 @@ export interface user_draft {
   role: role;
   password: string;
   active: boolean;
-  branch_ids: string[];
-  counter_id: string | null;
+  branch_ids: number[];
+  counter_id: number | null;
 }
 
 export const USERNAME_MIN = 3;
@@ -161,7 +161,7 @@ export function can_manage_user(actor: role | null | undefined, target: role): b
 export const ALL_BRANCH_ROLES: readonly role[] = ['bank_admin', 'superadmin'];
 
 /** Counters an account may sit at: those of its branches (every branch when the list is empty). */
-export function counters_for_branches<C extends Pick<counter, 'branch_id'>>(counters: readonly C[], branch_ids: readonly string[]): C[] {
+export function counters_for_branches<C extends Pick<counter, 'branch_id'>>(counters: readonly C[], branch_ids: readonly number[]): C[] {
   return branch_ids.length ? counters.filter((c) => branch_ids.includes(c.branch_id)) : [...counters];
 }
 
@@ -170,8 +170,8 @@ export function validate_user(
   ctx: {
     mode: 'create' | 'edit';
     actor: role | null | undefined;
-    users: readonly { id: string; username: string }[];
-    self_id?: string;
+    users: readonly { id: number; username: string }[];
+    self_id?: number;
     /** On edit, the account's role now: keeping it is always allowed (an admin editing themself). */
     current_role?: role;
     counters: readonly Pick<counter, 'id' | 'branch_id'>[];

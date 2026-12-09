@@ -41,13 +41,13 @@ describe('audit_params', () => {
   });
 
   it('adds user, action, branch and the cursor of the next page', () => {
-    expect(audit_params(f({ user_id: 'usr_admin', action: 'queue.reset', branch_id: 'br_east' }), 'UTC', '50')).toEqual({
+    expect(audit_params(f({ user_id: '7', action: 'queue.reset', branch_id: '2' }), 'UTC', '50')).toEqual({
       from: '2026-12-01T00:00:00.000Z',
       to: '2026-12-09T00:00:00.000Z',
       limit: PAGE_SIZE,
-      user_id: 'usr_admin',
+      user_id: 7,
       action: 'queue.reset',
-      branch_id: 'br_east',
+      branch_id: 2,
       cursor: '50',
     });
   });
@@ -75,22 +75,22 @@ describe('actions', () => {
 describe('user_options', () => {
   const collator = new Intl.Collator('fr');
   const seen = [
-    { user_id: 'usr_manager2', username: 'manager2' },
+    { user_id: 9, username: 'manager2' },
     { user_id: null, username: 'system' },
-    { user_id: 'usr_admin', username: 'admin' },
-    { user_id: 'usr_manager2', username: 'manager2' },
+    { user_id: 7, username: 'admin' },
+    { user_id: 9, username: 'manager2' },
   ];
 
   it('uses the user list when there is one', () => {
-    const listed = [{ id: 'usr_b', name: 'Bob' }, { id: 'usr_a', name: 'alice' }];
-    expect(user_options(listed, seen, null, collator)).toEqual([{ id: 'usr_a', name: 'alice' }, { id: 'usr_b', name: 'Bob' }]);
+    const listed = [{ id: 4, name: 'Bob' }, { id: 3, name: 'alice' }];
+    expect(user_options(listed, seen, null, collator)).toEqual([{ id: 3, name: 'alice' }, { id: 4, name: 'Bob' }]);
   });
 
   it('falls back to the users met in the log, once each, without the system', () => {
-    expect(user_options(null, seen, null, collator).map((u) => u.id)).toEqual(['usr_admin', 'usr_manager2']);
+    expect(user_options(null, seen, null, collator).map((u) => u.id)).toEqual([7, 9]);
   });
 
   it('keeps the chosen user offered', () => {
-    expect(user_options(null, [], { id: 'usr_x', name: 'x' }, collator)).toEqual([{ id: 'usr_x', name: 'x' }]);
+    expect(user_options(null, [], { id: 5, name: 'x' }, collator)).toEqual([{ id: 5, name: 'x' }]);
   });
 });

@@ -4,7 +4,7 @@ import type { live, ticket_t } from '../../../src/lib/api/types';
 export const live_data = (over: Partial<live> = {}): live =>
   ({
     server_time: '2026-12-08T09:00:00Z',
-    branch: { id: 'br_central', code: 'AG-001', name: { fr: 'Centrale' }, timezone: 'Africa/Algiers', active: true },
+    branch: { id: 1, code: 'AG-001', name: { fr: 'Centrale' }, timezone: 'Africa/Algiers', active: true },
     services: [],
     priority_categories: [],
     counters: [],
@@ -18,10 +18,10 @@ export const live_data = (over: Partial<live> = {}): live =>
   }) as live;
 
 export const ticket = (over: Partial<ticket_t> = {}): ticket_t => ({
-  id: 'tk_1',
-  branch_id: 'br_central',
+  id: 10,
+  branch_id: 1,
   number: 'A001',
-  service_id: 'svc_a',
+  service_id: 2,
   seq: 1,
   priority_category_id: null,
   status: 'waiting',

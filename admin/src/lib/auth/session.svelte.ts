@@ -17,16 +17,25 @@ export const BRANCH_STORAGE_KEY = 'bq.admin.branch';
 
 // ------------------------------------------------------------------ pure rules (tested)
 
+/** A branch id from a URL or localStorage (`"3"`), or null when it is not one. */
+export function id_of(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /** URL `?branch=`, then the last one used on this browser, then the first; null when none. */
-export function pick_branch(branches: readonly Pick<branch_t, 'id'>[], from_url: string | null, stored: string | null): string | null {
+export function pick_branch(branches: readonly Pick<branch_t, 'id'>[], from_url: string | null, stored: string | null): number | null {
   const ids = branches.map((b) => b.id);
-  if (from_url && ids.includes(from_url)) return from_url;
-  if (stored && ids.includes(stored)) return stored;
+  const from = id_of(from_url);
+  if (from !== null && ids.includes(from)) return from;
+  const kept = id_of(stored);
+  if (kept !== null && ids.includes(kept)) return kept;
   return ids[0] ?? null;
 }
 
 /** The current branch is gone from the user's access: the next one in the list, else null. */
-export function branch_after_loss(before: readonly Pick<branch_t, 'id'>[], after: readonly Pick<branch_t, 'id'>[], current: string | null): string | null {
+export function branch_after_loss(before: readonly Pick<branch_t, 'id'>[], after: readonly Pick<branch_t, 'id'>[], current: number | null): number | null {
   const ids = after.map((b) => b.id);
   if (current && ids.includes(current)) return current;
   const i = current ? before.findIndex((b) => b.id === current) : -1;
@@ -42,7 +51,7 @@ export function safe_next(next: string | null | undefined): string | null {
 }
 
 /** Where to go after signing in. */
-export function landing(user: Pick<user, 'role'>, next: string | null, branch_id: string | null): string {
+export function landing(user: Pick<user, 'role'>, next: string | null, branch_id: number | null): string {
   if (user.role === 'agent') return '/agent';
   const n = safe_next(next);
   if (n && can_open(user.role, n.split('?')[0]!)) return n;
@@ -60,7 +69,7 @@ export function current_path(loc: Pick<Location, 'pathname' | 'search'> = locati
 class session_state {
   user = $state<user | null>(null);
   branches = $state<branch_t[]>([]);
-  selected_branch_id = $state<string | null>(null);
+  selected_branch_id = $state<number | null>(null);
   /** Set when a 401 sent the user to sign-in. */
   return_to = $state<string | null>(null);
   booted = $state(false);
@@ -167,11 +176,11 @@ export async function refresh(): Promise<void> {
 }
 
 /** Follow a branch: URL is the caller's job; this keeps it on this browser and opens its live updates. */
-export function select_branch(id: string | null): void {
+export function select_branch(id: number | null): void {
   session.selected_branch_id = id;
-  if (id) {
+  if (id !== null) {
     try {
-      localStorage.setItem(BRANCH_STORAGE_KEY, id);
+      localStorage.setItem(BRANCH_STORAGE_KEY, String(id));
     } catch {
       /* private mode */
     }
@@ -179,7 +188,7 @@ export function select_branch(id: string | null): void {
   branch_store.select(id);
 }
 
-export function branch_for(from_url: string | null): string | null {
+export function branch_for(from_url: string | null): number | null {
   return pick_branch(session.branches, from_url, stored_branch());
 }
 

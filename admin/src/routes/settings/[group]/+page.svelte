@@ -7,7 +7,7 @@
   import { page } from '$app/state';
   import { api, call } from '$lib/api/client';
   import type { asset, service } from '$lib/api/types';
-  import { session } from '$lib/auth/session.svelte';
+  import { id_of, session } from '$lib/auth/session.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { branch_store } from '$lib/live/branch_store.svelte';
   import { settings_form as form_state } from '$lib/settings/form.svelte';
@@ -23,7 +23,7 @@
   const group = $derived(page.params.group ?? '');
   const params = $derived(page.url.searchParams);
   const scope = $derived<scope_t>((SCOPES as readonly string[]).includes(params.get('scope') ?? '') ? (params.get('scope') as scope_t) : 'global');
-  const service_id = $derived(scope === 'service' ? params.get('service') : null);
+  const service_id = $derived(scope === 'service' ? id_of(params.get('service')) : null);
   const branch_id = $derived(session.selected_branch_id);
 
   const definitions = $derived(form.definitions.filter((d) => d.group === group));
@@ -66,11 +66,11 @@
   // Someone else changed settings of this branch or the bank (R9).
   $effect(() => branch_store.on('settings', () => void form.changed()));
 
-  function pick(next: scope_t, service: string | null) {
+  function pick(next: scope_t, service: number | null) {
     const q = new URLSearchParams(page.url.searchParams);
     if (next === 'global') q.delete('scope');
     else q.set('scope', next);
-    if (next === 'service' && service) q.set('service', service);
+    if (next === 'service' && service !== null) q.set('service', String(service));
     else q.delete('service');
     const s = q.toString();
     void goto(`${base}/settings/${encodeURIComponent(group)}${s ? `?${s}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });

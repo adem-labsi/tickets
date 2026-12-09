@@ -11,7 +11,7 @@
     open: boolean;
     entry: audit_entry | null;
     action_label: (action: string) => string;
-    branch_label: (branch_id: string | null) => string;
+    branch_label: (branch_id: number | null) => string;
     user_label: (entry: audit_entry) => string;
     time_zone: (entry: audit_entry) => string;
   }

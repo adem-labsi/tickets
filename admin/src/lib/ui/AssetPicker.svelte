@@ -5,7 +5,7 @@
   import { t } from '$lib/i18n/index.svelte';
 
   interface props {
-    value: string | null;
+    value: number | null;
     assets: asset[];
     /** One kind, or several (`kinds`, a setting's `asset_kinds`). */
     kind?: asset_kind;
@@ -17,7 +17,7 @@
     disabled?: boolean;
     'aria-describedby'?: string;
     'aria-invalid'?: 'true';
-    onchange?: (value: string | null) => void;
+    onchange?: (value: number | null) => void;
   }
   let { value = $bindable(), assets, kind, kinds, language, id, name, disabled = false, onchange, ...aria }: props = $props();
 
@@ -29,7 +29,7 @@
 
 <div class="picker">
   <select {id} {name} {disabled} {...aria} value={value ?? ''} onchange={(e) => {
-    value = e.currentTarget.value || null;
+    value = e.currentTarget.value ? Number(e.currentTarget.value) : null;
     onchange?.(value);
   }}>
     <option value="">{t('asset.none')}</option>

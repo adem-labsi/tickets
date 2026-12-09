@@ -11,7 +11,7 @@ export const ERROR_CODES = [
   'cannot_delete_self', 'counter_open', 'counter_not_open', 'current_ticket_active', 'daily_limit_reached',
   'display_key_taken', 'display_offline', 'duplicate_code', 'duplicate_number', 'duplicate_username', 'no_current_ticket',
   'queue_empty', 'service_has_waiting_tickets', 'service_inactive', 'ticket_not_callable',
-  'ticket_not_cancellable', 'too_large', 'unsupported_media', 'unreachable',
+  'ticket_not_cancellable', 'too_large', 'too_many_attempts', 'unsupported_media', 'unreachable',
 ] as const;
 
 /** Every `validation_issue_code` of the contract (CR-1). */

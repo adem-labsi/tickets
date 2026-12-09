@@ -15,7 +15,7 @@ export interface live_data {
   assets: asset[];
   displays: display[];
   /** Today's tickets by id: not in /live, read from GET /tickets when `tickets` is named. */
-  tickets: Map<string, ticket_t>;
+  tickets: Map<number, ticket_t>;
   /** Today's tickets have been read at least once since the branch was selected. */
   tickets_loaded: boolean;
 }

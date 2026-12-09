@@ -29,7 +29,7 @@
   let assets = $state<asset[]>([]);
   let services = $state<service[]>([]);
   /** Active pack id per language (bank level), null = built-in voice. */
-  let active = $state<Record<string, string | null>>({});
+  let active = $state<Record<string, number | null>>({});
   let loaded = $state(false);
   let load_error = $state('');
   let saving = $state<lang | null>(null);
@@ -39,7 +39,7 @@
   }
   async function load_active() {
     const { effective } = await http_settings_api.read('global', null);
-    active = Object.fromEntries(LANGS.map((l) => [l, (effective[key_of(l)] as string | null | undefined) ?? null]));
+    active = Object.fromEntries(LANGS.map((l) => [l, (effective[key_of(l)] as number | null | undefined) ?? null]));
   }
   async function load() {
     try {
@@ -68,7 +68,7 @@
   const packs_of = (lang: lang) => assets.filter((a) => a.language === lang).sort((a, b) => b.created_at.localeCompare(a.created_at) || a.name.localeCompare(b.name));
   const active_name = (lang: lang) => {
     const id = active[lang];
-    return id ? (assets.find((a) => a.id === id)?.name ?? id) : null;
+    return id !== null && id !== undefined ? (assets.find((a) => a.id === id)?.name ?? String(id)) : null;
   };
 
   const bytes = (n: number) => {
@@ -102,7 +102,7 @@
     saving = lang;
     try {
       const { effective } = await http_settings_api.patch('global', null, { [key_of(lang)]: asset?.id ?? null });
-      active = { ...active, [lang]: (effective[key_of(lang)] as string | null | undefined) ?? null };
+      active = { ...active, [lang]: (effective[key_of(lang)] as number | null | undefined) ?? null };
       toasts.push('success', asset ? t('voice.used', { name: asset.name, voice: title(lang) }) : t('voice.removed', { voice: title(lang) }));
     } catch (e) {
       toasts.push('error', describe_error(e));
@@ -112,7 +112,7 @@
   }
 
   // ------------------------------------------------------------------ sample
-  type sample_state = { asset_id: string; result: 'loading' | play_result | 'playing' | 'error'; sample: sample | null; index: number; error: string };
+  type sample_state = { asset_id: number; result: 'loading' | play_result | 'playing' | 'error'; sample: sample | null; index: number; error: string };
   let current = $state<sample_state | null>(null);
   let playing: playing_t | null = null;
 

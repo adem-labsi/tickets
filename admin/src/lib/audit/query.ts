@@ -32,9 +32,9 @@ export interface audit_params {
   from: string;
   to: string;
   limit: number;
-  user_id?: string;
+  user_id?: number;
   action?: string;
-  branch_id?: string;
+  branch_id?: number;
   cursor?: string;
 }
 
@@ -43,9 +43,9 @@ export function audit_params(f: audit_filters, time_zone: string, cursor: string
   return {
     ...period_bounds(f.period, time_zone),
     limit: PAGE_SIZE,
-    ...(f.user_id && { user_id: f.user_id }),
+    ...(f.user_id && { user_id: Number(f.user_id) }),
     ...(f.action && { action: f.action }),
-    ...(f.branch_id && { branch_id: f.branch_id }),
+    ...(f.branch_id && { branch_id: Number(f.branch_id) }),
     ...(cursor && { cursor }),
   };
 }
@@ -94,7 +94,7 @@ export function action_key(action: string): string | null {
 }
 
 export interface user_option {
-  id: string;
+  id: number;
   name: string;
 }
 
@@ -104,11 +104,11 @@ export interface user_option {
  */
 export function user_options(
   listed: readonly user_option[] | null,
-  seen: readonly { user_id: string | null; username: string }[],
+  seen: readonly { user_id: number | null; username: string }[],
   chosen: user_option | null,
   collator: Intl.Collator,
 ): user_option[] {
-  const by_id = new Map<string, user_option>();
+  const by_id = new Map<number, user_option>();
   if (listed) for (const u of listed) by_id.set(u.id, u);
   else for (const e of seen) if (e.user_id && !by_id.has(e.user_id)) by_id.set(e.user_id, { id: e.user_id, name: e.username });
   if (chosen && !by_id.has(chosen.id)) by_id.set(chosen.id, chosen);

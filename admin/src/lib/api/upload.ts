@@ -143,7 +143,7 @@ export interface upload extends upload_progress_state {
 
 /** An ad upload (US8): `duration_sec` is the video length when the browser could read it. */
 export interface ad_upload extends upload_progress_state {
-  branch_id: string;
+  branch_id: number;
   duration_sec: number | null;
   ad: ad | null;
 }
@@ -152,7 +152,7 @@ export function new_upload(file: File, kind: asset_kind, language: lang | null =
   return { file, kind, language: kind === 'voicePack' ? language : null, progress: 0, state: 'checking', error: null, issues: [], asset: null };
 }
 
-export function new_ad_upload(file: File, branch_id: string, duration_sec: number | null = null): ad_upload {
+export function new_ad_upload(file: File, branch_id: number, duration_sec: number | null = null): ad_upload {
   return { file, branch_id, duration_sec, progress: 0, state: 'checking', error: null, issues: [], ad: null };
 }
 
@@ -248,7 +248,7 @@ export function upload_ad(upload: ad_upload, sender: sender = xhr_sender): runni
     '/ads',
     () => {
       const body = new FormData();
-      body.append('branch_id', upload.branch_id);
+      body.append('branch_id', String(upload.branch_id));
       body.append('title', upload.file.name.replace(/\.[^.]+$/, '') || upload.file.name);
       if (upload.duration_sec) body.append('duration_sec', String(upload.duration_sec));
       body.append('file', upload.file, upload.file.name);

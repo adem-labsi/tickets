@@ -37,7 +37,7 @@
   let service_id = $state('');
   let status = $state<ticket_status | ''>('');
   let limit = $state(PAGE);
-  const tickets = $derived(data ? filter_tickets(data.tickets, { number, service_id, status: status || undefined }) : []);
+  const tickets = $derived(data ? filter_tickets(data.tickets, { number, service_id: service_id ? Number(service_id) : undefined, status: status || undefined }) : []);
   const shown = $derived(tickets.slice(0, limit));
   $effect(() => {
     void number, service_id, status;
@@ -48,7 +48,7 @@
     const m = error_message(e instanceof api_error ? e : { status: 0, code: 'unreachable' });
     return t(m.key, m.params);
   };
-  const service_name = (id: string) => localized(service_by_id.get(id)?.name) || id;
+  const service_name = (id: number) => localized(service_by_id.get(id)?.name) || String(id);
 
   // Cancel one ticket.
   let cancelling = $state<ticket_t | null>(null);
@@ -82,7 +82,7 @@
     { key: 'service', label: t('live.tickets.service'), sort_value: (r) => service_name(r.service_id), cell: service_cell },
     { key: 'status', label: t('live.tickets.status'), sort_value: (r) => TICKET_STATUSES.indexOf(r.status), cell: status_cell },
     { key: 'issued', label: t('live.tickets.issued_at'), sort_value: (r) => r.issued_at, cell: issued_cell },
-    { key: 'counter', label: t('live.tickets.counter'), sort_value: (r) => counter_by_id.get(r.counter_id ?? '')?.number, cell: counter_cell },
+    { key: 'counter', label: t('live.tickets.counter'), sort_value: (r) => (r.counter_id ? counter_by_id.get(r.counter_id)?.number : undefined), cell: counter_cell },
     ...(can_cancel ? [{ key: 'actions', label: t('live.tickets.actions'), cell: actions_cell, align: 'end' as const }] : []),
   ]);
 </script>
@@ -91,7 +91,7 @@
 {#snippet service_cell(r: ticket_t)}<bdi>{service_name(r.service_id)}</bdi>{/snippet}
 {#snippet status_cell(r: ticket_t)}<span class="status s-{r.status}" data-testid="ticket-status">{t(`ticket.status.${r.status}`)}</span>{/snippet}
 {#snippet issued_cell(r: ticket_t)}<span class="num">{format_time(r.issued_at, time_zone, i18n.lang)}</span>{/snippet}
-{#snippet counter_cell(r: ticket_t)}{@const c = counter_by_id.get(r.counter_id ?? '')}{c ? c.number : '—'}{/snippet}
+{#snippet counter_cell(r: ticket_t)}{@const c = r.counter_id ? counter_by_id.get(r.counter_id) : undefined}{c ? c.number : '—'}{/snippet}
 {#snippet actions_cell(r: ticket_t)}
   {#if is_cancellable(r)}
     <Button variant="ghost" data-testid="cancel-ticket" aria-label={t('live.cancel.label', { number: r.number })} onclick={() => ask_cancel(r)}>{t('live.cancel.action')}</Button>

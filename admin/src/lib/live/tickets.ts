@@ -10,13 +10,13 @@ export interface ticket_page {
   items: ticket_t[];
   next_cursor: string | null;
 }
-export type fetch_page = (q: { branch_id: string; limit: number; cursor?: string }, signal: AbortSignal) => Promise<ticket_page>;
+export type fetch_page = (q: { branch_id: number; limit: number; cursor?: string }, signal: AbortSignal) => Promise<ticket_page>;
 
 export const fetch_ticket_page: fetch_page = (q, signal) =>
   call(api.GET('/tickets', { params: { query: q }, signal }));
 
 /** Read every page of today's tickets. */
-export async function read_all_tickets(branch_id: string, fetch_page: fetch_page, signal: AbortSignal): Promise<ticket_t[]> {
+export async function read_all_tickets(branch_id: number, fetch_page: fetch_page, signal: AbortSignal): Promise<ticket_t[]> {
   const all: ticket_t[] = [];
   let cursor: string | undefined;
   do {
@@ -42,7 +42,7 @@ export class ticket_loader {
   }
 
   /** Read the tickets; null if superseded or cancelled. */
-  async load(branch_id: string): Promise<Map<string, ticket_t> | null> {
+  async load(branch_id: number): Promise<Map<number, ticket_t> | null> {
     this.cancel();
     const generation = this.#generation;
     const abort = (this.#abort = new AbortController());

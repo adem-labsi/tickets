@@ -17,18 +17,18 @@ const fake_source = (): event_source_like => {
   return s;
 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const counter = (agent_user_id: string | null) => ({ id: 'ctr_c1', branch_id: 'br_central', number: 1, name: { fr: 'Guichet 1' }, service_ids: [], status: 'open', current_ticket_id: null, agent_user_id, active: true });
-const tv = (id: string, over: Partial<display> = {}): display => ({
-  id, branch_id: 'br_central', key: id, name: id, location: '', status: 'offline', last_seen_at: null, playlist_id: null, layout_overrides: {}, app_version: null, is_new: false, ...over,
+const counter = (agent_user_id: number | null) => ({ id: 30, branch_id: 1, number: 1, name: { fr: 'Guichet 1' }, service_ids: [], status: 'open', current_ticket_id: null, agent_user_id, active: true });
+const tv = (id: number, over: Partial<display> = {}): display => ({
+  id, branch_id: 1, key: String(id), name: String(id), location: '', status: 'offline', last_seen_at: null, playlist_id: null, layout_overrides: {}, app_version: null, is_new: false, ...over,
 });
 
 function setup(opts: { lives?: live[]; agents?: agent_ref[][] } = {}) {
   const lives = opts.lives ?? [];
   const fetch_live = vi.fn(async () => lives.shift() ?? live_data());
   const fetch_agents = vi.fn(async () => opts.agents?.shift() ?? []);
-  const fetch_ticket_page = vi.fn(async () => ({ items: [ticket({ id: 'tk_1' })], next_cursor: null }));
+  const fetch_ticket_page = vi.fn(async () => ({ items: [ticket({ id: 50 })], next_cursor: null }));
   const store = new branch_store_t({ create_source: fake_source, check_auth: async () => 'ok', fetch_live, fetch_agents, fetch_ticket_page });
-  store.select('br_central');
+  store.select(1);
   return { store, fetch_live, fetch_agents, fetch_ticket_page };
 }
 
@@ -39,16 +39,16 @@ afterEach(() => {
 
 describe('branch store', () => {
   it('reads /live, today\'s tickets and the agents when /events opens', async () => {
-    const { store, fetch_live, fetch_agents, fetch_ticket_page } = setup({ lives: [live_data({ displays: [tv('dsp_hall')] })] });
+    const { store, fetch_live, fetch_agents, fetch_ticket_page } = setup({ lives: [live_data({ displays: [tv(10)] })] });
     expect(store.status).toBe('connecting');
     await store.opened();
     await flush();
-    expect(fetch_live).toHaveBeenCalledWith('br_central');
+    expect(fetch_live).toHaveBeenCalledWith(1);
     expect(store.status).toBe('live');
-    expect(store.data?.displays.map((d) => d.id)).toEqual(['dsp_hall']);
+    expect(store.data?.displays.map((d) => d.id)).toEqual([10]);
     expect(fetch_ticket_page).toHaveBeenCalledTimes(1);
     expect(fetch_agents).toHaveBeenCalledTimes(1);
-    expect([...(store.data?.tickets.keys() ?? [])]).toEqual(['tk_1']);
+    expect([...(store.data?.tickets.keys() ?? [])]).toEqual([50]);
     expect(store.data?.tickets_loaded).toBe(true);
   });
 
@@ -96,13 +96,13 @@ describe('branch store', () => {
 
   it('users reads the agents; a counter naming an unknown agent reads them once per id', async () => {
     const { store, fetch_agents } = setup({
-      lives: [live_data(), live_data({ counters: [counter('usr_new')] as live['counters'] }), live_data({ counters: [counter('usr_new')] as live['counters'] }), live_data({ counters: [counter('usr_ghost')] as live['counters'] }), live_data({ counters: [counter('usr_ghost')] as live['counters'] })],
-      agents: [[], [{ id: 'usr_new', display_name: 'Nouveau', counter_id: 'ctr_c1' }]],
+      lives: [live_data(), live_data({ counters: [counter(40)] as live['counters'] }), live_data({ counters: [counter(40)] as live['counters'] }), live_data({ counters: [counter(41)] as live['counters'] }), live_data({ counters: [counter(41)] as live['counters'] })],
+      agents: [[], [{ id: 40, display_name: 'Nouveau', counter_id: 30 }]],
     });
     await store.opened();
     await store.receive('counters');
     await flush();
-    expect(store.agents.get('usr_new')).toBe('Nouveau');
+    expect(store.agents.get(40)).toBe('Nouveau');
     await store.receive('counters');
     await store.receive('counters');
     await store.receive('counters');
@@ -139,11 +139,11 @@ describe('branch store', () => {
   });
 
   it('put_display replaces or drops one display; stop forgets everything', async () => {
-    const { store } = setup({ lives: [live_data({ displays: [tv('dsp_hall')] })] });
+    const { store } = setup({ lives: [live_data({ displays: [tv(10)] })] });
     await store.opened();
-    store.put_display('dsp_hall', tv('dsp_hall', { name: 'Hall principal' }));
+    store.put_display(10, tv(10, { name: 'Hall principal' }));
     expect(store.data?.displays[0]?.name).toBe('Hall principal');
-    store.put_display('dsp_hall', null);
+    store.put_display(10, null);
     expect(store.data?.displays).toEqual([]);
     store.stop();
     expect([store.data, store.branch_id, store.agents.size]).toEqual([null, null, 0]);

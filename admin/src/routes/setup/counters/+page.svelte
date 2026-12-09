@@ -64,7 +64,7 @@
   }
 
   /** Ticking keeps the order of the services already chosen; a new one goes last. */
-  function toggle_service(id: string, on: boolean) {
+  function toggle_service(id: number, on: boolean) {
     draft.service_ids = on ? [...draft.service_ids.filter((x) => x !== id), id] : draft.service_ids.filter((x) => x !== id);
   }
 
@@ -116,7 +116,7 @@
   <span class="codes">
     {#each r.service_ids as id (id)}
       {@const s = service_by_id.get(id)}
-      <span class="code" title={s ? localized(s.name) : id} style:background={s?.color ?? 'var(--primary)'}>{s?.code ?? '?'}</span>
+      <span class="code" title={s ? localized(s.name) : String(id)} style:background={s?.color ?? 'var(--primary)'}>{s?.code ?? '?'}</span>
     {/each}
   </span>
 {/snippet}

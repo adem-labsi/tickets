@@ -15,8 +15,8 @@ import type { lang } from './validate';
 /** The three texts calls of the contract, injectable for tests. */
 export interface texts_api {
   catalog(): Promise<text_definition[]>;
-  read(scope: text_level, scope_id: string | null): Promise<text_override[]>;
-  patch(scope: text_level, scope_id: string | null, values: text_edits): Promise<text_override[]>;
+  read(scope: text_level, scope_id: number | null): Promise<text_override[]>;
+  patch(scope: text_level, scope_id: number | null, values: text_edits): Promise<text_override[]>;
 }
 
 export const http_texts_api: texts_api = {
@@ -47,7 +47,7 @@ export type save_result = 'saved' | 'invalid' | 'failed' | 'nothing';
 
 export class texts_form {
   level = $state<text_level>('global');
-  branch_id = $state<string | null>(null);
+  branch_id = $state<number | null>(null);
   catalog = $state<text_definition[]>([]);
   stored = $state<R.stored_texts>({ global: {} });
   edits = $state<text_edits>({});
@@ -79,7 +79,7 @@ export class texts_form {
   invalid = $derived(Object.keys(this.errors).length > 0);
 
   /** Read the catalog and the overrides of the bank (and of the branch at branch level). Drops edits. */
-  async load(level: text_level, branch_id: string | null): Promise<void> {
+  async load(level: text_level, branch_id: number | null): Promise<void> {
     const token = ++this.#token;
     try {
       const [catalog, stored] = await Promise.all([load_catalog(this.#api), this.#read_levels(level, branch_id)]);
@@ -99,7 +99,7 @@ export class texts_form {
     }
   }
 
-  async #read_levels(level: text_level, branch_id: string | null): Promise<R.stored_texts> {
+  async #read_levels(level: text_level, branch_id: number | null): Promise<R.stored_texts> {
     const [global, branch] = await Promise.all([
       this.#api.read('global', null),
       level === 'branch' && branch_id ? this.#api.read('branch', branch_id) : Promise.resolve(null),
@@ -118,7 +118,7 @@ export class texts_form {
     }
   }
 
-  get scope_id(): string | null {
+  get scope_id(): number | null {
     return this.level === 'branch' ? this.branch_id : null;
   }
 
