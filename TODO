@@ -152,8 +152,21 @@ TODO:
             settings + texts (validated against the catalogs), assets, playlists,
             ad file info (sha256, duration, size), ad updates lock the row
         [x] Code in snake_case (CLAUDE.md naming rule)
-        [] Still missing vs the contract: stats, audit, client profile, counter
-           transfer/miss/cancel and missed-call policies, day close (go-api-mismatches.md)
+        [x] Every contract route (dev/go-api-check.py: 78/78), keys in snake_case, integer ids
+            [x] Five roles (viewer, agent, branch_manager, bank_admin, superadmin), branch
+                access per user, agents work their own counter only, the look is superadmin's
+            [x] Several branches per server (GET/POST/PATCH /branches, /branches/{id}/status)
+            [x] Ticket lifecycle: waiting, called, serving, done, missed, cancelled; counter
+                call-next, call-ticket, recall, start, complete, miss, transfer; cancel, queue reset
+            [x] Missed-call policies (cancel, autoRecall, grace, reinsert, moveToEnd), grace
+                expiry, automatic recalls, day close, retention (background loop)
+            [x] Settings and texts per scope (global, branch, service), schema and catalog,
+                edit_role, deprecated keys, text placeholders, no Arabic on printed texts
+            [x] Ads (mp4, png, jpeg) and assets served by the API with Range and ETag
+            [x] Statistics (summary, time series, breakdown, Excel/CSV export), audit log,
+                client profile export/import with dry run
+            [x] Login limiter (429), upgrade of databases made by the previous version
+        [] rania018: clients and dev/go-api-check.py to read snake_case keys and integer ids
 
     [] Integration
         [] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
