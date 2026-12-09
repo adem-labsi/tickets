@@ -427,15 +427,16 @@ func (t *Ticket_table) Reset_queue(branch_id, service_id int) (int, error) {
 }
 
 // Close_day cancels (reason dayClose) a branch's unserved tickets issued
-// before day, and those of day too when include_day. Unserved: waiting,
-// called, or missed within a grace period. It returns how many.
-func (t *Ticket_table) Close_day(branch_id int, day string, include_day bool) (int, error) {
+// before day, and those issued before closed_at (the day's close moment;
+// nil = not reached yet). Unserved: waiting, called, or missed within a
+// grace period. It returns how many.
+func (t *Ticket_table) Close_day(branch_id int, day string, closed_at *time.Time) (int, error) {
 	res, err := PG.Exec(`
 		UPDATE tickets SET status = 'cancelled', cancel_reason = 'dayClose', finished_at = now(),
 		       grace_until = NULL, auto_recall_left = 0, next_auto_recall_at = NULL
-		WHERE branch_id = $1 AND (issued_on < $2 OR ($3 AND issued_on = $2))
+		WHERE branch_id = $1 AND (issued_on < $2 OR issued_at < $3)
 		  AND (status IN ('waiting', 'called') OR (status = 'missed' AND grace_until IS NOT NULL))`,
-		branch_id, day, include_day)
+		branch_id, day, closed_at)
 	if err != nil {
 		return 0, err
 	}

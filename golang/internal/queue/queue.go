@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"sync"
 	"time"
 
 	"ticket/internal/db"
@@ -281,47 +280,38 @@ func auto_recalls() {
 	}
 }
 
-var (
-	closed_mu sync.Mutex
-	closed    = map[int]string{} // branch -> local day already closed
-	purged    string
-)
+var purged string // the day retention last ran
 
-// tick closes the day of each branch past day_close.auto_close_time
-// (unserved tickets cancelled, unless day_close.unserved_action = keep),
-// closes the days before today, and purges old tickets and audit entries
-// once a day.
+// tick closes the day of each branch: once day_close.auto_close_time has
+// passed (branch time zone), unserved tickets issued before that moment are
+// cancelled, unless day_close.unserved_action = keep. Tickets of past days
+// are always closed. It runs every minute and is idempotent, so a changed
+// close time applies at once. Old tickets and audit entries are purged once
+// a day.
 func tick() {
 	branches, err := db.Branch.List()
 	if err != nil {
 		log.Println("queue: day close:", err)
 		return
 	}
-	closed_mu.Lock()
-	defer closed_mu.Unlock()
 	for _, b := range branches {
 		if settings.String("day_close.unserved_action", b.ID, 0) == "keep" {
 			continue
 		}
-		day := Day(b)
-		past_close := time.Now().In(Location(b)).Format("15:04") >= settings.String("day_close.auto_close_time", b.ID, 0)
-		if closed[b.ID] == day && !past_close {
-			continue
+		loc := Location(b)
+		now := time.Now().In(loc)
+		day := now.Format("2006-01-02")
+		var closed_at *time.Time
+		if at, err := time.ParseInLocation("2006-01-02 15:04", day+" "+settings.String("day_close.auto_close_time", b.ID, 0), loc); err == nil && !now.Before(at) {
+			closed_at = &at
 		}
-		if closed[b.ID] == day+"+" {
-			continue
-		}
-		n, err := db.Ticket.Close_day(b.ID, day, past_close)
+		n, err := db.Ticket.Close_day(b.ID, day, closed_at)
 		if err != nil {
 			log.Println("queue: day close:", err)
 			continue
 		}
 		if n > 0 {
 			log.Printf("queue: day close of branch %s: %d unserved tickets cancelled", b.Code, n)
-		}
-		closed[b.ID] = day
-		if past_close {
-			closed[b.ID] = day + "+"
 		}
 	}
 	today := time.Now().Format("2006-01-02")
