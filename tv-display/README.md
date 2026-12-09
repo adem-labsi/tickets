@@ -79,22 +79,17 @@ names), per language. Clips are WAV files, trimmed, with the same loudness.
 
 ```
 QT_QPA_PLATFORM=offscreen ctest --test-dir tv-display/build --output-on-failure
-tv-display/tests/mock-integration.sh tv-display/build/bq-tv
 ```
 
 - **Unit tests** (QtTest): config, backoff, server clock, state store, voice pack,
   announcement queue, ad scheduler and ad cache.
-- **Integration test**: starts `contracts/mock-server` (run `npm install` there first)
-  and runs bq-tv headless (`BQ_AUDIO=null`). It checks connection, calls within 1 s, a
-  burst of 10 calls announced in order without overlap, settings and per-TV layout,
-  commands, day close, server loss and reconnect, restart while offline, and the
-  calls-only layout. Screenshots are kept in `$OUT`.
+The integration test against the Node mock was removed with the mock (2026-12-09).
 
-Manual run on a desktop against the mock (its simulator makes calls):
+Manual run on a desktop against the Go API (`dev/go-api.sh up`; make calls from the
+dashboard or with `POST /counters/{id}/call-next`):
 
 ```
-(cd contracts/mock-server && npm start)
-tv-display/build/bq-tv --server http://localhost:8080 --branch br_central --key dev-display-hall --config tv.conf
+tv-display/build/bq-tv --server http://localhost:8080 --key dev-display-hall --config tv.conf
 ```
 
 Put `voiceDir=` in that `tv.conf` to point at your placeholder voice pack. Diagnostic
@@ -110,7 +105,7 @@ Logs use the categories `bq.tv.*` (in the journal under Cage:
 - **Video ads.** 1080p H.264 plays smoothly (VA-API through `va-driver-all`).
 - **Look from a distance.** Ticket numbers are readable from the back of the hall,
   on both 1080p and 4K TVs.
-- **Soak.** Run 7 days with the mock simulator: the memory of `bq-tv` must stay
+- **Soak.** Run 7 days against the Go API with calls going on: the memory of `bq-tv` must stay
   stable (SC-007).
 - **Voice.** The final recordings sound natural in every language, including the
   composed numbers (e.g. 345, and 71 in French).

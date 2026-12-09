@@ -23,10 +23,9 @@ Sync Impact Report
   and its clients (admin/guichet SPA, Qt TV display, Qt kiosk).
 - Clients and backend MUST conform to the contract. A client MUST NOT depend on behaviour
   that the contract does not describe.
-- A change to any contract file MUST be agreed by both sides before code relies on it, and
-  MUST update the mock server and its tests in the same change.
-- The mock server's contract tests (`contracts/mock-server/test/`) are the conformance suite
-  for the backend.
+- A change to any contract file MUST be agreed by both sides before code relies on it.
+- The Go API (`golang/`) is the reference implementation; `dev/go-api-check.py` checks it
+  against the contract. (The Node mock server was removed on 2026-12-09.)
 
 Rationale: several people build the clients and the backend in parallel; the contract is
 what lets them work without waiting on each other.

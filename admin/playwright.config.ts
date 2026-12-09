@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// One spec per user story, run against contracts/mock-server (research R19).
+// One spec per user story, run against the Go API on :8080: start it first with
+// `dev/go-api.sh up` (the mock server was removed).
 export default defineConfig({
   testDir: 'tests/e2e',
-  fullyParallel: false, // one shared mock: tests reset it, so they run one at a time
+  fullyParallel: false, // one shared API and database, so tests run one at a time
   workers: 1,
   retries: 0,
   reporter: [['list']],
@@ -16,11 +17,6 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], locale: 'fr-FR', viewport: { width: 1280, height: 720 } } }],
   webServer: [
-    {
-      command: 'node ../contracts/mock-server/src/server.mjs --no-sim --quiet',
-      url: 'http://localhost:8080/health',
-      reuseExistingServer: !process.env.CI,
-    },
     {
       command: 'npm run dev -- --port 5173 --strictPort',
       url: 'http://localhost:5173/admin/',

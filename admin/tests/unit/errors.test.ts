@@ -1,30 +1,12 @@
 // R17, FR-006: every error and issue code of the contract has a message in each language.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, LANGS, translate } from '../../src/lib/i18n/index.svelte';
 import { ERROR_CODES, ISSUE_CODES, errorMessage, issueMessage } from '../../src/lib/i18n/errors';
 
 const contracts = resolve(__dirname, '../../../contracts');
-const MOCK_ONLY = new Set(['no_open_counter']); // thrown only by /_mock/burst
-
-function codesThrownByTheMock(): string[] {
-  const dir = resolve(contracts, 'mock-server/src');
-  const codes = new Set<string>();
-  for (const f of readdirSync(dir).filter((f) => f.endsWith('.mjs'))) {
-    const src = readFileSync(resolve(dir, f), 'utf8');
-    for (const m of src.matchAll(/ApiError\(\d+, '([a-z_]+)'/g)) codes.add(m[1]!);
-    for (const m of src.matchAll(/conflict\('([a-z_]+)'/g)) codes.add(m[1]!);
-  }
-  return [...codes].filter((c) => !MOCK_ONLY.has(c)).sort();
-}
-
 describe('error codes', () => {
-  it('covers every code the contract mock returns', () => {
-    const missing = codesThrownByTheMock().filter((c) => !(ERROR_CODES as readonly string[]).includes(c));
-    expect(missing).toEqual([]);
-  });
-
   it('covers every code named in openapi.yaml', () => {
     const yaml = readFileSync(resolve(contracts, 'openapi.yaml'), 'utf8');
     const named = [...yaml.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!).filter((c) => !['bq_session', 'bank_admin', 'branch_manager', 'expires_at', 'display_commands'].includes(c));

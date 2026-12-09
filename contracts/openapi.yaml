@@ -32,7 +32,7 @@ info:
     - Machines run without NTP: every timestamp comes from the server clock.
 servers:
   - url: http://localhost:8080
-    description: Mock server (contracts/mock-server)
+    description: Go API (golang/), run locally with dev/go-api.sh up
 
 security:
   - bearerAuth: []

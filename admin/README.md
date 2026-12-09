@@ -12,13 +12,13 @@ No Node at runtime, nothing loaded from the internet. It talks only to the API d
 Design and decisions: [`specs/002-admin-dashboard/`](../specs/002-admin-dashboard/)
 (spec, plan, research, data model, routes and roles, deploy).
 
-## Develop against the mock
+## Develop against the Go API
 
-Node 22 or later.
+Node 22 or later, and Docker for the API.
 
 ```bash
-# terminal 1: the mock API (ticket simulator on)
-cd contracts/mock-server && npm install && npm start
+# terminal 1: the Go API + PostgreSQL on :8080 (first admin: admin / admin1234)
+dev/go-api.sh up
 
 # terminal 2: the dashboard, on http://localhost:5173/admin/
 cd admin && npm install && npm run dev
@@ -26,20 +26,9 @@ cd admin && npm install && npm run dev
 
 `npm run dev` first generates the TypeScript types from the contract
 (`src/lib/api/generated/`, not committed). Vite forwards every path outside `/admin` to the
-mock on port 8080, as nginx does to the Go API. Sign-in keeps the token in `localStorage`.
-
-Seeded users, password `demo`: `super` (vendor), `admin` (bank admin), `manager` (Centrale),
-`manager2` (Est), `viewer` (Centrale), `agent1` (counter).
-
-Mock-only controls, for trying things out (the dashboard never calls them):
-
-```bash
-curl -XPOST localhost:8080/_mock/reset             # back to the seed
-curl -XPOST localhost:8080/_mock/profile/bankA     # load a demo bank (also bankB)
-curl -XPOST localhost:8080/_mock/burst -H 'content-type: application/json' \
-     -d '{"count":20,"withinSec":5,"branchId":"br_central"}'
-cd contracts/mock-server && npm run tail -- display # watch what a TV receives
-```
+API on port 8080, as nginx does on the installed system. Sign-in keeps the token in
+`localStorage`. The Node mock server was removed (2026-12-09); `dev/go-api.sh reset` starts
+again from an empty database.
 
 ## Tests
 
@@ -49,14 +38,9 @@ npm test           # Vitest unit tests, including the offline build check (build
 npm run test:e2e   # Playwright: one spec per user story + the role matrix
 ```
 
-The e2e run starts its own mock (`--no-sim`) on :8080 and the dev server on :5173, and resets
-the mock before each test. Outside CI it reuses servers already running on those ports. To be
-sure a run tests this tree (for example with another checkout running), give it a private
-network:
-
-```bash
-unshare -r -n sh -c 'ip link set lo up && CI=1 npx playwright test'
-```
+The e2e run needs the Go API on :8080 (`dev/go-api.sh up`) and starts the dev server on
+:5173. The specs were written against the mock's seed data (users `super`, `manager`…,
+`_mock/reset`); until they are moved to the Go API's data they fail where they rely on it.
 
 First time only: `npx playwright install chromium`.
 

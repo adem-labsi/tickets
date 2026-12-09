@@ -1,5 +1,5 @@
 #pragma once
-// Logging categories. The message texts are stable: tests/mock-integration.sh
+// Logging categories. The message texts are stable: the old tests/mock-integration.sh (removed)
 // greps them (see specs/001-tv-display/contracts/config.md).
 #include <QLoggingCategory>
 

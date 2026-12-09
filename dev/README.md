@@ -4,7 +4,7 @@ Not part of the ISO (`build-iso.sh` copies `scripts/`, not this folder).
 
 | Tool | What it does |
 |---|---|
-| `check-all.sh` | Every automated test: mock, admin dashboard, TV app |
+| `check-all.sh` | Every automated test: Go API, admin dashboard, TV app |
 | `go-api.sh` | jiro's Go API + PostgreSQL in Docker, on `:8080` |
 | `go-api-check.py` | How far a running API is from `contracts/openapi.yaml` (reads only) |
 
@@ -13,7 +13,7 @@ Not part of the ISO (`build-iso.sh` copies `scripts/`, not this folder).
 ### Automated
 
 ```bash
-dev/check-all.sh                         # mock + admin + tv, prints a summary at the end
+dev/check-all.sh                         # go + admin + tv, prints a summary at the end
 dev/check-all.sh admin                   # one part
 E2E='us0[3-9] us1' dev/check-all.sh admin   # only the e2e specs of US3 to US12
 ```
@@ -23,12 +23,16 @@ Bearer token, `/events` + `/live` and the root paths. Last full run (2026-12-08)
 tests, admin type check + 375 unit + 74 e2e, build within budget, TV 8 unit + 28
 integration checks. A red step gives its log above the summary.
 
-### By hand, against the mock
+The Node mock server was removed on 2026-12-09: the e2e tests and the hand checks below run
+against the Go API (`dev/go-api.sh up`). Steps that name the mock's seed users or its
+`_mock/*` controls need the matching data created on the Go API first.
+
+### By hand
 
 Each story's "Independent Test" from `specs/002-admin-dashboard/spec.md`.
 
 ```bash
-cd contracts/mock-server && npm start                  # terminal 1: mock on :8080, simulator on
+dev/go-api.sh up                                       # terminal 1: Go API on :8080
 cd admin && npm run dev                                # terminal 2: http://localhost:5173/admin/
 tv-display/build/bq-tv --server http://localhost:8080 --branch br_central \
     --key dev-display-hall --config tv-display/tv.conf # terminal 3 (optional): a TV
@@ -54,7 +58,6 @@ Users: `super`, `admin`, `manager`, `manager2`, `viewer`, `agent1`, password `de
 
 ## 2. The whole workflow with jiro's Go API
 
-The mock and the Go API both use port 8080: stop the mock first.
 
 ```bash
 git fetch origin                      # jiro's latest, when GitHub works again
@@ -83,8 +86,7 @@ The `_mock/*` controls stay mock-only, so use the counter actions to make calls.
 
 ## 3. Sending the work to jiro
 
-jiro needs the contract (`contracts/`), the mock as a working reference
-(`contracts/mock-server/`, `npm start`), the mismatch list and this checker.
+jiro needs the contract (`contracts/`), the mismatch list and this checker.
 
 **When GitHub login works:** push `rania018/admin` and open a pull request to `main`. jiro
 can also fetch the branch.

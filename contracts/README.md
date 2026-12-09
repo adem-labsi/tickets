@@ -11,7 +11,6 @@ This folder is the agreement between the **Go backend** and its clients: the Sve
 | `events.schema.json` | Live updates: event names on `GET /events` and the `GET /live` answer |
 | `settings.json` | Registry of every per-client option (key, type, default, scopes, labels FR/EN) |
 | `strings.json` | Catalog of every customer-facing text (TV, kiosk, printed ticket) with its ar/fr/en default |
-| `mock-server/` | Node mock implementing all of the above in memory, plus a simulator and 48 contract tests |
 
 ## 1. Deployments: one branch or many
 
@@ -160,7 +159,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 **SvelteKit SPA (admin + guichet):**
 - One `/events` stream; the selected branch's state comes from `/live` and is read again after each event. Switching branch means one new `/live` read.
 - Keep the token where a reload finds it (the admin uses `localStorage`) and drop it on `401`.
-- In development, proxy the API paths (everything outside the SPA's own path) to the mock, so the SPA and the API share one origin.
+- In development, proxy the API paths (everything outside the SPA's own path) to the Go API (`dev/go-api.sh up`), so the SPA and the API share one origin.
 - In production, nginx serves the static builds under their own paths (`/admin/`, …) and proxies the rest to Go. It must not buffer `/events` (Go sends `X-Accel-Buffering: no`).
 
 ## 8. What the Go backend must match
@@ -168,8 +167,8 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 - [ ] Every endpoint in `openapi.yaml`, with the same error `code`s
 - [ ] Live updates: `/events` names every table a call changed; `/live` with audience filtering, display auto-registration and commands delivered once; displays online while their `?monitor=` stream is open; keep-alive every 25 s
 - [ ] What `go-api-mismatches.md` lists as still different
-- [ ] Policy behaviour from sections 3–5. The mock's `src/state.mjs` is a readable reference.
-- [ ] The tests in `mock-server/test/` can later run against the real backend as a conformance suite
+- [ ] Policy behaviour from sections 3–5
+- [ ] `dev/go-api-check.py` reports every route and behaviour (the mock server and its tests were removed; the Go API is the reference now)
 
 ## 9. Decisions recorded (2026-12-08)
 
