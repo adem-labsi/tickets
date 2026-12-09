@@ -13,6 +13,24 @@ Qt (wizard, kiosk, TV display), SvelteKit (guichet, admin). See `TODO` for the p
 - `admin/`: SvelteKit admin dashboard, a static SPA served by nginx at `/admin/` (`admin/README.md`)
 - `specs/NNN-*/`: Spec Kit feature artifacts (spec, plan, tasks)
 
+## Naming (strict, every agent, every language)
+
+- Variables, functions, methods, parameters, struct fields and type names use
+  **snake_case**: `call_next`, `service_id`, `ticket_table`, `write_json`.
+- Exception only where the language or a framework forces another form, and then
+  keep the snake_case words:
+  - Go: exported names must start with an upper-case letter: `Call_next`,
+    `Service_id`, `Ticket_table`. Single-word or all-caps names stay as they are
+    (`ID`, `URL`, `List`). Methods that satisfy a standard interface keep the
+    required name (`Error`, `String`, `ServeHTTP`, `MarshalJSON`).
+  - Qt/C++ and QML: overrides, signals, properties and slots that Qt names for you
+    (`paintEvent`, `onClicked`, `Q_PROPERTY` notify signals) keep Qt's name.
+  - JS/TS frameworks: names a framework requires (`onMount`, `load`, Svelte props
+    bound by a library) keep the required name.
+- API JSON keys, query parameters, SQL tables/columns, setting and text keys are
+  snake_case too (`server_time`, `display_key`, `missed_call.policy`).
+- When unsure whether something is a forced exception, use snake_case.
+
 ## Git rules (strict)
 
 ### Commits
