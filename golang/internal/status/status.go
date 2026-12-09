@@ -1,6 +1,6 @@
 // Package status tracks, in real time, whether the local apps are up and
 // which displays (Monitor Preview) are connected. The HTTP side is in
-// handler (StatusView).
+// handler (Status_view).
 package status
 
 import (
@@ -14,8 +14,8 @@ import (
 	"ticket/internal/shared"
 )
 
-// checkInterval matches the setup wizard's refresh (kRefreshIntervalMs).
-const checkInterval = 2 * time.Second
+// check_interval matches the setup wizard's refresh (kRefreshIntervalMs).
+const check_interval = 2 * time.Second
 
 // App is the state of one local app.
 type App struct {
@@ -26,30 +26,30 @@ type App struct {
 
 // Monitor is one connected display (one open /events?monitor=<key> stream).
 type Monitor struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"` // the display key
-	Address     string    `json:"address"`
-	ConnectedAt time.Time `json:"connected_at"`
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"` // the display key
+	Address      string    `json:"address"`
+	Connected_at time.Time `json:"connected_at"`
 }
 
 // Snapshot is what GET /status returns and /status/stream sends.
 type Snapshot struct {
-	Apps      []App     `json:"apps"`
-	Monitors  []Monitor `json:"monitors"`
-	StartedAt time.Time `json:"started_at"` // when the Go API started
-	CheckedAt time.Time `json:"checked_at"` // last app check
+	Apps       []App     `json:"apps"`
+	Monitors   []Monitor `json:"monitors"`
+	Started_at time.Time `json:"started_at"` // when the Go API started
+	Checked_at time.Time `json:"checked_at"` // last app check
 }
 
 var (
 	mu          sync.Mutex
 	apps        []App
-	checkedAt   time.Time
+	checked_at  time.Time
 	monitors    = map[int64]Monitor{}
-	nextID      int64
+	next_id     int64
 	subscribers = map[chan struct{}]struct{}{}
-	startedAt   = time.Now()
+	started_at  = time.Now()
 
-	nginxAddr = shared.Env("NGINX_ADDR", "127.0.0.1:80")
+	nginx_addr = shared.Env("NGINX_ADDR", "127.0.0.1:80")
 )
 
 // changed wakes every subscriber. Must hold mu.
@@ -76,7 +76,7 @@ func check() []App {
 
 	ng := App{Name: "nginx", Status: "up"}
 	var d net.Dialer
-	if conn, err := d.DialContext(ctx, "tcp", nginxAddr); err != nil {
+	if conn, err := d.DialContext(ctx, "tcp", nginx_addr); err != nil {
 		ng.Status, ng.Error = "down", err.Error()
 	} else {
 		conn.Close()
@@ -85,14 +85,14 @@ func check() []App {
 	return result
 }
 
-// Start checks the apps every checkInterval in the background and wakes
+// Start checks the apps every check_interval in the background and wakes
 // subscribers only when something changed.
 func Start() {
 	update := func() {
 		result := check()
 		mu.Lock()
 		defer mu.Unlock()
-		checkedAt = time.Now()
+		checked_at = time.Now()
 		if !slices.Equal(apps, result) {
 			apps = result
 			changed()
@@ -100,20 +100,20 @@ func Start() {
 	}
 	update()
 	go func() {
-		for range time.Tick(checkInterval) {
+		for range time.Tick(check_interval) {
 			update()
 		}
 	}()
 }
 
-// MonitorConnected registers a display stream and returns the function to
+// Monitor_connected registers a display stream and returns the function to
 // call when it disconnects.
-func MonitorConnected(key, address string) (disconnect func()) {
+func Monitor_connected(key, address string) (disconnect func()) {
 	mu.Lock()
 	defer mu.Unlock()
-	nextID++
-	id := nextID
-	monitors[id] = Monitor{ID: id, Name: key, Address: address, ConnectedAt: time.Now()}
+	next_id++
+	id := next_id
+	monitors[id] = Monitor{ID: id, Name: key, Address: address, Connected_at: time.Now()}
 	changed()
 	return func() {
 		mu.Lock()
@@ -123,8 +123,8 @@ func MonitorConnected(key, address string) (disconnect func()) {
 	}
 }
 
-// IsOnline reports whether a display with this key has a stream open.
-func IsOnline(key string) bool {
+// Is_online reports whether a display with this key has a stream open.
+func Is_online(key string) bool {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, m := range monitors {
@@ -139,7 +139,7 @@ func IsOnline(key string) bool {
 func Current() Snapshot {
 	mu.Lock()
 	defer mu.Unlock()
-	s := Snapshot{Apps: slices.Clone(apps), Monitors: []Monitor{}, StartedAt: startedAt, CheckedAt: checkedAt}
+	s := Snapshot{Apps: slices.Clone(apps), Monitors: []Monitor{}, Started_at: started_at, Checked_at: checked_at}
 	for _, m := range monitors {
 		s.Monitors = append(s.Monitors, m)
 	}

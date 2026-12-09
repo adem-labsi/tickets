@@ -11,23 +11,23 @@ import (
 	"strings"
 )
 
-// pbkdf2Iterations follows the OWASP recommendation for PBKDF2-HMAC-SHA256.
-const pbkdf2Iterations = 600_000
+// pbkdf2_iterations follows the OWASP recommendation for PBKDF2-HMAC-SHA256.
+const pbkdf2_iterations = 600_000
 
-// HashPassword returns "pbkdf2-sha256$<iterations>$<salt>$<hash>".
-func HashPassword(password string) (string, error) {
+// Hash_password returns "pbkdf2-sha256$<iterations>$<salt>$<hash>".
+func Hash_password(password string) (string, error) {
 	salt := make([]byte, 16)
 	rand.Read(salt)
-	key, err := pbkdf2.Key(sha256.New, password, salt, pbkdf2Iterations, 32)
+	key, err := pbkdf2.Key(sha256.New, password, salt, pbkdf2_iterations, 32)
 	if err != nil {
 		return "", err
 	}
 	enc := base64.RawStdEncoding
-	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", pbkdf2Iterations, enc.EncodeToString(salt), enc.EncodeToString(key)), nil
+	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", pbkdf2_iterations, enc.EncodeToString(salt), enc.EncodeToString(key)), nil
 }
 
-// CheckPassword reports whether password matches a hash from HashPassword.
-func CheckPassword(password, encoded string) bool {
+// Check_password reports whether password matches a hash from Hash_password.
+func Check_password(password, encoded string) bool {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
 		return false
@@ -51,4 +51,4 @@ func CheckPassword(password, encoded string) bool {
 
 // dummyHash is checked when a username doesn't exist, so a login for an
 // unknown user takes as long as one with a wrong password.
-var DummyHash, _ = HashPassword("dummy-password")
+var Dummy_hash, _ = Hash_password("dummy-password")

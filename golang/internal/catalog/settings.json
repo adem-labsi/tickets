@@ -1,0 +1,2462 @@
+{
+  "$schema": "./settings.schema.json",
+  "version": 2,
+  "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
+  "settings": [
+    {
+      "key": "missedCall.policy",
+      "type": "enum",
+      "default": "grace",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Ticket appelé absent",
+        "en": "Missed call policy",
+        "ar": "سياسة التذكرة الفائتة"
+      },
+      "description": {
+        "fr": "Que faire lorsqu'un client appelé ne se présente pas.",
+        "en": "What happens when a called customer does not show up.",
+        "ar": "ما يحدث عندما لا يحضر الزبون الذي تم نداؤه."
+      },
+      "options": [
+        {
+          "value": "cancel",
+          "label": {
+            "fr": "Annuler immédiatement",
+            "en": "Cancel immediately",
+            "ar": "إلغاء فوري"
+          }
+        },
+        {
+          "value": "autoRecall",
+          "label": {
+            "fr": "Rappels automatiques puis annulation",
+            "en": "Auto-recall, then cancel",
+            "ar": "إعادة النداء تلقائيًا ثم الإلغاء"
+          }
+        },
+        {
+          "value": "grace",
+          "label": {
+            "fr": "Garder valide pendant un délai de grâce",
+            "en": "Keep valid for a grace period",
+            "ar": "صالحة خلال مهلة انتظار"
+          }
+        },
+        {
+          "value": "reinsert",
+          "label": {
+            "fr": "Réinsérer après N positions",
+            "en": "Reinsert after N positions",
+            "ar": "إعادة الإدراج بعد N مواقع"
+          }
+        },
+        {
+          "value": "moveToEnd",
+          "label": {
+            "fr": "Remettre en fin de file",
+            "en": "Move to end of queue",
+            "ar": "النقل إلى آخر الطابور"
+          }
+        }
+      ]
+    },
+    {
+      "key": "missedCall.autoRecallCount",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 5,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Nombre de rappels automatiques",
+        "en": "Number of automatic recalls",
+        "ar": "عدد مرات إعادة النداء التلقائي"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "autoRecall"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.autoRecallIntervalSec",
+      "type": "integer",
+      "default": 30,
+      "min": 10,
+      "max": 300,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Intervalle entre rappels",
+        "en": "Interval between recalls",
+        "ar": "المدة بين النداءات"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "autoRecall"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.graceMinutes",
+      "type": "integer",
+      "default": 15,
+      "min": 1,
+      "max": 240,
+      "unit": "min",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Délai de grâce",
+        "en": "Grace period",
+        "ar": "مهلة الانتظار"
+      },
+      "description": {
+        "fr": "Pendant ce délai, un agent peut rappeler le ticket si le client revient.",
+        "en": "During this period an agent can re-call the ticket if the customer comes back.",
+        "ar": "خلال هذه المدة يمكن للموظف إعادة نداء التذكرة إذا عاد الزبون."
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "grace"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.reinsertAfter",
+      "type": "integer",
+      "default": 3,
+      "min": 0,
+      "max": 50,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Réinsérer après N tickets",
+        "en": "Reinsert after N tickets",
+        "ar": "إعادة الإدراج بعد N تذاكر"
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "reinsert"
+        ]
+      }
+    },
+    {
+      "key": "missedCall.maxRequeues",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 10,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "missedCall",
+      "label": {
+        "fr": "Remises en file maximum",
+        "en": "Maximum requeues",
+        "ar": "الحد الأقصى لإعادة الإدراج في الطابور"
+      },
+      "description": {
+        "fr": "Au-delà, le ticket est annulé.",
+        "en": "After this the ticket is cancelled.",
+        "ar": "بعدها تُلغى التذكرة."
+      },
+      "dependsOn": {
+        "key": "missedCall.policy",
+        "values": [
+          "reinsert",
+          "moveToEnd"
+        ]
+      }
+    },
+    {
+      "key": "numbering.startNumber",
+      "type": "integer",
+      "default": 1,
+      "min": 0,
+      "max": 9000,
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Premier numéro",
+        "en": "First number",
+        "ar": "الرقم الأول"
+      }
+    },
+    {
+      "key": "numbering.digits",
+      "type": "integer",
+      "default": 3,
+      "min": 2,
+      "max": 4,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Nombre de chiffres",
+        "en": "Number of digits",
+        "ar": "عدد الأرقام"
+      },
+      "description": {
+        "fr": "3 → A001",
+        "en": "3 → A001",
+        "ar": "3 ← A001"
+      }
+    },
+    {
+      "key": "numbering.dailyReset",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Remise à zéro quotidienne",
+        "en": "Reset numbers daily",
+        "ar": "إعادة الترقيم يوميًا"
+      }
+    },
+    {
+      "key": "numbering.maxPerDay",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 9999,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch",
+        "service"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "numbering",
+      "label": {
+        "fr": "Tickets maximum par jour (0 = illimité)",
+        "en": "Max tickets per day (0 = unlimited)",
+        "ar": "الحد الأقصى للتذاكر يوميًا (0 = بلا حد)"
+      }
+    },
+    {
+      "key": "priority.mode",
+      "type": "enum",
+      "default": "none",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "priority",
+      "label": {
+        "fr": "Gestion des prioritaires",
+        "en": "Priority handling",
+        "ar": "معالجة الأولوية"
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None",
+            "ar": "بدون"
+          }
+        },
+        {
+          "value": "categories",
+          "label": {
+            "fr": "Prioritaires servis d'abord (par poids)",
+            "en": "Priority first (by weight)",
+            "ar": "الأولوية أولًا (حسب الوزن)"
+          }
+        },
+        {
+          "value": "ratio",
+          "label": {
+            "fr": "1 prioritaire tous les N tickets",
+            "en": "1 priority every N tickets",
+            "ar": "تذكرة أولوية كل N تذاكر"
+          }
+        }
+      ]
+    },
+    {
+      "key": "priority.ratioNormalPerPriority",
+      "type": "integer",
+      "default": 3,
+      "min": 1,
+      "max": 20,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "priority",
+      "label": {
+        "fr": "Tickets normaux entre deux prioritaires",
+        "en": "Normal tickets between priority ones",
+        "ar": "عدد التذاكر العادية بين تذكرتي أولوية"
+      },
+      "dependsOn": {
+        "key": "priority.mode",
+        "values": [
+          "ratio"
+        ]
+      }
+    },
+    {
+      "key": "transfer.enabled",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "counter"
+      ],
+      "group": "transfer",
+      "label": {
+        "fr": "Autoriser les transferts",
+        "en": "Allow transfers",
+        "ar": "السماح بالتحويل"
+      }
+    },
+    {
+      "key": "transfer.position",
+      "type": "enum",
+      "default": "front",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "transfer",
+      "label": {
+        "fr": "Position après transfert",
+        "en": "Position after transfer",
+        "ar": "الموقع بعد التحويل"
+      },
+      "options": [
+        {
+          "value": "front",
+          "label": {
+            "fr": "En tête de file",
+            "en": "Front of queue",
+            "ar": "أول الطابور"
+          }
+        },
+        {
+          "value": "back",
+          "label": {
+            "fr": "En fin de file",
+            "en": "Back of queue",
+            "ar": "آخر الطابور"
+          }
+        }
+      ],
+      "dependsOn": {
+        "key": "transfer.enabled",
+        "values": [
+          true
+        ]
+      }
+    },
+    {
+      "key": "announcement.mode",
+      "type": "enum",
+      "default": "voice",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Annonce sonore",
+        "en": "Sound announcement",
+        "ar": "الإعلان الصوتي"
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None",
+            "ar": "بدون"
+          }
+        },
+        {
+          "value": "chime",
+          "label": {
+            "fr": "Carillon seulement",
+            "en": "Chime only",
+            "ar": "نغمة فقط"
+          }
+        },
+        {
+          "value": "voice",
+          "label": {
+            "fr": "Carillon + voix",
+            "en": "Chime + voice",
+            "ar": "نغمة + صوت"
+          }
+        }
+      ]
+    },
+    {
+      "key": "announcement.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Langues de l'annonce (dans l'ordre)",
+        "en": "Announcement languages (in order)",
+        "ar": "لغات الإعلان (بالترتيب)"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic",
+            "ar": "العربية"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ],
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.repeat",
+      "type": "integer",
+      "default": 1,
+      "min": 1,
+      "max": 3,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Répétitions",
+        "en": "Repeat count",
+        "ar": "عدد مرات التكرار"
+      },
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.speakCounter",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Annoncer le numéro du guichet",
+        "en": "Announce the counter number",
+        "ar": "الإعلان عن رقم الشباك"
+      },
+      "description": {
+        "fr": "« Ticket A045, guichet 3 » au lieu de « Ticket A045 ».",
+        "en": "\"Ticket A045, counter 3\" instead of \"Ticket A045\".",
+        "ar": "«التذكرة A045، الشباك 3» بدلًا من «التذكرة A045»."
+      },
+      "dependsOn": {
+        "key": "announcement.mode",
+        "values": [
+          "voice"
+        ]
+      }
+    },
+    {
+      "key": "announcement.volume",
+      "type": "integer",
+      "default": 80,
+      "min": 0,
+      "max": 100,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Volume de l'annonce",
+        "en": "Announcement volume",
+        "ar": "مستوى صوت الإعلان"
+      }
+    },
+    {
+      "key": "announcement.duckAdsPercent",
+      "type": "integer",
+      "default": 20,
+      "min": 0,
+      "max": 100,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Volume des pubs pendant l'annonce",
+        "en": "Ad volume during announcement",
+        "ar": "صوت الإعلانات التجارية أثناء النداء"
+      }
+    },
+    {
+      "key": "announcement.voicePack.ar",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (arabe)",
+        "en": "Voice (Arabic)",
+        "ar": "الصوت (العربية)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app.",
+        "ar": "فارغ = الصوت المرفق بالتطبيق."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "ar"
+    },
+    {
+      "key": "announcement.voicePack.fr",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (français)",
+        "en": "Voice (French)",
+        "ar": "الصوت (الفرنسية)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app.",
+        "ar": "فارغ = الصوت المرفق بالتطبيق."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "fr"
+    },
+    {
+      "key": "announcement.voicePack.en",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "announcement",
+      "label": {
+        "fr": "Voix (anglais)",
+        "en": "Voice (English)",
+        "ar": "الصوت (الإنجليزية)"
+      },
+      "description": {
+        "fr": "Vide = voix livrée avec l'application.",
+        "en": "Empty = voice shipped with the app.",
+        "ar": "فارغ = الصوت المرفق بالتطبيق."
+      },
+      "assetKinds": [
+        "voicePack"
+      ],
+      "assetLanguage": "en"
+    },
+    {
+      "key": "display.layout",
+      "type": "enum",
+      "default": "adsLeft",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Disposition de l'écran",
+        "en": "Screen layout",
+        "ar": "تخطيط الشاشة"
+      },
+      "description": {
+        "fr": "Peut aussi être choisie écran par écran.",
+        "en": "Can also be set per screen.",
+        "ar": "يمكن ضبطه أيضًا لكل شاشة."
+      },
+      "options": [
+        {
+          "value": "adsLeft",
+          "label": {
+            "fr": "Publicité à gauche, appels à droite",
+            "en": "Ads left, calls right",
+            "ar": "الإعلانات يسارًا، النداءات يمينًا"
+          }
+        },
+        {
+          "value": "adsRight",
+          "label": {
+            "fr": "Appels à gauche, publicité à droite",
+            "en": "Calls left, ads right",
+            "ar": "النداءات يسارًا، الإعلانات يمينًا"
+          }
+        },
+        {
+          "value": "adsTop",
+          "label": {
+            "fr": "Publicité en haut, appels en bas",
+            "en": "Ads on top, calls below",
+            "ar": "الإعلانات أعلى، النداءات أسفل"
+          }
+        },
+        {
+          "value": "adsFullscreen",
+          "label": {
+            "fr": "Publicité plein écran, bandeau d'appel",
+            "en": "Full-screen ads with call banner",
+            "ar": "إعلانات بملء الشاشة مع شريط النداء"
+          }
+        },
+        {
+          "value": "callsOnly",
+          "label": {
+            "fr": "Appels seulement (sans publicité)",
+            "en": "Calls only (no ads)",
+            "ar": "النداءات فقط (بدون إعلانات)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.adRatioPercent",
+      "type": "integer",
+      "default": 60,
+      "min": 0,
+      "max": 80,
+      "unit": "percent",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Part de l'écran pour la publicité",
+        "en": "Screen share for ads",
+        "ar": "حصة الإعلانات من الشاشة"
+      },
+      "dependsOn": {
+        "key": "display.layout",
+        "values": [
+          "adsLeft",
+          "adsRight",
+          "adsTop"
+        ]
+      }
+    },
+    {
+      "key": "display.recentCallsMode",
+      "type": "enum",
+      "default": "perService",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Derniers appels affichés",
+        "en": "Recent calls shown",
+        "ar": "النداءات الأخيرة المعروضة"
+      },
+      "options": [
+        {
+          "value": "perService",
+          "label": {
+            "fr": "Le dernier appel de chaque service",
+            "en": "Last call of each service",
+            "ar": "آخر نداء لكل خدمة"
+          }
+        },
+        {
+          "value": "global",
+          "label": {
+            "fr": "Les N derniers appels",
+            "en": "Last N calls",
+            "ar": "آخر N نداءات"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.recentCallsCount",
+      "type": "integer",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "unit": "count",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Nombre de derniers appels",
+        "en": "Number of recent calls",
+        "ar": "عدد النداءات الأخيرة"
+      },
+      "dependsOn": {
+        "key": "display.recentCallsMode",
+        "values": [
+          "global"
+        ]
+      }
+    },
+    {
+      "key": "display.showWaitingCount",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher le nombre de personnes en attente",
+        "en": "Show number of people waiting",
+        "ar": "عرض عدد المنتظرين"
+      }
+    },
+    {
+      "key": "display.showEstimatedWait",
+      "type": "boolean",
+      "default": false,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher le temps d'attente estimé",
+        "en": "Show estimated wait",
+        "ar": "عرض مدة الانتظار المتوقعة"
+      }
+    },
+    {
+      "key": "display.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Langues de l'écran",
+        "en": "Screen languages",
+        "ar": "لغات الشاشة"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic",
+            "ar": "العربية"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.languageMode",
+      "type": "enum",
+      "default": "sideBySide",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Affichage multilingue",
+        "en": "Multilingual layout",
+        "ar": "العرض متعدد اللغات"
+      },
+      "options": [
+        {
+          "value": "sideBySide",
+          "label": {
+            "fr": "Côte à côte",
+            "en": "Side by side",
+            "ar": "جنبًا إلى جنب"
+          }
+        },
+        {
+          "value": "alternate",
+          "label": {
+            "fr": "En alternance",
+            "en": "Alternating",
+            "ar": "بالتناوب"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.alternateIntervalSec",
+      "type": "integer",
+      "default": 8,
+      "min": 3,
+      "max": 60,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Intervalle d'alternance",
+        "en": "Alternation interval",
+        "ar": "مدة التناوب"
+      },
+      "dependsOn": {
+        "key": "display.languageMode",
+        "values": [
+          "alternate"
+        ]
+      }
+    },
+    {
+      "key": "display.digits",
+      "type": "enum",
+      "default": "western",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Chiffres en arabe",
+        "en": "Digits in Arabic text",
+        "ar": "الأرقام في النص العربي"
+      },
+      "options": [
+        {
+          "value": "western",
+          "label": {
+            "fr": "Occidentaux (0123)",
+            "en": "Western (0123)",
+            "ar": "غربية (0123)"
+          }
+        },
+        {
+          "value": "eastern",
+          "label": {
+            "fr": "Orientaux (٠١٢٣)",
+            "en": "Eastern (٠١٢٣)",
+            "ar": "مشرقية (٠١٢٣)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "display.callHighlightSec",
+      "type": "integer",
+      "default": 8,
+      "min": 3,
+      "max": 30,
+      "unit": "sec",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Durée de mise en avant d'un appel",
+        "en": "Call highlight duration",
+        "ar": "مدة إبراز النداء"
+      }
+    },
+    {
+      "key": "display.showClock",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Afficher l'heure",
+        "en": "Show clock",
+        "ar": "عرض الساعة"
+      }
+    },
+    {
+      "key": "display.tickerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "",
+        "en": "",
+        "ar": ""
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Texte défilant",
+        "en": "Ticker text",
+        "ar": "النص المتحرك"
+      }
+    },
+    {
+      "key": "display.primaryColor",
+      "type": "color",
+      "default": "#0B3D91",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Couleur principale",
+        "en": "Primary color",
+        "ar": "اللون الرئيسي"
+      },
+      "replacedBy": "theme.primary"
+    },
+    {
+      "key": "display.accentColor",
+      "type": "color",
+      "default": "#F2A900",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display"
+      ],
+      "group": "display",
+      "label": {
+        "fr": "Couleur d'accent",
+        "en": "Accent color",
+        "ar": "لون التمييز"
+      },
+      "replacedBy": "theme.accent"
+    },
+    {
+      "key": "ticket.languages",
+      "type": "enumList",
+      "default": [
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Langues imprimées",
+        "en": "Printed languages",
+        "ar": "لغات الطباعة"
+      },
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.showPosition",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Imprimer le nombre de personnes devant",
+        "en": "Print people ahead",
+        "ar": "طباعة عدد الأشخاص قبلك"
+      }
+    },
+    {
+      "key": "ticket.showEstimatedWait",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Imprimer l'attente estimée",
+        "en": "Print estimated wait",
+        "ar": "طباعة مدة الانتظار المتوقعة"
+      }
+    },
+    {
+      "key": "ticket.headerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Bienvenue",
+        "en": "Welcome"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "En-tête du ticket",
+        "en": "Ticket header",
+        "ar": "رأس التذكرة"
+      }
+    },
+    {
+      "key": "ticket.footerText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Merci de votre patience",
+        "en": "Thank you for waiting"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Pied du ticket",
+        "en": "Ticket footer",
+        "ar": "تذييل التذكرة"
+      }
+    },
+    {
+      "key": "ticket.logo",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Logo imprimé",
+        "en": "Printed logo",
+        "ar": "الشعار المطبوع"
+      },
+      "description": {
+        "fr": "PNG imprimé en noir. Vide = pas de logo.",
+        "en": "PNG printed in black. Empty = no logo.",
+        "ar": "صورة PNG تُطبع بالأسود. فارغ = بدون شعار."
+      },
+      "assetKinds": [
+        "ticketLogo"
+      ]
+    },
+    {
+      "key": "ticket.paperWidthMm",
+      "type": "enum",
+      "default": "80",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Largeur du papier",
+        "en": "Paper width",
+        "ar": "عرض الورق"
+      },
+      "options": [
+        {
+          "value": "58",
+          "label": {
+            "fr": "58 mm",
+            "en": "58 mm",
+            "ar": "58 مم"
+          }
+        },
+        {
+          "value": "80",
+          "label": {
+            "fr": "80 mm",
+            "en": "80 mm",
+            "ar": "80 مم"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.fields",
+      "type": "enumList",
+      "default": [
+        "logo",
+        "bankName",
+        "branchName",
+        "header",
+        "number",
+        "service",
+        "dateTime",
+        "queueInfo",
+        "footer"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Contenu du ticket, dans l'ordre",
+        "en": "Ticket content, in order",
+        "ar": "محتوى التذكرة، بالترتيب"
+      },
+      "description": {
+        "fr": "queueInfo imprime les personnes devant et l'attente estimée selon les deux options ci-dessus.",
+        "en": "queueInfo prints people ahead and estimated wait, per the two options above.",
+        "ar": "queueInfo يطبع عدد الأشخاص قبلك ومدة الانتظار المتوقعة، حسب الخيارين أعلاه."
+      },
+      "options": [
+        {
+          "value": "logo",
+          "label": {
+            "fr": "Logo",
+            "en": "Logo",
+            "ar": "الشعار"
+          }
+        },
+        {
+          "value": "bankName",
+          "label": {
+            "fr": "Nom de la banque",
+            "en": "Bank name",
+            "ar": "اسم البنك"
+          }
+        },
+        {
+          "value": "branchName",
+          "label": {
+            "fr": "Nom de l'agence",
+            "en": "Branch name",
+            "ar": "اسم الوكالة"
+          }
+        },
+        {
+          "value": "header",
+          "label": {
+            "fr": "En-tête",
+            "en": "Header",
+            "ar": "الرأس"
+          }
+        },
+        {
+          "value": "number",
+          "label": {
+            "fr": "Numéro",
+            "en": "Number",
+            "ar": "الرقم"
+          }
+        },
+        {
+          "value": "service",
+          "label": {
+            "fr": "Service",
+            "en": "Service",
+            "ar": "الخدمة"
+          }
+        },
+        {
+          "value": "dateTime",
+          "label": {
+            "fr": "Date et heure",
+            "en": "Date and time",
+            "ar": "التاريخ والوقت"
+          }
+        },
+        {
+          "value": "queueInfo",
+          "label": {
+            "fr": "Attente",
+            "en": "Queue info",
+            "ar": "معلومات الانتظار"
+          }
+        },
+        {
+          "value": "footer",
+          "label": {
+            "fr": "Pied",
+            "en": "Footer",
+            "ar": "التذييل"
+          }
+        },
+        {
+          "value": "qr",
+          "label": {
+            "fr": "QR code",
+            "en": "QR code",
+            "ar": "رمز QR"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ticket.qrContent",
+      "type": "string",
+      "default": "{ticketId}",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "ticket",
+      "label": {
+        "fr": "Contenu du QR code",
+        "en": "QR code content",
+        "ar": "محتوى رمز QR"
+      },
+      "description": {
+        "fr": "Texte encodé dans le QR code. Les variables entre accolades sont remplacées à l'impression.",
+        "en": "Text encoded in the QR code. Variables in braces are filled in when printing.",
+        "ar": "النص المرمّز في رمز QR. تُستبدل المتغيرات بين القوسين عند الطباعة."
+      },
+      "variables": [
+        "ticketId",
+        "number",
+        "branchCode",
+        "serviceCode",
+        "issuedAt"
+      ]
+    },
+    {
+      "key": "hours.weekly",
+      "type": "weeklyHours",
+      "default": {
+        "0": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "1": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "2": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "3": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "4": [
+          {
+            "from": "08:00",
+            "to": "16:00"
+          }
+        ],
+        "5": [],
+        "6": []
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk",
+        "display"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Horaires d'ouverture",
+        "en": "Opening hours",
+        "ar": "أوقات العمل"
+      },
+      "description": {
+        "fr": "Par jour, dans le fuseau de l'agence. Plusieurs plages possibles (pause déjeuner).",
+        "en": "Per weekday, in the branch timezone. Several ranges allowed (lunch break).",
+        "ar": "لكل يوم من أيام الأسبوع، بتوقيت الوكالة. يمكن تحديد عدة فترات (استراحة الغداء)."
+      }
+    },
+    {
+      "key": "hours.holidays",
+      "type": "holidays",
+      "default": [],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk",
+        "display"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Jours fériés / fermetures",
+        "en": "Holidays / closures",
+        "ar": "العطل وأيام الإغلاق"
+      }
+    },
+    {
+      "key": "hours.enforce",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Refuser les tickets hors horaires",
+        "en": "Refuse tickets outside opening hours",
+        "ar": "رفض التذاكر خارج أوقات العمل"
+      }
+    },
+    {
+      "key": "hours.lastTicketMinutesBeforeClose",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 120,
+      "unit": "min",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "hours",
+      "label": {
+        "fr": "Arrêt des tickets avant la fermeture",
+        "en": "Stop issuing tickets before closing",
+        "ar": "إيقاف التذاكر قبل الإغلاق"
+      },
+      "dependsOn": {
+        "key": "hours.enforce",
+        "values": [
+          true
+        ]
+      }
+    },
+    {
+      "key": "dayClose.autoCloseTime",
+      "type": "time",
+      "default": "17:00",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "dayClose",
+      "label": {
+        "fr": "Heure de clôture automatique",
+        "en": "Automatic closing time",
+        "ar": "وقت الإغلاق التلقائي"
+      }
+    },
+    {
+      "key": "dayClose.unservedAction",
+      "type": "enum",
+      "default": "cancel",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "dayClose",
+      "label": {
+        "fr": "Tickets non servis à la clôture",
+        "en": "Unserved tickets at closing",
+        "ar": "التذاكر غير المخدومة عند الإغلاق"
+      },
+      "options": [
+        {
+          "value": "cancel",
+          "label": {
+            "fr": "Annuler",
+            "en": "Cancel",
+            "ar": "إلغاء"
+          }
+        },
+        {
+          "value": "keep",
+          "label": {
+            "fr": "Garder pour le lendemain",
+            "en": "Keep for next day",
+            "ar": "الاحتفاظ بها لليوم التالي"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ui.defaultLanguage",
+      "type": "enum",
+      "default": "fr",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "counter"
+      ],
+      "group": "ui",
+      "label": {
+        "fr": "Langue par défaut du tableau de bord",
+        "en": "Dashboard default language",
+        "ar": "اللغة الافتراضية للوحة الإدارة"
+      },
+      "options": [
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ]
+    },
+    {
+      "key": "retention.ticketsDays",
+      "type": "integer",
+      "default": 730,
+      "min": 0,
+      "max": 3650,
+      "unit": "count",
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "retention",
+      "label": {
+        "fr": "Conservation des tickets (jours, 0 = illimitée)",
+        "en": "Keep tickets for (days, 0 = forever)",
+        "ar": "مدة الاحتفاظ بالتذاكر (بالأيام، 0 = دائمًا)"
+      }
+    },
+    {
+      "key": "retention.auditDays",
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 3650,
+      "unit": "count",
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "server",
+        "dashboard"
+      ],
+      "group": "retention",
+      "label": {
+        "fr": "Conservation du journal d'audit (jours, 0 = illimitée)",
+        "en": "Keep audit log for (days, 0 = forever)",
+        "ar": "مدة الاحتفاظ بسجل التدقيق (بالأيام، 0 = دائمًا)"
+      }
+    },
+    {
+      "key": "brand.name",
+      "type": "i18nText",
+      "default": {
+        "fr": "",
+        "en": "",
+        "ar": ""
+      },
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Nom de la banque",
+        "en": "Bank name",
+        "ar": "اسم البنك"
+      },
+      "description": {
+        "fr": "Affiché sur l'écran TV, la borne et le ticket. Vide = non affiché.",
+        "en": "Shown on the TV, the kiosk and the ticket. Empty = not shown.",
+        "ar": "يظهر على الشاشة وجهاز التذاكر والتذكرة. فارغ = لا يظهر."
+      }
+    },
+    {
+      "key": "brand.logo",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Logo",
+        "en": "Logo",
+        "ar": "الشعار"
+      },
+      "description": {
+        "fr": "Logo couleur, pour les fonds clairs.",
+        "en": "Colour logo, for light backgrounds.",
+        "ar": "الشعار الملون، للخلفيات الفاتحة."
+      },
+      "assetKinds": [
+        "logo"
+      ]
+    },
+    {
+      "key": "brand.logoMono",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Logo monochrome",
+        "en": "Single-colour logo",
+        "ar": "الشعار أحادي اللون"
+      },
+      "description": {
+        "fr": "Version claire du logo, pour les fonds sombres (écran TV). Vide = le logo couleur.",
+        "en": "Light version of the logo, for dark backgrounds (TV screen). Empty = the colour logo.",
+        "ar": "نسخة فاتحة من الشعار للخلفيات الداكنة (شاشة التلفاز). فارغ = الشعار الملون."
+      },
+      "assetKinds": [
+        "logoMono"
+      ]
+    },
+    {
+      "key": "brand.background",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Image de fond",
+        "en": "Background image",
+        "ar": "صورة الخلفية"
+      },
+      "description": {
+        "fr": "Vide = couleur de fond unie.",
+        "en": "Empty = plain background colour.",
+        "ar": "فارغ = لون خلفية موحد."
+      },
+      "assetKinds": [
+        "background"
+      ]
+    },
+    {
+      "key": "brand.fontLatin",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Police (français, anglais)",
+        "en": "Font (French, English)",
+        "ar": "الخط (الفرنسية، الإنجليزية)"
+      },
+      "description": {
+        "fr": "Vide = police du système.",
+        "en": "Empty = system font.",
+        "ar": "فارغ = خط النظام."
+      },
+      "assetKinds": [
+        "font"
+      ]
+    },
+    {
+      "key": "brand.fontArabic",
+      "type": "asset",
+      "default": null,
+      "scopes": [
+        "global"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "brand",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Police (arabe)",
+        "en": "Font (Arabic)",
+        "ar": "الخط (العربية)"
+      },
+      "description": {
+        "fr": "Doit contenir les glyphes arabes. Vide = police du système.",
+        "en": "Must contain Arabic glyphs. Empty = system font.",
+        "ar": "يجب أن يحتوي على الحروف العربية. فارغ = خط النظام."
+      },
+      "assetKinds": [
+        "font"
+      ]
+    },
+    {
+      "key": "theme.primary",
+      "type": "color",
+      "default": "#0B3D91",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Couleur principale",
+        "en": "Primary colour",
+        "ar": "اللون الرئيسي"
+      }
+    },
+    {
+      "key": "theme.accent",
+      "type": "color",
+      "default": "#F2A900",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Couleur d'accent",
+        "en": "Accent colour",
+        "ar": "لون التمييز"
+      },
+      "description": {
+        "fr": "Mise en avant : appel en cours, boutons principaux.",
+        "en": "Highlights: current call, main buttons.",
+        "ar": "الإبراز: النداء الحالي، الأزرار الرئيسية."
+      }
+    },
+    {
+      "key": "theme.background",
+      "type": "color",
+      "default": "#061E48",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Fond",
+        "en": "Background",
+        "ar": "الخلفية"
+      }
+    },
+    {
+      "key": "theme.surface",
+      "type": "color",
+      "default": "#0E2F66",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Surface (panneaux, cartes)",
+        "en": "Surface (panels, cards)",
+        "ar": "السطح (اللوحات، البطاقات)"
+      }
+    },
+    {
+      "key": "theme.text",
+      "type": "color",
+      "default": "#FFFFFF",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Texte sur le fond",
+        "en": "Text on background",
+        "ar": "النص على الخلفية"
+      }
+    },
+    {
+      "key": "theme.textOnPrimary",
+      "type": "color",
+      "default": "#FFFFFF",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Texte sur la couleur principale",
+        "en": "Text on primary",
+        "ar": "النص على اللون الرئيسي"
+      }
+    },
+    {
+      "key": "theme.textOnAccent",
+      "type": "color",
+      "default": "#1A1A1A",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Texte sur la couleur d'accent",
+        "en": "Text on accent",
+        "ar": "النص على لون التمييز"
+      }
+    },
+    {
+      "key": "theme.success",
+      "type": "color",
+      "default": "#2E7D32",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Succès",
+        "en": "Success",
+        "ar": "نجاح"
+      }
+    },
+    {
+      "key": "theme.warning",
+      "type": "color",
+      "default": "#F9A825",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Avertissement",
+        "en": "Warning",
+        "ar": "تنبيه"
+      }
+    },
+    {
+      "key": "theme.danger",
+      "type": "color",
+      "default": "#E53935",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ],
+      "group": "theme",
+      "editRole": "superadmin",
+      "label": {
+        "fr": "Erreur, hors ligne",
+        "en": "Error, offline",
+        "ar": "خطأ، غير متصل"
+      }
+    },
+    {
+      "key": "kiosk.template",
+      "type": "enum",
+      "default": "grid",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Disposition de la borne",
+        "en": "Kiosk layout",
+        "ar": "تخطيط جهاز التذاكر"
+      },
+      "options": [
+        {
+          "value": "grid",
+          "label": {
+            "fr": "Grille de boutons",
+            "en": "Button grid",
+            "ar": "شبكة أزرار"
+          }
+        },
+        {
+          "value": "list",
+          "label": {
+            "fr": "Liste",
+            "en": "List",
+            "ar": "قائمة"
+          }
+        },
+        {
+          "value": "largeButtons",
+          "label": {
+            "fr": "Gros boutons (peu de services)",
+            "en": "Large buttons (few services)",
+            "ar": "أزرار كبيرة (خدمات قليلة)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.languages",
+      "type": "enumList",
+      "default": [
+        "ar",
+        "fr"
+      ],
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Langues de la borne",
+        "en": "Kiosk languages",
+        "ar": "لغات جهاز التذاكر"
+      },
+      "description": {
+        "fr": "Dans l'ordre des boutons de langue. Une seule langue = pas de choix.",
+        "en": "In the order of the language buttons. One language = no choice shown.",
+        "ar": "بترتيب أزرار اللغة. لغة واحدة = لا يظهر الاختيار."
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic",
+            "ar": "العربية"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.defaultLanguage",
+      "type": "enum",
+      "default": "fr",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Langue par défaut de la borne",
+        "en": "Kiosk default language",
+        "ar": "اللغة الافتراضية لجهاز التذاكر"
+      },
+      "options": [
+        {
+          "value": "ar",
+          "label": {
+            "fr": "Arabe",
+            "en": "Arabic",
+            "ar": "العربية"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "fr": "Français",
+            "en": "French",
+            "ar": "الفرنسية"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "fr": "Anglais",
+            "en": "English",
+            "ar": "الإنجليزية"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.welcomeText",
+      "type": "i18nText",
+      "default": {
+        "fr": "Bienvenue",
+        "en": "Welcome",
+        "ar": "مرحبا بكم"
+      },
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Message d'accueil",
+        "en": "Welcome message",
+        "ar": "رسالة الترحيب"
+      }
+    },
+    {
+      "key": "kiosk.idleTimeoutSec",
+      "type": "integer",
+      "default": 30,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Retour à l'accueil après",
+        "en": "Back to the welcome screen after",
+        "ar": "العودة إلى شاشة الترحيب بعد"
+      },
+      "min": 10,
+      "max": 600,
+      "unit": "sec"
+    },
+    {
+      "key": "kiosk.idleScreen",
+      "type": "enum",
+      "default": "logo",
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Écran d'accueil",
+        "en": "Welcome screen",
+        "ar": "شاشة الترحيب"
+      },
+      "options": [
+        {
+          "value": "logo",
+          "label": {
+            "fr": "Logo et message",
+            "en": "Logo and message",
+            "ar": "الشعار والرسالة"
+          }
+        },
+        {
+          "value": "background",
+          "label": {
+            "fr": "Image de fond et message",
+            "en": "Background image and message",
+            "ar": "صورة الخلفية والرسالة"
+          }
+        },
+        {
+          "value": "services",
+          "label": {
+            "fr": "Directement les services",
+            "en": "Straight to the services",
+            "ar": "الخدمات مباشرة"
+          }
+        }
+      ]
+    },
+    {
+      "key": "kiosk.showWaitingCount",
+      "type": "boolean",
+      "default": true,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Afficher le nombre de personnes en attente",
+        "en": "Show people waiting",
+        "ar": "عرض عدد المنتظرين"
+      }
+    },
+    {
+      "key": "kiosk.showEstimatedWait",
+      "type": "boolean",
+      "default": false,
+      "scopes": [
+        "global",
+        "branch"
+      ],
+      "audience": [
+        "dashboard",
+        "kiosk"
+      ],
+      "group": "kiosk",
+      "label": {
+        "fr": "Afficher l'attente estimée",
+        "en": "Show estimated wait",
+        "ar": "عرض مدة الانتظار المتوقعة"
+      }
+    }
+  ]
+}

@@ -20,9 +20,9 @@ func Env(key, def string) string {
 	return def
 }
 
-// ClientIP is the request's remote address without the port. Behind the
+// Client_ip is the request's remote address without the port. Behind the
 // local nginx (a loopback peer) it is nginx's X-Real-IP header instead.
-func ClientIP(r *http.Request) string {
+func Client_ip(r *http.Request) string {
 	host := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h

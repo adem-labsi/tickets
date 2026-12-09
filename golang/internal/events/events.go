@@ -1,7 +1,7 @@
 // Package events fans database changes out to the clients of GET /events.
 // Postgres triggers NOTIFY with the changed table name; every subscriber
 // receives it and the client re-reads what it shows. The HTTP stream is in
-// handler (EventView).
+// handler (Event_view).
 package events
 
 import (
@@ -96,7 +96,7 @@ func Start() {
 			log.Println("events listener:", err)
 		}
 	})
-	if err := l.Listen(db.NotifyChannel); err != nil {
+	if err := l.Listen(db.Notify_channel); err != nil {
 		log.Fatal("events listen: ", err)
 	}
 	go func() {

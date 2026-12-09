@@ -1,5 +1,5 @@
 // Package handler serves the tickets HTTP API. Each resource has a view
-// (UserView, TicketView...) whose methods are the HTTP handlers.
+// (User_view, Ticket_view...) whose methods are the HTTP handlers.
 //
 // Every response body is snake_case JSON. Lists are {"items": [...]}.
 // Errors follow the contract (models.schema.json#/$defs/Error):
@@ -25,44 +25,44 @@ import (
 	"ticket/internal/serializers"
 )
 
-type AuthView struct{}
-type UserView struct{}
-type ServiceView struct{}
-type TicketView struct{}
-type AdView struct{}
-type MonitorView struct{}
-type EventView struct{}
-type StatusView struct{}
-type SystemView struct{}
-type DisplayView struct{}
+type Auth_view struct{}
+type User_view struct{}
+type Service_view struct{}
+type Ticket_view struct{}
+type Ad_view struct{}
+type Monitor_view struct{}
+type Event_view struct{}
+type Status_view struct{}
+type System_view struct{}
+type Display_view struct{}
 
 var (
-	Auth    AuthView
-	User    UserView
-	Service ServiceView
-	Ticket  TicketView
-	Ad      AdView
-	Monitor MonitorView
-	Event   EventView
-	Status  StatusView
-	System  SystemView
-	Display DisplayView
+	Auth    Auth_view
+	User    User_view
+	Service Service_view
+	Ticket  Ticket_view
+	Ad      Ad_view
+	Monitor Monitor_view
+	Event   Event_view
+	Status  Status_view
+	System  System_view
+	Display Display_view
 )
 
 // Error codes (contract openapi.yaml).
 const (
-	codeValidationFailed  = "validation_failed"
-	codeUnauthorized      = "unauthorized"
-	codeForbidden         = "forbidden"
-	codeNotFound          = "not_found"
-	codeQueueEmpty        = "queue_empty"
-	codeTicketNotCallable = "ticket_not_callable"
-	codeDisplayOffline    = "display_offline"
-	codePayloadTooLarge   = "payload_too_large"
-	codeInternal          = "internal_error"
+	code_validation_failed   = "validation_failed"
+	code_unauthorized        = "unauthorized"
+	code_forbidden           = "forbidden"
+	code_not_found           = "not_found"
+	code_queue_empty         = "queue_empty"
+	code_ticket_not_callable = "ticket_not_callable"
+	code_display_offline     = "display_offline"
+	code_payload_too_large   = "payload_too_large"
+	code_internal            = "internal_error"
 )
 
-type errorBody struct {
+type error_body struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Details any    `json:"details,omitempty"`
@@ -72,7 +72,7 @@ type list[T any] struct {
 	Items []T `json:"items"`
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func write_json(w http.ResponseWriter, status int, v any) {
 	res, err := json.Marshal(v)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -83,47 +83,47 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Write(res)
 }
 
-// writeList sends {"items": items} with 200. A nil slice is sent as [].
-func writeList[T any](w http.ResponseWriter, items []T) {
+// write_list sends {"items": items} with 200. A nil slice is sent as [].
+func write_list[T any](w http.ResponseWriter, items []T) {
 	if items == nil {
 		items = []T{}
 	}
-	writeJSON(w, http.StatusOK, list[T]{Items: items})
+	write_json(w, http.StatusOK, list[T]{Items: items})
 }
 
-func writeError(w http.ResponseWriter, status int, code, msg string, details any) {
-	writeJSON(w, status, map[string]errorBody{"error": {Code: code, Message: msg, Details: details}})
+func write_error(w http.ResponseWriter, status int, code, msg string, details any) {
+	write_json(w, status, map[string]error_body{"error": {Code: code, Message: msg, Details: details}})
 }
 
 // invalid sends 400 validation_failed. err may be a
-// *serializers.ValidationError (its issues become details) or any other
+// *serializers.Validation_error (its issues become details) or any other
 // error (one invalid_body issue for the whole request).
 func invalid(w http.ResponseWriter, err error) {
-	writeError(w, http.StatusBadRequest, codeValidationFailed, err.Error(), serializers.IssuesOf(err))
+	write_error(w, http.StatusBadRequest, code_validation_failed, err.Error(), serializers.Issues_of(err))
 }
 
-// invalidField sends 400 validation_failed for one field.
-func invalidField(w http.ResponseWriter, path, code, msg string) {
-	invalid(w, serializers.FieldError(path, code, msg))
+// invalid_field sends 400 validation_failed for one field.
+func invalid_field(w http.ResponseWriter, path, code, msg string) {
+	invalid(w, serializers.Field_error(path, code, msg))
 }
 
-func notFound(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusNotFound, codeNotFound, msg, nil)
+func not_found(w http.ResponseWriter, msg string) {
+	write_error(w, http.StatusNotFound, code_not_found, msg, nil)
 }
 
 func conflict(w http.ResponseWriter, code, msg string) {
-	writeError(w, http.StatusConflict, code, msg, nil)
+	write_error(w, http.StatusConflict, code, msg, nil)
 }
 
-// internalError logs err and sends a generic 500, so database details don't
+// internal_error logs err and sends a generic 500, so database details don't
 // leak to clients.
-func internalError(w http.ResponseWriter, err error) {
+func internal_error(w http.ResponseWriter, err error) {
 	log.Println("internal error:", err)
-	writeError(w, http.StatusInternalServerError, codeInternal, "internal error", nil)
+	write_error(w, http.StatusInternalServerError, code_internal, "internal error", nil)
 }
 
-// readJSON decodes the request body into v (max 1 MB, unknown fields refused).
-func readJSON(w http.ResponseWriter, req *http.Request, v any) error {
+// read_json decodes the request body into v (max 1 MB, unknown fields refused).
+func read_json(w http.ResponseWriter, req *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
@@ -132,40 +132,40 @@ func readJSON(w http.ResponseWriter, req *http.Request, v any) error {
 	return nil
 }
 
-// pathID parses the {id} path value as a positive integer. It writes the
+// path_id parses the {id} path value as a positive integer. It writes the
 // error response itself and reports whether the caller should go on.
-func pathID(w http.ResponseWriter, req *http.Request) (int64, bool) {
+func path_id(w http.ResponseWriter, req *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		invalidField(w, "id", "invalid_value", "invalid id")
+		invalid_field(w, "id", "invalid_value", "invalid id")
 		return 0, false
 	}
 	return id, true
 }
 
-type ctxKey struct{}
+type ctx_key struct{}
 
-// currentUser returns the user set by Require. It is nil on public routes.
-func currentUser(req *http.Request) *db.UserTable {
-	u, _ := req.Context().Value(ctxKey{}).(*db.UserTable)
+// current_user returns the user set by Require. It is nil on public routes.
+func current_user(req *http.Request) *db.User_table {
+	u, _ := req.Context().Value(ctx_key{}).(*db.User_table)
 	return u
 }
 
 // authenticate returns the user of the request's bearer token. It writes
 // 401 itself and reports whether the caller should go on.
-func authenticate(w http.ResponseWriter, req *http.Request) (*db.UserTable, bool) {
-	token := auth.BearerToken(req.Header.Get("Authorization"))
+func authenticate(w http.ResponseWriter, req *http.Request) (*db.User_table, bool) {
+	token := auth.Bearer_token(req.Header.Get("Authorization"))
 	if token == "" {
-		writeError(w, http.StatusUnauthorized, codeUnauthorized, "login required", nil)
+		write_error(w, http.StatusUnauthorized, code_unauthorized, "login required", nil)
 		return nil, false
 	}
-	u, err := db.User.BySession(auth.HashToken(token))
+	u, err := db.User.By_session(auth.Hash_token(token))
 	if err != nil {
-		internalError(w, err)
+		internal_error(w, err)
 		return nil, false
 	}
 	if u == nil {
-		writeError(w, http.StatusUnauthorized, codeUnauthorized, "session expired or invalid", nil)
+		write_error(w, http.StatusUnauthorized, code_unauthorized, "session expired or invalid", nil)
 		return nil, false
 	}
 	return u, true
@@ -180,9 +180,9 @@ func Require(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 			return
 		}
 		if !slices.Contains(roles, u.Role) {
-			writeError(w, http.StatusForbidden, codeForbidden, "not allowed for role "+u.Role, nil)
+			write_error(w, http.StatusForbidden, code_forbidden, "not allowed for role "+u.Role, nil)
 			return
 		}
-		next(w, req.WithContext(context.WithValue(req.Context(), ctxKey{}, u)))
+		next(w, req.WithContext(context.WithValue(req.Context(), ctx_key{}, u)))
 	}
 }
