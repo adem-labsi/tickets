@@ -17,18 +17,18 @@ info:
       For `400 validation_failed`, `details` lists every invalid field as a
       `ValidationIssue` (`path`, `code`, `params`): UIs point at the field and
       translate by issue code. All issues of a request are returned at once.
-    - Lists: `{ "items": [...], "nextCursor": string|null }` when paginated.
+    - Lists: `{ "items": [...], "next_cursor": string|null }` when paginated.
     - Auth: users (dashboard, counter UI) → `POST /auth/login` returns a token,
       sent on every call as `Authorization: Bearer <token>` (valid 12 h).
       Displays and kiosks are **not authenticated** (they are on
       the branch LAN, HDMI-connected); endpoints they use are marked
-      `security: []`. They identify by `branchId` (+ `displayKey` for displays).
+      `security: []`. They identify by `branch_id` (+ `display_key` for displays).
     - One server can host one branch (branch server) or many (central server).
       Bank-wide: services, priority categories, users, settings, texts, assets.
       Per branch: counters, tickets, queues, displays, ads, playlists.
-      Branch-scoped lists take `?branchId=`; it is required when the server
+      Branch-scoped lists take `?branch_id=`; it is required when the server
       hosts more than one branch. Users only see the branches in their
-      `branchIds` (empty = all).
+      `branch_ids` (empty = all).
     - Machines run without NTP: every timestamp comes from the server clock.
 servers:
   - url: http://localhost:8080
@@ -70,11 +70,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status, version, serverTime]
+                required: [status, version, server_time]
                 properties:
                   status: { type: string, const: ok }
                   version: { type: string }
-                  serverTime: { type: string, format: date-time }
+                  server_time: { type: string, format: date-time }
 
   /events:
     get:
@@ -87,11 +87,11 @@ paths:
         Events are not filtered by branch: a client reads again what it shows.
         On connect and on every reconnect, read everything again (events
         missed while disconnected are not replayed).
-        A display connects with `?monitor=<displayKey>`: it counts as online
+        A display connects with `?monitor=<display_key>`: it counts as online
         while the stream is open (`displays` is notified when that changes).
       security: []
       parameters:
-        - { name: monitor, in: query, description: 'display only: its displayKey (1-200 characters)', schema: { type: string } }
+        - { name: monitor, in: query, description: 'display only: its display_key (1-200 characters)', schema: { type: string } }
       responses:
         '200':
           description: Event stream
@@ -106,7 +106,7 @@ paths:
         reconnect; it replaces the client's state. Filtered to the client's
         audience (settings, texts).
         dashboard/counter: Bearer token, and the user must have access to the
-        branch. display/kiosk: no auth. A display sends a stable `displayKey`;
+        branch. display/kiosk: no auth. A display sends a stable `display_key`;
         an unknown key is auto-registered as a new display of that branch
         (optional headers `X-Device-Name`, `X-App-Version`). Its pending
         commands come in `commands`, each once.
@@ -116,8 +116,8 @@ paths:
           in: query
           required: true
           schema: { type: string, enum: [dashboard, display, kiosk, counter] }
-        - { name: branchId, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }
-        - { name: displayKey, in: query, description: 'display only, required: e.g. machine-id + output name', schema: { type: string } }
+        - { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: integer } }
+        - { name: display_key, in: query, description: 'display only, required: e.g. machine-id + output name', schema: { type: string } }
       responses:
         '200':
           description: OK
@@ -127,7 +127,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: '`display_key_taken`: displayKey already registered in another branch', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '409': { description: '`display_key_taken`: display_key already registered in another branch', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
 
   # ---------------------------------------------------------------- auth
   /auth/login:
@@ -204,8 +204,8 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Branch' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /branches/{branchId}:
-    parameters: [{ $ref: '#/components/parameters/branchIdPath' }]
+  /branches/{branch_id}:
+    parameters: [{ $ref: '#/components/parameters/branch_id_path' }]
     get:
       tags: [branch]
       summary: Get branch
@@ -232,13 +232,13 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Branch' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
-  /branches/{branchId}/status:
+  /branches/{branch_id}/status:
     get:
       tags: [branch]
       summary: Open/closed right now (kiosk shows a "closed" screen)
-      description: Computed from `hours.weekly`, `hours.holidays` and `hours.lastTicketMinutesBeforeClose` in the branch timezone.
+      description: Computed from `hours.weekly`, `hours.holidays` and `hours.last_ticket_minutes_before_close` in the branch timezone.
       security: []
-      parameters: [{ $ref: '#/components/parameters/branchIdPath' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id_path' }]
       responses:
         '200':
           description: OK
@@ -246,14 +246,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [branchId, open, reason, enforced, serverTime, localTime]
+                required: [branch_id, open, reason, enforced, server_time, local_time]
                 properties:
-                  branchId: { type: string }
+                  branch_id: { type: integer }
                   open: { type: boolean }
                   reason: { type: [string, 'null'], enum: [outsideHours, holiday, null] }
                   enforced: { type: boolean, description: 'hours.enforce' }
-                  serverTime: { type: string, format: date-time }
-                  localTime: { type: string, description: 'HH:MM in the branch timezone' }
+                  server_time: { type: string, format: date-time }
+                  local_time: { type: string, description: 'HH:MM in the branch timezone' }
 
   # ---------------------------------------------------------------- services
   /services:
@@ -284,8 +284,8 @@ paths:
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /services/{serviceId}:
-    parameters: [{ $ref: '#/components/parameters/serviceId' }]
+  /services/{service_id}:
+    parameters: [{ $ref: '#/components/parameters/service_id' }]
     get:
       tags: [services]
       summary: Get service
@@ -319,12 +319,12 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /services/{serviceId}/reset:
+  /services/{service_id}/reset:
     post:
       tags: [services]
       summary: Cancel all waiting tickets of this service in one branch (branch_manager+)
       description: Cancels them (reason=queueReset). Notifies `tickets`.
-      parameters: [{ $ref: '#/components/parameters/serviceId' }, { $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/service_id' }, { $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -365,9 +365,9 @@ paths:
           content:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/PriorityCategory' }
-  /priority-categories/{categoryId}:
+  /priority-categories/{category_id}:
     parameters:
-      - { name: categoryId, in: path, required: true, schema: { type: string } }
+      - { name: category_id, in: path, required: true, schema: { type: integer } }
     patch:
       tags: [priority]
       summary: Update priority category (bank_admin+)
@@ -395,7 +395,7 @@ paths:
     get:
       tags: [counters]
       summary: List counters of a branch
-      parameters: [{ $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -421,8 +421,8 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Counter' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /counters/{counterId}:
-    parameters: [{ $ref: '#/components/parameters/counterId' }]
+  /counters/{counter_id}:
+    parameters: [{ $ref: '#/components/parameters/counter_id' }]
     get:
       tags: [counters]
       summary: Get counter
@@ -454,37 +454,37 @@ paths:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
 
-  /counters/{counterId}/open:
+  /counters/{counter_id}/open:
     post:
       tags: [counters]
       summary: Open counter (agent of this counter, or branch_manager+)
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       requestBody:
         content:
           application/json:
             schema:
               type: object
               properties:
-                agentUserId: { $ref: './models.schema.json#/$defs/NullableId' }
+                agent_user_id: { $ref: './models.schema.json#/$defs/NullableId' }
       responses:
         '200': { $ref: '#/components/responses/CounterResult' }
-  /counters/{counterId}/pause:
+  /counters/{counter_id}/pause:
     post:
       tags: [counters]
       summary: Pause counter (stops receiving calls; current ticket unaffected)
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/CounterResult' }
-  /counters/{counterId}/close:
+  /counters/{counter_id}/close:
     post:
       tags: [counters]
       summary: Close counter. 409 current_ticket_active if a ticket is called/serving.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/CounterResult' }
         '409': { $ref: '#/components/responses/Conflict' }
 
-  /counters/{counterId}/call-next:
+  /counters/{counter_id}/call-next:
     post:
       tags: [counters]
       summary: Call the next ticket for this counter
@@ -492,64 +492,64 @@ paths:
         If the current ticket is `serving` it is completed first.
         If it is still `called` → 409 `current_ticket_active` (start, miss or transfer it first).
         Dispatch order depends on `priority.mode`. Notifies `tickets`, `counters`.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409':
           description: "`queue_empty`, `counter_not_open` or `current_ticket_active`"
           content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } }
-  /counters/{counterId}/call-ticket:
+  /counters/{counter_id}/call-ticket:
     post:
       tags: [counters]
       summary: Call a specific ticket (waiting, or missed within its grace period)
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
-              properties: { ticketId: { type: string } }
+              required: [ticket_id]
+              properties: { ticket_id: { type: integer } }
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409':
           description: "`ticket_not_callable` (e.g. grace expired), `counter_not_open`, `current_ticket_active`"
           content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } }
-  /counters/{counterId}/recall:
+  /counters/{counter_id}/recall:
     post:
       tags: [counters]
-      summary: Re-announce the current called ticket (new `calledAt`, `recall=true`). Notifies `tickets`.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      summary: Re-announce the current called ticket (new `called_at`, `recall=true`). Notifies `tickets`.
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /counters/{counterId}/start:
+  /counters/{counter_id}/start:
     post:
       tags: [counters]
       summary: Customer arrived; start serving the current ticket. Notifies `tickets`.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /counters/{counterId}/complete:
+  /counters/{counter_id}/complete:
     post:
       tags: [counters]
       summary: Finish the current ticket (called or serving). Notifies `tickets`, `counters`.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /counters/{counterId}/miss:
+  /counters/{counter_id}/miss:
     post:
       tags: [counters]
       summary: Mark the current called ticket as no-show
-      description: Applies `missedCall.policy`. Notifies `tickets`, `counters`.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      description: Applies `missed_call.policy`. Notifies `tickets`, `counters`.
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /counters/{counterId}/transfer:
+  /counters/{counter_id}/transfer:
     post:
       tags: [counters]
       summary: Transfer the current ticket to another service
@@ -557,16 +557,16 @@ paths:
         Ticket keeps its number and goes to the front or back of the target
         queue per `transfer.position` (overridable here). 403 `transfer_disabled`
         when `transfer.enabled` is false.
-      parameters: [{ $ref: '#/components/parameters/counterId' }]
+      parameters: [{ $ref: '#/components/parameters/counter_id' }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [toServiceId]
+              required: [to_service_id]
               properties:
-                toServiceId: { type: string }
+                to_service_id: { type: integer }
                 position: { type: string, enum: [front, back] }
       responses:
         '200': { $ref: '#/components/responses/TicketResult' }
@@ -579,9 +579,9 @@ paths:
       tags: [tickets]
       summary: Search today's tickets of a branch
       parameters:
-        - { $ref: '#/components/parameters/branchId' }
+        - { $ref: '#/components/parameters/branch_id' }
         - { name: status, in: query, schema: { $ref: './models.schema.json#/$defs/TicketStatus' } }
-        - { name: serviceId, in: query, schema: { type: string } }
+        - { name: service_id, in: query, schema: { type: integer } }
         - { name: number, in: query, description: 'Exact ticket number, e.g. A045', schema: { type: string } }
         - { $ref: '#/components/parameters/limit' }
         - { $ref: '#/components/parameters/cursor' }
@@ -595,7 +595,7 @@ paths:
       tags: [tickets]
       summary: Issue a ticket (kiosk, no auth)
       description: |
-        Response includes `position` and `estimatedWaitSec` for printing.
+        Response includes `position` and `estimated_wait_sec` for printing.
         409 `branch_closed` (details.reason = outsideHours | holiday, only when
         `hours.enforce`), `daily_limit_reached`, `service_inactive`.
         Notifies `tickets`.
@@ -612,11 +612,11 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Ticket' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /tickets/{ticketId}:
+  /tickets/{ticket_id}:
     get:
       tags: [tickets]
       summary: Get a ticket
-      parameters: [{ $ref: '#/components/parameters/ticketId' }]
+      parameters: [{ $ref: '#/components/parameters/ticket_id' }]
       responses:
         '200':
           description: OK
@@ -624,11 +624,11 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Ticket' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /tickets/{ticketId}/cancel:
+  /tickets/{ticket_id}/cancel:
     post:
       tags: [tickets]
       summary: Cancel a ticket (waiting, called or missed), reason=manual. Notifies `tickets`.
-      parameters: [{ $ref: '#/components/parameters/ticketId' }]
+      parameters: [{ $ref: '#/components/parameters/ticket_id' }]
       responses:
         '200':
           description: OK
@@ -642,7 +642,7 @@ paths:
       tags: [tickets]
       summary: Queue summary per active service of a branch
       security: []
-      parameters: [{ $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -660,7 +660,7 @@ paths:
       tags: [users]
       summary: List users (bank_admin+)
       parameters:
-        - { name: branchId, in: query, description: 'Only users with access to this branch', schema: { type: string } }
+        - { name: branch_id, in: query, description: 'Only users with access to this branch', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -686,9 +686,9 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/User' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /users/{userId}:
+  /users/{user_id}:
     parameters:
-      - { name: userId, in: path, required: true, schema: { type: string } }
+      - { name: user_id, in: path, required: true, schema: { type: integer } }
     patch:
       tags: [users]
       summary: Update user (bank_admin+). Password change included.
@@ -719,7 +719,7 @@ paths:
         user list, which is for bank admins. `agent` role → 403. Clients read it again
         after `users` or `counters` is notified.
       parameters:
-        - { $ref: '#/components/parameters/branchId' }
+        - { $ref: '#/components/parameters/branch_id' }
       responses:
         '200':
           description: OK
@@ -754,8 +754,8 @@ paths:
       summary: Stored values for one scope, plus effective values
       parameters:
         - { name: scope, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/SettingScope' } }
-        - { name: scopeId, in: query, description: 'Branch or service id; omit for global', schema: { type: string } }
-        - { name: branchId, in: query, description: 'scope=service: resolve effective values for this branch', schema: { type: string } }
+        - { name: scope_id, in: query, description: 'Branch or service id; omit for global', schema: { type: integer } }
+        - { name: branch_id, in: query, description: 'scope=service: resolve effective values for this branch', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -772,16 +772,16 @@ paths:
                   effective: { $ref: './models.schema.json#/$defs/EffectiveSettings' }
     patch:
       tags: [settings]
-      summary: Set or clear values at one scope (bank_admin+; keys with editRole superadmin need superadmin)
+      summary: Set or clear values at one scope (bank_admin+; keys with edit_role superadmin need superadmin)
       description: |
         `null` clears the value at this scope (falls back to the parent scope).
-        A key whose `editRole` is above the caller's role (the bank's look:
+        A key whose `edit_role` is above the caller's role (the bank's look:
         `brand.*`, `theme.*`, `ticket.logo`) makes the whole request fail with
         `403 forbidden`; nothing is saved.
         All changes are validated first; on any error nothing is saved.
-        Rejected: keys with `replacedBy` (deprecated aliases), and for type
-        `asset` an id that does not exist, is of a kind not in `assetKinds`,
-        or (voice packs) speaks another language than `assetLanguage`.
+        Rejected: keys with `replaced_by` (deprecated aliases), and for type
+        `asset` an id that does not exist, is of a kind not in `asset_kinds`,
+        or (voice packs) speaks another language than `asset_language`.
         Notifies `settings`.
       requestBody:
         required: true
@@ -792,7 +792,7 @@ paths:
               required: [scope, values]
               properties:
                 scope: { $ref: './models.schema.json#/$defs/SettingScope' }
-                scopeId: { $ref: './models.schema.json#/$defs/NullableId' }
+                scope_id: { $ref: './models.schema.json#/$defs/NullableId' }
                 values:
                   type: object
                   description: key → value (or null to clear)
@@ -832,7 +832,7 @@ paths:
       summary: Overrides stored at one scope, plus effective texts
       parameters:
         - { name: scope, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/TextScope' } }
-        - { name: scopeId, in: query, description: 'Branch id; omit for global', schema: { type: string } }
+        - { name: scope_id, in: query, description: 'Branch id; omit for global', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -864,7 +864,7 @@ paths:
               required: [scope, values]
               properties:
                 scope: { $ref: './models.schema.json#/$defs/TextScope' }
-                scopeId: { $ref: './models.schema.json#/$defs/NullableId' }
+                scope_id: { $ref: './models.schema.json#/$defs/NullableId' }
                 values:
                   type: object
                   description: key → I18nTextPartial, or null to reset
@@ -890,7 +890,7 @@ paths:
     get:
       tags: [displays]
       summary: List displays of a branch with live status (displays register themselves on first connect)
-      parameters: [{ $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -901,8 +901,8 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: './models.schema.json#/$defs/Display' } }
-  /displays/{displayId}:
-    parameters: [{ $ref: '#/components/parameters/displayId' }]
+  /displays/{display_id}:
+    parameters: [{ $ref: '#/components/parameters/display_id' }]
     get:
       tags: [displays]
       summary: Get display
@@ -917,8 +917,8 @@ paths:
       tags: [displays]
       summary: Rename / assign playlist / per-display layout (branch_manager+)
       description: |
-        The first successful PATCH sets `isNew` to false.
-        `layoutOverrides` may only contain settings whose audience includes
+        The first successful PATCH sets `is_new` to false.
+        `layout_overrides` may only contain settings whose audience includes
         `display` (e.g. `display.layout`), except asset settings and deprecated
         keys. Values are validated like PATCH /settings. Notifies `displays`: the
         display reads `/live` again, which carries its playlist and its
@@ -939,14 +939,14 @@ paths:
       summary: Remove display (branch_manager+). It re-registers if it connects again.
       responses:
         '204': { description: Deleted }
-  /displays/{displayId}/command:
+  /displays/{display_id}/command:
     post:
       tags: [displays]
       summary: Send a command (identify, reload, …) to a connected display
       description: |
         Kept for the display and notifies `display_commands`; the display
         gets it in `commands` of its next `GET /live`, once.
-      parameters: [{ $ref: '#/components/parameters/displayId' }]
+      parameters: [{ $ref: '#/components/parameters/display_id' }]
       requestBody:
         required: true
         content:
@@ -963,7 +963,7 @@ paths:
     get:
       tags: [ads]
       summary: List ads of a branch
-      parameters: [{ $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -987,12 +987,12 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file, branchId]
+              required: [file, branch_id]
               properties:
-                branchId: { type: string }
+                branch_id: { type: integer }
                 file: { type: string, format: binary }
                 title: { type: string }
-                durationSec: { type: integer, description: 'Video length if known' }
+                duration_sec: { type: integer, description: 'Video length if known' }
       responses:
         '201':
           description: Uploaded
@@ -1001,21 +1001,21 @@ paths:
               schema: { $ref: './models.schema.json#/$defs/Ad' }
         '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
         '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
-  /ads/{adId}:
+  /ads/{ad_id}:
     delete:
       tags: [ads]
-      summary: Delete ad (409 ad_in_use if used in a playlist; details.playlistIds lists them)
-      parameters: [{ $ref: '#/components/parameters/adId' }]
+      summary: Delete ad (409 ad_in_use if used in a playlist; details.playlist_ids lists them)
+      parameters: [{ $ref: '#/components/parameters/ad_id' }]
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
-  /ads/{adId}/file:
+  /ads/{ad_id}/file:
     get:
       tags: [ads]
       summary: Download ad file (displays cache it by sha256). Supports Range and ETag. No auth.
       security: []
       parameters:
-        - { $ref: '#/components/parameters/adId' }
+        - { $ref: '#/components/parameters/ad_id' }
         - { name: Range, in: header, schema: { type: string } }
         - { name: If-None-Match, in: header, schema: { type: string } }
       responses:
@@ -1028,7 +1028,7 @@ paths:
     get:
       tags: [ads]
       summary: List playlists of a branch
-      parameters: [{ $ref: '#/components/parameters/branchId' }]
+      parameters: [{ $ref: '#/components/parameters/branch_id' }]
       responses:
         '200':
           description: OK
@@ -1054,9 +1054,9 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Playlist' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
-  /playlists/{playlistId}:
+  /playlists/{playlist_id}:
     parameters:
-      - { name: playlistId, in: path, required: true, schema: { type: string } }
+      - { name: playlist_id, in: path, required: true, schema: { type: integer } }
     get:
       tags: [ads]
       summary: Get playlist
@@ -1083,7 +1083,7 @@ paths:
               schema: { $ref: './models.schema.json#/$defs/Playlist' }
     delete:
       tags: [ads]
-      summary: Delete playlist (409 playlist_in_use if assigned to a display; details.displayIds lists them)
+      summary: Delete playlist (409 playlist_in_use if assigned to a display; details.display_ids lists them)
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1113,7 +1113,7 @@ paths:
         Allowed types per kind are listed on `AssetKind`. Max 20 MB.
         - `403 forbidden`: kinds `logo`, `logoMono`, `background`, `font` and
           `ticketLogo` are superadmin-only (they are only used by settings with
-          `editRole: superadmin`). `icon` and `voicePack` stay bank_admin+.
+          `edit_role: superadmin`). `icon` and `voicePack` stay bank_admin+.
         - `415 unsupported_media`: wrong file type for the kind.
         - `400 validation_failed`: missing `language` for a voice pack, or a
           voice pack whose `pack.json` is missing, has another `lang`, or lists
@@ -1139,8 +1139,8 @@ paths:
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
         '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
-  /assets/{assetId}:
-    parameters: [{ $ref: '#/components/parameters/assetId' }]
+  /assets/{asset_id}:
+    parameters: [{ $ref: '#/components/parameters/asset_id' }]
     get:
       tags: [assets]
       summary: Get asset metadata
@@ -1158,13 +1158,13 @@ paths:
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Conflict' }
-  /assets/{assetId}/file:
+  /assets/{asset_id}/file:
     get:
       tags: [assets]
       summary: Download asset file (devices cache it by sha256). Supports Range and ETag. No auth.
       security: []
       parameters:
-        - { $ref: '#/components/parameters/assetId' }
+        - { $ref: '#/components/parameters/asset_id' }
         - { name: Range, in: header, schema: { type: string } }
         - { name: If-None-Match, in: header, schema: { type: string } }
       responses:
@@ -1196,15 +1196,15 @@ paths:
         PATCH /texts, POST /assets and services); on any error nothing
         changes and `details` lists every problem as a `ValidationIssue`
         (paths `settings.<key>`, `texts.<key>`, `services.<code>`,
-        `assets.<id>`, `profile.json`). With `dryRun=true` the
+        `assets.<id>`, `profile.json`). With `dry_run=true` the
         server only returns the changes it would make, so the admin can
         review them. A bank_admin whose profile would change a superadmin-only
-        setting (see `editRole`) or add an asset of a superadmin-only kind gets
+        setting (see `edit_role`) or add an asset of a superadmin-only kind gets
         `403 forbidden`, dry run included; a profile that leaves the bank's
         look as it is imports fine. On success notifies `assets`,
         `settings`, `texts` and `services`.
       parameters:
-        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
+        - { name: dry_run, in: query, schema: { type: boolean, default: false } }
       requestBody:
         required: true
         content:
@@ -1216,7 +1216,7 @@ paths:
                 file: { type: string, format: binary }
       responses:
         '200':
-          description: Applied, or what would be applied (dryRun)
+          description: Applied, or what would be applied (dry_run)
           content:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/ClientProfileImportResult' }
@@ -1231,9 +1231,9 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { name: serviceId, in: query, schema: { type: string } }
-        - { name: counterId, in: query, schema: { type: string } }
-        - { $ref: '#/components/parameters/statsBranchId' }
+        - { name: service_id, in: query, schema: { type: integer } }
+        - { name: counter_id, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/stats_branch_id' }
       responses:
         '200':
           description: OK
@@ -1249,8 +1249,8 @@ paths:
         - { $ref: '#/components/parameters/to' }
         - { name: metric, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/StatsMetric' } }
         - { name: interval, in: query, required: true, schema: { type: string, enum: [hour, day] } }
-        - { name: serviceId, in: query, schema: { type: string } }
-        - { $ref: '#/components/parameters/statsBranchId' }
+        - { name: service_id, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/stats_branch_id' }
       responses:
         '200':
           description: OK
@@ -1265,7 +1265,7 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { $ref: '#/components/parameters/statsBranchId' }
+        - { $ref: '#/components/parameters/stats_branch_id' }
         - { name: by, in: query, required: true, schema: { type: string, enum: [branch, service, counter, agent, hourOfDay] } }
       responses:
         '200':
@@ -1286,7 +1286,7 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { $ref: '#/components/parameters/statsBranchId' }
+        - { $ref: '#/components/parameters/stats_branch_id' }
         - { name: format, in: query, schema: { type: string, enum: [xlsx, csv], default: xlsx } }
       responses:
         '200':
@@ -1305,8 +1305,8 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { name: branchId, in: query, schema: { type: string } }
-        - { name: userId, in: query, schema: { type: string } }
+        - { name: branch_id, in: query, schema: { type: integer } }
+        - { name: user_id, in: query, schema: { type: integer } }
         - { name: action, in: query, schema: { type: string } }
         - { $ref: '#/components/parameters/limit' }
         - { $ref: '#/components/parameters/cursor' }
@@ -1317,10 +1317,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, nextCursor]
+                required: [items, next_cursor]
                 properties:
                   items: { type: array, items: { $ref: './models.schema.json#/$defs/AuditEntry' } }
-                  nextCursor: { type: [string, 'null'] }
+                  next_cursor: { type: [string, 'null'] }
 
 components:
   securitySchemes:
@@ -1330,15 +1330,15 @@ components:
       description: Token from POST /auth/login
 
   parameters:
-    branchId: { name: branchId, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }
-    branchIdPath: { name: branchId, in: path, required: true, schema: { type: string } }
-    statsBranchId: { name: branchId, in: query, description: 'Omit for all branches the caller can access', schema: { type: string } }
-    serviceId: { name: serviceId, in: path, required: true, schema: { type: string } }
-    counterId: { name: counterId, in: path, required: true, schema: { type: string } }
-    ticketId: { name: ticketId, in: path, required: true, schema: { type: string } }
-    displayId: { name: displayId, in: path, required: true, schema: { type: string } }
-    adId: { name: adId, in: path, required: true, schema: { type: string } }
-    assetId: { name: assetId, in: path, required: true, schema: { type: string } }
+    branch_id: { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: integer } }
+    branch_id_path: { name: branch_id, in: path, required: true, schema: { type: integer } }
+    stats_branch_id: { name: branch_id, in: query, description: 'Omit for all branches the caller can access', schema: { type: integer } }
+    service_id: { name: service_id, in: path, required: true, schema: { type: integer } }
+    counter_id: { name: counter_id, in: path, required: true, schema: { type: integer } }
+    ticket_id: { name: ticket_id, in: path, required: true, schema: { type: integer } }
+    display_id: { name: display_id, in: path, required: true, schema: { type: integer } }
+    ad_id: { name: ad_id, in: path, required: true, schema: { type: integer } }
+    asset_id: { name: asset_id, in: path, required: true, schema: { type: integer } }
     from: { name: from, in: query, required: true, schema: { type: string, format: date-time } }
     to: { name: to, in: query, required: true, schema: { type: string, format: date-time } }
     limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
@@ -1362,7 +1362,7 @@ components:
         code: { type: string, pattern: '^[A-Z]{1,2}$' }
         name: { $ref: './models.schema.json#/$defs/I18nText' }
         active: { type: boolean }
-        sortOrder: { type: integer, minimum: 0 }
+        sort_order: { type: integer, minimum: 0 }
         color: { type: [string, 'null'] }
         icon: { $ref: './models.schema.json#/$defs/NullableId' }
       additionalProperties: false
@@ -1371,19 +1371,19 @@ components:
       properties:
         number: { type: integer, minimum: 1 }
         name: { $ref: './models.schema.json#/$defs/I18nText' }
-        serviceIds: { type: array, items: { type: string } }
-        agentUserId: { $ref: './models.schema.json#/$defs/NullableId' }
+        service_ids: { type: array, items: { type: integer } }
+        agent_user_id: { $ref: './models.schema.json#/$defs/NullableId' }
         active: { type: boolean }
       additionalProperties: false
     UserPatch:
       type: object
       properties:
-        displayName: { type: string }
+        display_name: { type: string }
         role: { $ref: './models.schema.json#/$defs/Role' }
         password: { type: string, minLength: 8 }
         active: { type: boolean }
-        counterId: { $ref: './models.schema.json#/$defs/NullableId' }
-        branchIds: { type: array, items: { type: string } }
+        counter_id: { $ref: './models.schema.json#/$defs/NullableId' }
+        branch_ids: { type: array, items: { type: integer } }
       additionalProperties: false
     PlaylistPatch:
       type: object
@@ -1393,10 +1393,10 @@ components:
       additionalProperties: false
     TicketPage:
       type: object
-      required: [items, nextCursor]
+      required: [items, next_cursor]
       properties:
         items: { type: array, items: { $ref: './models.schema.json#/$defs/Ticket' } }
-        nextCursor: { type: [string, 'null'] }
+        next_cursor: { type: [string, 'null'] }
 
   responses:
     TicketResult:

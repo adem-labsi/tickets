@@ -26,19 +26,19 @@
     "Live": {
       "type": "object",
       "required": [
-        "serverTime",
+        "server_time",
         "branch",
         "services",
-        "priorityCategories",
+        "priority_categories",
         "counters",
         "queues",
-        "recentCalls",
+        "recent_calls",
         "settings",
         "assets",
         "texts"
       ],
       "properties": {
-        "serverTime": {
+        "server_time": {
           "type": "string",
           "format": "date-time",
           "description": "Server clock when the answer was made: clients correct their clock from it (no NTP)."
@@ -52,7 +52,7 @@
             "$ref": "models.schema.json#/$defs/Service"
           }
         },
-        "priorityCategories": {
+        "priority_categories": {
           "type": "array",
           "items": {
             "$ref": "models.schema.json#/$defs/PriorityCategory"
@@ -70,13 +70,13 @@
             "$ref": "models.schema.json#/$defs/QueueSummary"
           }
         },
-        "recentCalls": {
+        "recent_calls": {
           "type": "array",
           "maxItems": 20,
           "items": {
             "$ref": "models.schema.json#/$defs/RecentCall"
           },
-          "description": "Newest first, this branch only. For the per-service layout use queues[].lastCall."
+          "description": "Newest first, this branch only. For the per-service layout use queues[].last_call."
         },
         "settings": {
           "$ref": "models.schema.json#/$defs/EffectiveSettings",
@@ -132,13 +132,13 @@
         "id",
         "command",
         "args",
-        "issuedAt"
+        "issued_at"
       ],
       "additionalProperties": false,
-      "description": "A command sent from the dashboard (POST /displays/{displayId}/command) to one display.",
+      "description": "A command sent from the dashboard (POST /displays/{display_id}/command) to one display.",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "integer"
         },
         "command": {
           "$ref": "models.schema.json#/$defs/DisplayCommandName"
@@ -147,7 +147,7 @@
           "type": "object",
           "additionalProperties": true
         },
-        "issuedAt": {
+        "issued_at": {
           "type": "string",
           "format": "date-time"
         }
