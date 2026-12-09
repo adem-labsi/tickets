@@ -12,7 +12,8 @@ info:
     successful state-changing call below notifies the tables it touched.
 
     Conventions:
-    - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are opaque strings.
+    - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are positive integers.
+    - A body that is not valid JSON gives `400 invalid_json`.
     - Errors: `{ "error": { "code", "message", "details"? } }` with a stable `code`.
       For `400 validation_failed`, `details` lists every invalid field as a
       `validation_issue` (`path`, `code`, `params`): UIs point at the field and
@@ -91,7 +92,7 @@ paths:
         while the stream is open (`displays` is notified when that changes).
       security: []
       parameters:
-        - { name: monitor, in: query, description: 'display only: its display_key (1-200 characters)', schema: { type: string } }
+        - { name: monitor, in: query, description: 'display only: its display_key (1-128 characters)', schema: { type: string } }
       responses:
         '200':
           description: Event stream
@@ -116,7 +117,7 @@ paths:
           in: query
           required: true
           schema: { type: string, enum: [dashboard, display, kiosk, counter] }
-        - { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }
+        - { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: integer } }
         - { name: display_key, in: query, description: 'display only, required: e.g. machine-id + output name', schema: { type: string } }
       responses:
         '200':
@@ -128,6 +129,33 @@ paths:
         '401': { $ref: '#/components/responses/unauthorized' }
         '403': { $ref: '#/components/responses/forbidden' }
         '409': { description: '`display_key_taken`: display_key already registered in another branch', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+
+  /status:
+    get:
+      tags: [system]
+      summary: Local apps up or down, and the connected displays (bank_admin+)
+      description: |
+        The Go API, PostgreSQL and nginx, checked every 2 s, and every open
+        `/events?monitor=` stream. Used by the setup wizard and for support.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/status' }
+        '401': { $ref: '#/components/responses/unauthorized' }
+        '403': { $ref: '#/components/responses/forbidden' }
+  /status/stream:
+    get:
+      tags: [system]
+      summary: Same as /status, as Server-Sent Events (bank_admin+)
+      description: 'An `event: status` with the snapshot as `data` on connect and after every change; `: keep-alive` every 25 s.'
+      responses:
+        '200':
+          description: Event stream
+          content: { text/event-stream: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/unauthorized' }
+        '403': { $ref: '#/components/responses/forbidden' }
 
   # ---------------------------------------------------------------- auth
   /auth/login:
@@ -157,8 +185,8 @@ paths:
                   token: { type: string }
                   expires_at: { type: string, format: date-time }
                   user: { $ref: './models.schema.json#/$defs/user' }
-        '401': { $ref: '#/components/responses/unauthorized' }
-        '429': { description: Too many attempts, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '401': { description: '`invalid_credentials`: wrong username or password, or an inactive user', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '429': { description: '`too_many_attempts`: 10 wrong passwords for one username from one address within 5 minutes; try again later', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
   /auth/logout:
     post:
       tags: [auth]
@@ -248,7 +276,7 @@ paths:
                 type: object
                 required: [branch_id, open, reason, enforced, server_time, local_time]
                 properties:
-                  branch_id: { type: string }
+                  branch_id: { type: integer }
                   open: { type: boolean }
                   reason: { type: [string, 'null'], enum: [outsideHours, holiday, null] }
                   enforced: { type: boolean, description: 'hours.enforce' }
@@ -367,7 +395,7 @@ paths:
               schema: { $ref: './models.schema.json#/$defs/priority_category' }
   /priority-categories/{category_id}:
     parameters:
-      - { name: category_id, in: path, required: true, schema: { type: string } }
+      - { name: category_id, in: path, required: true, schema: { type: integer } }
     patch:
       tags: [priority]
       summary: Update priority category (bank_admin+)
@@ -510,7 +538,7 @@ paths:
             schema:
               type: object
               required: [ticket_id]
-              properties: { ticket_id: { type: string } }
+              properties: { ticket_id: { type: integer } }
       responses:
         '200': { $ref: '#/components/responses/ticket_result' }
         '409':
@@ -566,7 +594,7 @@ paths:
               type: object
               required: [to_service_id]
               properties:
-                to_service_id: { type: string }
+                to_service_id: { type: integer }
                 position: { type: string, enum: [front, back] }
       responses:
         '200': { $ref: '#/components/responses/ticket_result' }
@@ -581,7 +609,7 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/branch_id' }
         - { name: status, in: query, schema: { $ref: './models.schema.json#/$defs/ticket_status' } }
-        - { name: service_id, in: query, schema: { type: string } }
+        - { name: service_id, in: query, schema: { type: integer } }
         - { name: number, in: query, description: 'Exact ticket number, e.g. A045', schema: { type: string } }
         - { $ref: '#/components/parameters/limit' }
         - { $ref: '#/components/parameters/cursor' }
@@ -660,7 +688,7 @@ paths:
       tags: [users]
       summary: List users (bank_admin+)
       parameters:
-        - { name: branch_id, in: query, description: 'Only users with access to this branch', schema: { type: string } }
+        - { name: branch_id, in: query, description: 'Only users with access to this branch', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -688,7 +716,7 @@ paths:
         '409': { $ref: '#/components/responses/conflict' }
   /users/{user_id}:
     parameters:
-      - { name: user_id, in: path, required: true, schema: { type: string } }
+      - { name: user_id, in: path, required: true, schema: { type: integer } }
     patch:
       tags: [users]
       summary: Update user (bank_admin+). Password change included.
@@ -754,8 +782,8 @@ paths:
       summary: Stored values for one scope, plus effective values
       parameters:
         - { name: scope, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/setting_scope' } }
-        - { name: scope_id, in: query, description: 'Branch or service id; omit for global', schema: { type: string } }
-        - { name: branch_id, in: query, description: 'scope=service: resolve effective values for this branch', schema: { type: string } }
+        - { name: scope_id, in: query, description: 'Branch or service id; omit for global', schema: { type: integer } }
+        - { name: branch_id, in: query, description: 'scope=service: resolve effective values for this branch', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -832,7 +860,7 @@ paths:
       summary: Overrides stored at one scope, plus effective texts
       parameters:
         - { name: scope, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/text_scope' } }
-        - { name: scope_id, in: query, description: 'Branch id; omit for global', schema: { type: string } }
+        - { name: scope_id, in: query, description: 'Branch id; omit for global', schema: { type: integer } }
       responses:
         '200':
           description: OK
@@ -989,7 +1017,7 @@ paths:
               type: object
               required: [file, branch_id]
               properties:
-                branch_id: { type: string }
+                branch_id: { type: integer }
                 file: { type: string, format: binary }
                 title: { type: string }
                 duration_sec: { type: integer, description: 'Video length if known' }
@@ -999,8 +1027,8 @@ paths:
           content:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/ad' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
-        '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '415': { description: '`unsupported_media`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
   /ads/{ad_id}:
     delete:
       tags: [ads]
@@ -1056,7 +1084,7 @@ paths:
         '400': { $ref: '#/components/responses/validation_failed' }
   /playlists/{playlist_id}:
     parameters:
-      - { name: playlist_id, in: path, required: true, schema: { type: string } }
+      - { name: playlist_id, in: path, required: true, schema: { type: integer } }
     get:
       tags: [ads]
       summary: Get playlist
@@ -1137,8 +1165,8 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/asset' }
         '400': { $ref: '#/components/responses/validation_failed' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
-        '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '415': { description: '`unsupported_media`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
   /assets/{asset_id}:
     parameters: [{ $ref: '#/components/parameters/asset_id' }]
     get:
@@ -1221,7 +1249,7 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/client_profile_import_result' }
         '400': { $ref: '#/components/responses/validation_failed' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/error' } } } }
 
   # ---------------------------------------------------------------- stats
   /stats/summary:
@@ -1231,8 +1259,8 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { name: service_id, in: query, schema: { type: string } }
-        - { name: counter_id, in: query, schema: { type: string } }
+        - { name: service_id, in: query, schema: { type: integer } }
+        - { name: counter_id, in: query, schema: { type: integer } }
         - { $ref: '#/components/parameters/stats_branch_id' }
       responses:
         '200':
@@ -1249,7 +1277,7 @@ paths:
         - { $ref: '#/components/parameters/to' }
         - { name: metric, in: query, required: true, schema: { $ref: './models.schema.json#/$defs/stats_metric' } }
         - { name: interval, in: query, required: true, schema: { type: string, enum: [hour, day] } }
-        - { name: service_id, in: query, schema: { type: string } }
+        - { name: service_id, in: query, schema: { type: integer } }
         - { $ref: '#/components/parameters/stats_branch_id' }
       responses:
         '200':
@@ -1305,8 +1333,8 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/from' }
         - { $ref: '#/components/parameters/to' }
-        - { name: branch_id, in: query, schema: { type: string } }
-        - { name: user_id, in: query, schema: { type: string } }
+        - { name: branch_id, in: query, schema: { type: integer } }
+        - { name: user_id, in: query, schema: { type: integer } }
         - { name: action, in: query, schema: { type: string } }
         - { $ref: '#/components/parameters/limit' }
         - { $ref: '#/components/parameters/cursor' }
@@ -1330,21 +1358,46 @@ components:
       description: Token from POST /auth/login
 
   parameters:
-    branch_id: { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: string } }
-    branch_id_path: { name: branch_id, in: path, required: true, schema: { type: string } }
-    stats_branch_id: { name: branch_id, in: query, description: 'Omit for all branches the caller can access', schema: { type: string } }
-    service_id: { name: service_id, in: path, required: true, schema: { type: string } }
-    counter_id: { name: counter_id, in: path, required: true, schema: { type: string } }
-    ticket_id: { name: ticket_id, in: path, required: true, schema: { type: string } }
-    display_id: { name: display_id, in: path, required: true, schema: { type: string } }
-    ad_id: { name: ad_id, in: path, required: true, schema: { type: string } }
-    asset_id: { name: asset_id, in: path, required: true, schema: { type: string } }
+    branch_id: { name: branch_id, in: query, description: 'Required when the server hosts several branches', schema: { type: integer } }
+    branch_id_path: { name: branch_id, in: path, required: true, schema: { type: integer } }
+    stats_branch_id: { name: branch_id, in: query, description: 'Omit for all branches the caller can access', schema: { type: integer } }
+    service_id: { name: service_id, in: path, required: true, schema: { type: integer } }
+    counter_id: { name: counter_id, in: path, required: true, schema: { type: integer } }
+    ticket_id: { name: ticket_id, in: path, required: true, schema: { type: integer } }
+    display_id: { name: display_id, in: path, required: true, schema: { type: integer } }
+    ad_id: { name: ad_id, in: path, required: true, schema: { type: integer } }
+    asset_id: { name: asset_id, in: path, required: true, schema: { type: integer } }
     from: { name: from, in: query, required: true, schema: { type: string, format: date-time } }
     to: { name: to, in: query, required: true, schema: { type: string, format: date-time } }
     limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
     cursor: { name: cursor, in: query, schema: { type: string } }
 
   schemas:
+    status:
+      type: object
+      required: [apps, monitors, started_at, checked_at]
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name: { type: string, description: 'Go API, PostgreSQL or nginx' }
+              status: { type: string, enum: [up, down] }
+              error: { type: string, description: 'Why it is down' }
+        monitors:
+          type: array
+          items:
+            type: object
+            required: [id, name, address, connected_at]
+            properties:
+              id: { type: integer, description: 'Stream number (not a display id)' }
+              name: { type: string, description: 'The display_key of the stream' }
+              address: { type: string }
+              connected_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, description: 'When the API started' }
+        checked_at: { type: string, format: date-time, description: 'Last check of the apps' }
     branch_list:
       type: object
       required: [items]
@@ -1371,7 +1424,7 @@ components:
       properties:
         number: { type: integer, minimum: 1 }
         name: { $ref: './models.schema.json#/$defs/i18n_text' }
-        service_ids: { type: array, items: { type: string } }
+        service_ids: { type: array, items: { type: integer } }
         agent_user_id: { $ref: './models.schema.json#/$defs/nullable_id' }
         active: { type: boolean }
       additionalProperties: false
@@ -1383,7 +1436,7 @@ components:
         password: { type: string, minLength: 8 }
         active: { type: boolean }
         counter_id: { $ref: './models.schema.json#/$defs/nullable_id' }
-        branch_ids: { type: array, items: { type: string } }
+        branch_ids: { type: array, items: { type: integer } }
       additionalProperties: false
     playlist_patch:
       type: object

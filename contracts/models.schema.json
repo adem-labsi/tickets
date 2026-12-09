@@ -2,20 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bank-queue.local/contracts/models.schema.json",
   "title": "Bank Queue domain models",
-  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
+  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are positive integers. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
   "$defs": {
     "id": {
-      "type": "string",
-      "minLength": 1,
-      "max_length": 64
+      "type": "integer",
+      "minimum": 1,
+      "description": "Database id (positive integer)"
     },
     "nullable_id": {
       "type": [
-        "string",
+        "integer",
         "null"
       ],
-      "minLength": 1,
-      "max_length": 64
+      "minimum": 1,
+      "description": "Database id, or null"
     },
     "timestamp": {
       "type": "string",
@@ -618,7 +618,7 @@
         "username": {
           "type": "string",
           "minLength": 3,
-          "max_length": 64
+          "maxLength": 64
         },
         "display_name": {
           "type": "string",
@@ -1344,7 +1344,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "max_length": 120
+          "maxLength": 120
         },
         "mime_type": {
           "type": "string",
@@ -1550,7 +1550,7 @@
         "key": {
           "type": "string",
           "minLength": 1,
-          "max_length": 128,
+          "maxLength": 128,
           "description": "Stable id the display sends when connecting (e.g. /etc/machine-id + output name). Unknown keys are auto-registered."
         }
       },
@@ -2045,7 +2045,7 @@
         "code": {
           "type": "string",
           "minLength": 1,
-          "max_length": 16
+          "maxLength": 16
         },
         "name": {
           "$ref": "#/$defs/i18n_text"
