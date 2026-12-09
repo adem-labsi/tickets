@@ -18,8 +18,8 @@ func main() {
 	db.Setup()
 	auth.Ensure_admin()
 	media.Setup()
+	settings.Setup() // before events.Start: it hooks into the listener
 	events.Start()
-	settings.Setup()
 	status.Start()
 	queue.Start()
 

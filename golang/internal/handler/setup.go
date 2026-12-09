@@ -213,6 +213,13 @@ func (v *Service_view) save(w http.ResponseWriter, req *http.Request, s db.Servi
 	}
 	if body.Sort_order != nil {
 		s.Sort_order = *body.Sort_order
+	} else if s.ID == 0 { // a new service goes last
+		n, err := db.Service.Next_sort_order()
+		if err != nil {
+			internal_error(w, err)
+			return
+		}
+		s.Sort_order = n
 	}
 	var errs []error
 	if body.Color != nil {
@@ -373,7 +380,7 @@ func (v *Service_view) Reset(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
-	audit(req, "queue.reset", "service", id, nil, map[string]int{"cancelled": n}, b.ID)
+	audit(req, "queue.reset", "service", id, map[string]int{"waiting": n}, nil, b.ID)
 	write_json(w, http.StatusOK, map[string]int{"cancelled": n})
 }
 

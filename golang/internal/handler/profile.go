@@ -78,6 +78,9 @@ func (v *Profile_view) Export(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
+	// By id: an import creates them in this order, so after a reset they get
+	// the same ids again.
+	sort.Slice(p.Assets, func(i, j int) bool { return p.Assets[i].ID < p.Assets[j].ID })
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	pw, _ := z.Create("profile.json")
@@ -107,7 +110,7 @@ func (v *Profile_view) Export(w http.ResponseWriter, req *http.Request) {
 	}
 	audit(req, "profile.export", "profile", 0, nil, nil, 0)
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="client-profile-`+time.Now().Format("20060102")+`.zip"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="client-profile-`+time.Now().Format("2006-01-02")+`.zip"`)
 	w.Write(buf.Bytes())
 }
 
@@ -137,7 +140,7 @@ func (v *Profile_view) Import(w http.ResponseWriter, req *http.Request) {
 	}
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		invalid_field(w, "profile.json", "profile_unreadable", "not a zip")
+		invalid_field(w, "file", "profile_unreadable", "not a zip")
 		return
 	}
 	files := map[string]*zip.File{}

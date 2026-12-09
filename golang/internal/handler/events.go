@@ -19,13 +19,16 @@ const max_display_key = 128
 // keep_alive is how often a comment line is sent so proxies keep a stream open.
 const keep_alive = 25 * time.Second
 
-// start_stream sends the event-stream headers.
+// start_stream sends the event-stream headers and an opening comment.
 func start_stream(w http.ResponseWriter) (*http.ResponseController, error) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// A first line at once: some proxies hold the headers back until the
+	// body starts, and the client would not know the stream is open.
+	fmt.Fprint(w, ": connected\n\n")
 	return rc, rc.Flush()
 }
 
@@ -74,6 +77,8 @@ func (v *Event_view) Stream(w http.ResponseWriter, req *http.Request) {
 	for {
 		select {
 		case <-req.Context().Done():
+			return
+		case <-sub.Dropped():
 			return
 		case <-sub.Wake():
 			for _, name := range sub.Take() {

@@ -61,6 +61,13 @@ func (t *Service_table) save_on(q querier, s Service_table) (*Service_table, err
 		s.ID, s.Code, []byte(s.Name), s.Active, s.Sort_order, s.Color, s.Icon)))
 }
 
+// Next_sort_order is the sort_order that puts a new service last.
+func (t *Service_table) Next_sort_order() (int, error) {
+	var n int
+	err := PG.QueryRow(`SELECT COALESCE(MAX(sort_order) + 1, 0) FROM services WHERE NOT deleted`).Scan(&n)
+	return n, err
+}
+
 // Waiting_count returns how many tickets wait for the service, all branches.
 func (t *Service_table) Waiting_count(id int) (int, error) {
 	return scan_int(PG.QueryRow(`SELECT count(*) FROM tickets WHERE service_id = $1 AND status = 'waiting'`, id))

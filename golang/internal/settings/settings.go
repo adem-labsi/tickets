@@ -20,7 +20,8 @@ type scope_key struct {
 }
 
 var (
-	mu sync.RWMutex
+	reload_mu sync.Mutex
+	mu        sync.RWMutex
 	// values[key][scope] = value
 	values = map[string]map[scope_key]any{}
 	// texts[key][scope][lang] = text
@@ -32,23 +33,22 @@ func Setup() {
 	if err := Reload(); err != nil {
 		log.Fatal("settings: ", err)
 	}
-	sub := events.Subscribe()
-	go func() {
-		for range sub.Wake() {
-			for _, name := range sub.Take() {
-				if name == "settings" || name == "texts" {
-					if err := Reload(); err != nil {
-						log.Println("settings reload:", err)
-					}
-				}
+	events.Before(func(name string) {
+		if name == "settings" || name == "texts" {
+			if err := Reload(); err != nil {
+				log.Println("settings reload:", err)
 			}
 		}
-	}()
+	})
 }
 
 // Reload reads the values again now (after a save, so the answer already
 // has them, without waiting for the event).
 func Reload() error {
+	// One at a time: a reload that read the tables earlier must not
+	// overwrite the values of one that read them later.
+	reload_mu.Lock()
+	defer reload_mu.Unlock()
 	rows, err := db.Setting.All()
 	if err != nil {
 		return err

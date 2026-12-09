@@ -214,45 +214,40 @@ func Check_voice_pack(path, language string) error {
 	}
 	defer rc.Close()
 	var pack struct {
-		Lang  string         `json:"lang"`
-		Clips map[string]any `json:"clips"`
+		Lang  string          `json:"lang"`
+		Clips json.RawMessage `json:"clips"`
 	}
 	if err := json.NewDecoder(io.LimitReader(rc, 1<<20)).Decode(&pack); err != nil {
 		return serializers.Field_error("file", "voice_pack_invalid", "pack.json: "+err.Error())
 	}
 	if pack.Lang != language {
-		return serializers.Field_error("language", "voice_pack_language",
-			fmt.Sprintf("pack.json speaks %q, not %q", pack.Lang, language))
+		return &serializers.Validation_error{Issues: []serializers.Issue{{Path: "language", Code: "voice_pack_language",
+			Message: fmt.Sprintf("pack.json speaks %q, not %q", pack.Lang, language), Params: map[string]any{"expected": language}}}}
 	}
+	// Every audio file name in "clips", in the order pack.json lists them.
 	var missing []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
+	if len(pack.Clips) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(pack.Clips))
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			x, ok := tok.(string)
 			ext := strings.ToLower(filepath.Ext(x))
-			if slices.Contains([]string{".wav", ".ogg", ".mp3", ".opus", ".flac"}, ext) && !files[x] {
+			if ok && slices.Contains([]string{".wav", ".ogg", ".mp3", ".opus", ".flac"}, ext) && !files[x] &&
+				!slices.Contains(missing, x) {
 				missing = append(missing, x)
-			}
-		case map[string]any:
-			for _, e := range x {
-				walk(e)
-			}
-		case []any:
-			for _, e := range x {
-				walk(e)
 			}
 		}
 	}
-	walk(pack.Clips)
 	if len(missing) == 0 {
 		return nil
 	}
-	slices.Sort(missing)
-	missing = slices.Compact(missing)
 	issues := make([]serializers.Issue, len(missing))
 	for i, m := range missing {
 		issues[i] = serializers.Issue{Path: m, Code: "voice_clip_missing", Message: "clip listed in pack.json but not in the zip",
-			Params: map[string]any{"file": m}}
+			Params: map[string]any{"clip": m}}
 	}
 	return &serializers.Validation_error{Issues: issues}
 }

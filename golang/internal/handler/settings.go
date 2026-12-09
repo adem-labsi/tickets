@@ -159,9 +159,10 @@ func (v *Setting_view) Update(w http.ResponseWriter, req *http.Request) {
 		invalid(w, &serializers.Validation_error{Issues: issues})
 		return
 	}
-	before := map[string]any{}
-	for key := range save {
-		before[key] = settings.Get(key, branch_of(body.Scope, scope_id), service_of(body.Scope, scope_id))
+	before, err := stored_settings(body.Scope, scope_id, save)
+	if err != nil {
+		internal_error(w, err)
+		return
 	}
 	if err := db.Setting.Save(nil, body.Scope, scope_id, save, &u.ID); err != nil {
 		internal_error(w, err)
@@ -171,9 +172,10 @@ func (v *Setting_view) Update(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
-	after := map[string]any{}
-	for key := range save {
-		after[key] = settings.Get(key, branch_of(body.Scope, scope_id), service_of(body.Scope, scope_id))
+	after, err := stored_settings(body.Scope, scope_id, save)
+	if err != nil {
+		internal_error(w, err)
+		return
 	}
 	audit(req, "settings.update", body.Scope, scope_id, before, after, branch_of(body.Scope, scope_id))
 	settings_answer(w, body.Scope, scope_id, 0)
@@ -280,9 +282,10 @@ func (v *Text_view) Update(w http.ResponseWriter, req *http.Request) {
 		invalid(w, &serializers.Validation_error{Issues: issues})
 		return
 	}
-	before := map[string]any{}
-	for key := range save {
-		before[key] = settings.Text(key, branch_of(body.Scope, scope_id))
+	before, err := stored_texts(body.Scope, scope_id, save)
+	if err != nil {
+		internal_error(w, err)
+		return
 	}
 	if err := db.Text.Save(nil, body.Scope, scope_id, save, &current_user(req).ID); err != nil {
 		internal_error(w, err)
@@ -292,9 +295,10 @@ func (v *Text_view) Update(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
-	after := map[string]any{}
-	for key := range save {
-		after[key] = settings.Text(key, branch_of(body.Scope, scope_id))
+	after, err := stored_texts(body.Scope, scope_id, save)
+	if err != nil {
+		internal_error(w, err)
+		return
 	}
 	audit(req, "texts.update", body.Scope, scope_id, before, after, branch_of(body.Scope, scope_id))
 	texts_answer(w, body.Scope, scope_id)
@@ -500,4 +504,40 @@ func (v *Asset_view) Delete(w http.ResponseWriter, req *http.Request) {
 	media.Remove(a.File_name)
 	audit(req, "asset.delete", "asset", a.ID, a, nil, 0)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// stored_settings returns the values stored at this scope for the keys of
+// save; a key with no stored value is left out (the audit shows it as added
+// or removed).
+func stored_settings[T any](scope string, scope_id int, save map[string]T) (map[string]any, error) {
+	rows, err := db.Setting.At(scope, scope_id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, r := range rows {
+		if _, ok := save[r.Key]; ok {
+			var v any
+			if err := json.Unmarshal(r.Value, &v); err != nil {
+				return nil, err
+			}
+			out[r.Key] = v
+		}
+	}
+	return out, nil
+}
+
+// stored_texts is stored_settings for UI texts.
+func stored_texts[T any](scope string, scope_id int, save map[string]T) (map[string]any, error) {
+	rows, err := db.Text.At(scope, scope_id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, r := range rows {
+		if _, ok := save[r.Key]; ok {
+			out[r.Key] = r.Value
+		}
+	}
+	return out, nil
 }
