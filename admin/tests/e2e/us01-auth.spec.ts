@@ -33,11 +33,11 @@ test.describe('US1 sign-in and roles', () => {
     expect(await error.textContent()).toBe(wrong_password);
   });
 
-  test('an agent is sent to the counter application', async ({ page }) => {
+  test('an agent is sent to the counter screen', async ({ page }) => {
     await page.goto('login');
     await sign_in_with_form(page, 'agent1');
     await expect(page).toHaveURL(/\/admin\/agent$/);
-    await expect(page.getByTestId('agent-page').locator('a[href="/guichet/"]')).toBeVisible();
+    await expect(page.getByTestId('guichet-title')).toHaveText('Guichet 1');
     await expect(menu(page)).toHaveCount(0);
     await page.goto('live');
     await expect(page).toHaveURL(/\/admin\/agent$/);

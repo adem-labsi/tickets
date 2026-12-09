@@ -196,7 +196,7 @@ export async function sign_in(username: string, password: string): Promise<user>
   const { token, expires_at, user } = await call(api.POST('/auth/login', { body: { username, password } }), { quiet: true });
   set_token(token, expires_at);
   session.user = user;
-  session.branches = user.role === 'agent' ? [] : await load_branches();
+  session.branches = await load_branches(); // agents too: the counter screen follows their branch
   verified_at = Date.now();
   return user;
 }

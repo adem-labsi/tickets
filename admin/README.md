@@ -2,7 +2,9 @@
 
 Web administration of one bank's installation: live view of a branch, branches, services,
 counters and users, settings, the bank's look, customer texts, kiosk screens and printed
-ticket, voice packs, TV screens and ads, statistics, audit log, client profile.
+ticket, voice packs, TV screens and ads, statistics, audit log, client profile. Agents get
+the counter screen (`/agent`): open, pause or close their counter, call the next customer or
+one from the queue, call again, start, finish, mark absent, transfer.
 
 SvelteKit 2 + Svelte 5, built as a static single-page app and served by nginx at `/admin/`.
 No Node at runtime, nothing loaded from the internet. It talks only to the API described in
@@ -87,13 +89,13 @@ and the dashboard against the Go API once it exists.
 
 ## Last full run
 
-2026-12-08, all 12 user stories, against the mock (quickstart.md):
+2026-12-09, all 12 user stories and the counter screen, against the Go API (demo data):
 
 | Check | Result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
-| `npm test` | 398 tests passed (39 files), offline build check included |
-| `npm run test:e2e` | 74 passed (12 story specs, role matrix for 5 roles) |
+| `npm test` | 382 tests passed (38 files), offline build check included |
+| `npm run test:e2e` | 80 passed (12 story specs, counter screen, role matrix for 5 roles) |
 | `npm run build:check` | built; first page's JS 83 kB gzip of 300 kB |
 | nginx snippet (Debian 13 nginx) | `/admin` → 301; deep links → `index.html`; hashed files cached a year, the rest `no-cache`; missing file 404 |
 | ISO install step (`main.sh`, Debian 13 container) | 115 files in `/usr/share/bank-queue/admin/`, all world-readable; snippet installed |
