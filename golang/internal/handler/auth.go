@@ -6,9 +6,11 @@ import (
 
 	"ticket/internal/auth"
 	"ticket/internal/db"
+	"ticket/internal/shared"
 )
 
-// Login checks the credentials and creates a session.
+// Login checks the credentials and creates a 12 h session. 401
+// invalid_credentials; 429 too_many_attempts after 10 failures in 5 min.
 // POST /auth/login {username, password} -> {token, expires_at, user}
 func (v *Auth_view) Login(w http.ResponseWriter, req *http.Request) {
 	var body struct {
@@ -19,7 +21,11 @@ func (v *Auth_view) Login(w http.ResponseWriter, req *http.Request) {
 		invalid(w, err)
 		return
 	}
-
+	address := shared.Client_ip(req)
+	if auth.Blocked(body.Username, address) {
+		write_error(w, http.StatusTooManyRequests, code_too_many_attempts, "too many failed logins, try again in a few minutes", nil)
+		return
+	}
 	u, hash, err := db.User.With_hash(body.Username)
 	if err != nil {
 		internal_error(w, err)
@@ -29,9 +35,11 @@ func (v *Auth_view) Login(w http.ResponseWriter, req *http.Request) {
 		auth.Check_password(body.Password, auth.Dummy_hash) // same timing as a wrong password
 	}
 	if u == nil || !auth.Check_password(body.Password, hash) || !u.Active {
-		write_error(w, http.StatusUnauthorized, code_unauthorized, "wrong username or password", nil)
+		auth.Failed(body.Username, address)
+		write_error(w, http.StatusUnauthorized, code_invalid_credentials, "wrong username or password", nil)
 		return
 	}
+	auth.Succeeded(body.Username, address)
 
 	token := auth.New_token()
 	expires := time.Now().Add(auth.Session_ttl)
@@ -39,7 +47,12 @@ func (v *Auth_view) Login(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
-
+	if err := db.User.Logged_in(u.ID); err != nil {
+		internal_error(w, err)
+		return
+	}
+	now := time.Now()
+	u.Last_login_at = &now
 	write_json(w, http.StatusOK, struct {
 		Token      string         `json:"token"`
 		Expires_at time.Time      `json:"expires_at"`

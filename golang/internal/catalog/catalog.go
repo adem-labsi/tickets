@@ -67,10 +67,23 @@ type Setting struct {
 
 // Text is one UI text definition.
 type Text struct {
-	Key        string            `json:"key"`
-	Audience   []string          `json:"audience"`
-	Max_length int               `json:"max_length"`
-	Default    map[string]string `json:"default"`
+	Key         string            `json:"key"`
+	Audience    []string          `json:"audience"`
+	Max_length  int               `json:"max_length"`
+	Default     map[string]string `json:"default"`
+	Description string            `json:"description,omitempty"`
+}
+
+// Settings_version and Texts_version are the catalogs' "version".
+var Settings_version, Texts_version int
+
+// Edit_role is the lowest role that may change the setting (absent in the
+// catalog = bank_admin).
+func (s *Setting) Edit_role_or_default() string {
+	if s.Edit_role == "" {
+		return "bank_admin"
+	}
+	return s.Edit_role
 }
 
 var (
@@ -103,6 +116,7 @@ func Snake_key(key string) string {
 
 func init() {
 	var raw struct {
+		Version  int `json:"version"`
 		Settings []struct {
 			Setting
 			Asset_kinds    []string    `json:"assetKinds"`
@@ -130,8 +144,10 @@ func init() {
 	for i := range Settings {
 		setting_by_key[Settings[i].Key] = &Settings[i]
 	}
+	Settings_version = raw.Version
 
 	var raw_texts struct {
+		Version int `json:"version"`
 		Strings []struct {
 			Text
 			Max_length int `json:"maxLength"`
@@ -149,6 +165,7 @@ func init() {
 	for i := range Texts {
 		text_by_key[Texts[i].Key] = &Texts[i]
 	}
+	Texts_version = raw_texts.Version
 }
 
 // Setting_by_key returns the definition, or nil.
@@ -198,6 +215,10 @@ func Validate_setting(s *Setting, path string, value any, assets Asset_lookup) [
 			is := issue(path, "out_of_range", "must be between %d and %d", deref(s.Min), deref(s.Max))
 			is.Params = map[string]any{"min": deref(s.Min), "max": deref(s.Max)}
 			return []serializers.Issue{is}
+		}
+	case "number":
+		if _, ok := value.(float64); !ok {
+			return []serializers.Issue{issue(path, "invalid_type", "must be a number")}
 		}
 	case "boolean":
 		if _, ok := value.(bool); !ok {
@@ -389,6 +410,63 @@ func validate_holidays(path string, value any) []serializers.Issue {
 			if k != "date" && k != "label" {
 				issues = append(issues, issue(p+"."+k, "unknown_key", "unknown field"))
 			}
+		}
+	}
+	return issues
+}
+
+var placeholder_re = regexp.MustCompile(`\{(\w+)\}`)
+
+func placeholders(s string) []string {
+	var out []string
+	for _, m := range placeholder_re.FindAllStringSubmatch(s, -1) {
+		out = append(out, m[1])
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Validate_text checks a text override (contract I18nTextPartial): known
+// languages, not empty, at most max_length characters, the same
+// {placeholders} as the default, and no Arabic for printed texts (ticket.*).
+func Validate_text(t *Text, path string, value any) []serializers.Issue {
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return []serializers.Issue{issue(path, "invalid_type", "must be an object {fr?, en?, ar?}")}
+	}
+	var issues []serializers.Issue
+	langs := make([]string, 0, len(obj))
+	for lang := range obj {
+		langs = append(langs, lang)
+	}
+	slices.Sort(langs)
+	want := placeholders(t.Default["fr"])
+	for _, lang := range langs {
+		p := path + "." + lang
+		if !slices.Contains(Languages, lang) || (lang == "ar" && strings.HasPrefix(t.Key, "ticket.")) {
+			issues = append(issues, issue(p, "language_not_allowed", "language not allowed for this text"))
+			continue
+		}
+		str, ok := obj[lang].(string)
+		if !ok {
+			issues = append(issues, issue(p, "invalid_type", "must be a string"))
+			continue
+		}
+		if strings.TrimSpace(str) == "" {
+			is := issue(p, "too_short", "can't be empty")
+			is.Params = map[string]any{"min": 1}
+			issues = append(issues, is)
+			continue
+		}
+		if len([]rune(str)) > t.Max_length {
+			is := issue(p, "too_long", "max length %d", t.Max_length)
+			is.Params = map[string]any{"max": t.Max_length, "max_length": t.Max_length}
+			issues = append(issues, is)
+		}
+		if got := placeholders(str); !slices.Equal(got, want) {
+			is := issue(p, "placeholders_mismatch", "must use the placeholders %v", want)
+			is.Params = map[string]any{"expected": want}
+			issues = append(issues, is)
 		}
 	}
 	return issues
