@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect, login_as, open_live, test, api_of } from './fixtures';
 import { VOICE_PACKS } from './fixtures/voice-packs';
 
-const section = (page: Page, lang: string) => page.locator(`[data-testid=voice-lang][data-lang=${lang}]`);
+const section = (page: Page, lang: string) => page.locator(`[data-testid=voice-lang][data-lang="${lang}"]`);
 
 async function upload(page: Page, lang: string, name: string, buffer: Buffer): Promise<void> {
   await section(page, lang).locator('input[name=voice-file]').setInputFiles({ name, mimeType: 'application/zip', buffer });
@@ -34,9 +34,9 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('US9 voice', () => {
   test('admin uploads, listens, uses and removes a French voice; a TV follows', async ({ page }) => {
-    const tv = await open_live('display', 'br_central', { display_key: 'tv-us09-central' });
+    const tv = await open_live('display', 1, { display_key: 'tv-us09-central' });
     try {
-      await login_as(page, 'admin', 'voice?branch=br_central');
+      await login_as(page, 'admin', 'voice?branch=1');
       await expect(page.locator('h1')).toHaveText('Voix');
       for (const lang of ['ar', 'fr', 'en']) await expect(section(page, lang).getByTestId('voice-active')).toContainText('Voix livrée avec la TV');
 
@@ -74,19 +74,19 @@ test.describe('US9 voice', () => {
       // Use it: the TV is told, and the page says it is in use.
       expect(await global_voice(page, 'fr')).toBeNull();
       await pack.getByTestId('voice-use').click();
-      await tv.until((l) => typeof l.settings['announcement.voice_pack.fr'] === 'string', 2000);
+      await tv.until((l) => typeof l.settings['announcement.voice_pack.fr'] === 'number', 2000);
       await expect(fr.getByTestId('voice-active')).toContainText('voix-banque.zip');
       await expect(pack.getByTestId('voice-in-use')).toBeVisible();
       await expect(pack.getByTestId('voice-use')).toHaveCount(0);
       const id = await global_voice(page, 'fr');
-      expect(id).toEqual(expect.any(String));
+      expect(id).toEqual(expect.any(Number));
 
       // A pack in use cannot be deleted from the library: it says where it is used.
-      await page.goto('branding/library?branch=br_central');
+      await page.goto('branding/library?branch=1');
       await expect(page.locator('[data-testid=asset]', { hasText: 'voix-banque.zip' }).getByTestId('asset-refs')).toContainText('Voix (français)');
 
       // AS4: remove → the setting is null again, the TV is told, the built-in voice applies.
-      await page.goto('voice?branch=br_central');
+      await page.goto('voice?branch=1');
       await section(page, 'fr').getByTestId('voice-remove').click();
       await tv.until((l) => l.settings['announcement.voice_pack.fr'] === null, 2000);
       await expect(section(page, 'fr').getByTestId('voice-active')).toContainText('Voix livrée avec la TV');
@@ -102,7 +102,7 @@ test.describe('US9 voice', () => {
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.play = () => Promise.resolve();
     });
-    await login_as(page, 'admin', 'voice?branch=br_central');
+    await login_as(page, 'admin', 'voice?branch=1');
     await upload(page, 'fr', 'voix-banque.zip', VOICE_PACKS.valid_fr());
     const pack = section(page, 'fr').locator('[data-testid=voice-pack]', { hasText: 'voix-banque.zip' });
     await pack.getByTestId('voice-play').click();

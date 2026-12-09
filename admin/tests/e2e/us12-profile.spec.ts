@@ -46,7 +46,7 @@ async function choose(page: Page, file: { name: string; buffer: Buffer }): Promi
 test.describe('US12 client profile', () => {
   test('export, reset, import with a preview, confirm: the bank is the same again', async ({ page }) => {
     // A bank prepared by the vendor.
-    const loaded = await fetch(`${MOCK}/_mock/profile/bankA`, { method: 'POST' });
+    const loaded = await fetch(`${MOCK}/_test/profile/bankA`, { method: 'POST' });
     expect(loaded.ok).toBeTruthy();
     const source = await configuration();
     expect(source.settings['brand.name']).toMatchObject({ fr: 'Banque Démo A' });
@@ -91,7 +91,7 @@ test.describe('US12 client profile', () => {
     expect(await brand_name()).toEqual(fresh);
 
     // AS3: confirm applies it, and connected screens hear about it.
-    const tv = await open_live('display', 'br_central', { display_key: 'tv-us12-central' });
+    const tv = await open_live('display', 1, { display_key: 'tv-us12-central' });
     try {
       await tv.live();
       tv.mark();
@@ -145,14 +145,14 @@ test.describe('US12 client profile', () => {
       texts: { 'no.such.text': { fr: 'x' } },
       services: [],
       assets: [
-        { id: 'ast_gone', kind: 'icon', name: 'gone.png', mime_type: 'image/png', size_bytes: 3, sha256: '0'.repeat(64), language: null, url: '/assets/ast_gone/file', created_at: new Date().toISOString() },
+        { id: 999, kind: 'icon', name: 'gone.png', mime_type: 'image/png', size_bytes: 3, sha256: '0'.repeat(64), language: null, url: '/assets/999/file', created_at: new Date().toISOString() },
       ],
     };
     await open_profile(page, 'super');
     await choose(page, { name: 'wrong.zip', buffer: zip([['profile.json', JSON.stringify(profile)]]) });
     await expect(import_block(page)).toHaveAttribute('data-state', 'failed');
     const paths = await page.getByTestId('profile-problem').evaluateAll((els) => els.map((e) => e.getAttribute('data-path')));
-    expect(paths).toEqual(expect.arrayContaining(['settings.theme.primary', 'settings.no.such.setting', 'texts.no.such.text', 'assets.ast_gone']));
+    expect(paths).toEqual(expect.arrayContaining(['settings.theme.primary', 'settings.no.such.setting', 'texts.no.such.text', 'assets.999']));
     await expect(page.getByTestId('profile-error')).toContainText(`${paths.length} problèmes`);
     await expect(page.getByTestId('profile-error').locator('h3')).toHaveText(['Réglages', 'Textes', 'Fichiers']);
     expect(await configuration()).toEqual(before);

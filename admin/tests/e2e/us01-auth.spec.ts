@@ -11,7 +11,7 @@ test.describe('US1 sign-in and roles', () => {
       await page.goto('login');
       const started = Date.now();
       await sign_in_with_form(page, username);
-      await expect(page).toHaveURL(/\/admin\/live\?branch=br_/);
+      await expect(page).toHaveURL(/\/admin\/live\?branch=\d+/);
       await expect(page.getByTestId('branch-name')).not.toBeEmpty();
       expect(Date.now() - started).toBeLessThan(2000); // US1 AS1
       const expected = menu_for(USERS[username].role).map((r) => r.path);
@@ -45,21 +45,21 @@ test.describe('US1 sign-in and roles', () => {
 
   test('a manager of one branch has no branch choice; an admin chooses among all', async ({ page }) => {
     await login_as(page, 'manager');
-    await expect(page).toHaveURL(/branch=br_central/);
+    await expect(page).toHaveURL(/branch=1/);
     await expect(page.locator('select[name=branch]')).toHaveCount(0);
 
     await page.context().clearCookies();
     await login_as(page, 'admin');
     const select = page.locator('select[name=branch]');
     await expect(select.locator('option')).toHaveCount(2);
-    await select.selectOption('br_east');
-    await expect(page).toHaveURL(/branch=br_east/);
+    await select.selectOption('2');
+    await expect(page).toHaveURL(/branch=2/);
     await expect(page.getByTestId('branch-name')).toHaveText('Agence Est');
 
     // A page of the whole bank opened directly keeps the last branch in the selector.
     await page.goto('profile');
     await expect(page.locator('h1')).toHaveText('Profil client');
-    await expect(select).toHaveValue('br_east');
+    await expect(select).toHaveValue('2');
   });
 
   test('the interface switches between French, English and Arabic (RTL)', async ({ page }) => {
@@ -98,7 +98,7 @@ test.describe('US1 sign-in and roles', () => {
   });
 
   test('after the session is lost, a click goes to sign-in, then back to the same page', async ({ page }) => {
-    await login_as(page, 'admin', 'live?branch=br_east');
+    await login_as(page, 'admin', 'live?branch=2');
     await expect(page.getByTestId('branch-name')).toHaveText('Agence Est');
     // Let the page finish its own reads first: a read that meets the reset sends it to sign-in
     // by itself, before the click this test is about.
@@ -108,7 +108,7 @@ test.describe('US1 sign-in and roles', () => {
     await page.locator('nav [data-route="/stats"]').click();
     await expect(page).toHaveURL(/\/admin\/login\?next=/);
     await sign_in_with_form(page, 'admin');
-    await expect(page).toHaveURL(/\/admin\/stats\?branch=br_east$/);
+    await expect(page).toHaveURL(/\/admin\/stats\?branch=2$/);
   });
 
   test('sign-out ends the session', async ({ page }) => {

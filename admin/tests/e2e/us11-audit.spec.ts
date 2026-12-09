@@ -25,7 +25,7 @@ const actions = (page: Page) => page.getByTestId('audit-action');
 const rows = (page: Page) => page.getByTestId('audit-list').locator('tbody tr');
 
 async function open_audit(page: Page, user: string): Promise<void> {
-  await login_as(page, user, 'audit?branch=br_central');
+  await login_as(page, user, 'audit?branch=1');
   await expect(page.locator('h1')).toHaveText('Journal');
   await expect(page.getByTestId('audit-list')).toBeVisible();
 }
@@ -45,9 +45,9 @@ test.describe('US11 audit', () => {
     const admin = await as('admin');
     await admin('PATCH', '/settings', { scope: 'global', values: { [GRACE]: 25 } });
     await admin('PATCH', '/settings', { scope: 'global', values: { [GRACE]: 30 } });
-    await admin('POST', '/tickets', { branch_id: 'br_central', service_id: 'svc_cash' });
-    await admin('POST', '/tickets', { branch_id: 'br_central', service_id: 'svc_cash' });
-    const { cancelled } = await admin('POST', '/services/svc_cash/reset?branch_id=br_central');
+    await admin('POST', '/tickets', { branch_id: 1, service_id: 1 });
+    await admin('POST', '/tickets', { branch_id: 1, service_id: 1 });
+    const { cancelled } = await admin('POST', '/services/1/reset?branch_id=1');
     expect(cancelled).toBeGreaterThanOrEqual(2);
 
     await open_audit(page, 'admin');
@@ -91,14 +91,14 @@ test.describe('US11 audit', () => {
     const admin = await as('admin');
     const manager = await as('manager');
     await admin('PATCH', '/settings', { scope: 'global', values: { [GRACE]: 20 } });
-    await manager('POST', '/services/svc_cash/reset?branch_id=br_central');
-    await admin('POST', '/services/svc_cash/reset?branch_id=br_east');
+    await manager('POST', '/services/1/reset?branch_id=1');
+    await admin('POST', '/services/1/reset?branch_id=2');
 
     await open_audit(page, 'admin');
     await expect(actions(page).nth(2)).toBeVisible();
 
     // AS2: user.
-    await filter(page, { user: 'usr_manager' });
+    await filter(page, { user: '3' });
     await expect(actions(page)).toHaveCount(1);
     await expect(rows(page).getByTestId('audit-user')).toHaveText('manager');
 
@@ -109,7 +109,7 @@ test.describe('US11 audit', () => {
     await expect(rows(page).getByTestId('audit-branch')).toHaveText(['Agence Est', 'Agence Centrale']);
 
     // Branch.
-    await filter(page, { branch: 'br_east' });
+    await filter(page, { branch: '2' });
     await expect(actions(page)).toHaveCount(1);
     await expect(rows(page).getByTestId('audit-branch')).toHaveText('Agence Est');
 
@@ -152,9 +152,9 @@ test.describe('US11 audit', () => {
   test('a branch manager sees only the entries of their branches', async ({ page }) => {
     const admin = await as('admin');
     await admin('PATCH', '/settings', { scope: 'global', values: { [GRACE]: 22 } });
-    await admin('POST', '/services/svc_cash/reset?branch_id=br_central');
-    await admin('POST', '/services/svc_cash/reset?branch_id=br_east');
-    await admin('PATCH', '/settings', { scope: 'branch', scope_id: 'br_east', values: { [GRACE]: 12 } });
+    await admin('POST', '/services/1/reset?branch_id=1');
+    await admin('POST', '/services/1/reset?branch_id=2');
+    await admin('PATCH', '/settings', { scope: 'branch', scope_id: 2, values: { [GRACE]: 12 } });
 
     await open_audit(page, 'manager2');
     await expect(actions(page)).toHaveCount(2);
@@ -166,6 +166,6 @@ test.describe('US11 audit', () => {
     await expect(page.getByTestId('audit-filters').locator('select[name=user] option')).toHaveText(['Tous les utilisateurs', 'admin']);
 
     await rows(page).nth(1).getByTestId('audit-open').click();
-    await expect(page.getByTestId('audit-detail')).toContainText('svc_cash');
+    await expect(page.getByTestId('audit-detail')).toContainText('1');
   });
 });

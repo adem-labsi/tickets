@@ -19,16 +19,16 @@ async function blocks_shown(page: Page): Promise<string[]> {
   return page.getByTestId('ticket-preview').locator('[data-block]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block') ?? ''));
 }
 
-async function effective(page: Page, branch_id: string): Promise<Record<string, unknown>> {
+async function effective(page: Page, branch_id: number): Promise<Record<string, unknown>> {
   const r = await api_of(page).get(`/settings?scope=branch&scope_id=${branch_id}`);
   return ((await r.json()) as { effective: Record<string, unknown> }).effective;
 }
 
 test.describe('US7 kiosk and ticket', () => {
   test('large buttons show the real services; a kiosk receives the layout', async ({ page }) => {
-    const kiosk = await open_live('kiosk', 'br_central');
+    const kiosk = await open_live('kiosk', 1);
     try {
-      await login_as(page, 'admin', 'kiosk?branch=br_central');
+      await login_as(page, 'admin', 'kiosk?branch=1');
       await expect(page.getByTestId('settings-form')).toBeVisible();
       const preview = page.getByTestId('kiosk-preview');
       await expect(preview).toHaveAttribute('data-template', 'grid');
@@ -59,14 +59,14 @@ test.describe('US7 kiosk and ticket', () => {
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
       const live = await kiosk.until((l) => l.settings['kiosk.template'] === 'largeButtons');
       expect(live.settings).toMatchObject({ 'kiosk.template': 'largeButtons', 'kiosk.idle_screen': 'services' });
-      expect(await effective(page, 'br_central')).toMatchObject({ 'kiosk.template': 'largeButtons', 'kiosk.idle_screen': 'services' });
+      expect(await effective(page, 1)).toMatchObject({ 'kiosk.template': 'largeButtons', 'kiosk.idle_screen': 'services' });
     } finally {
       kiosk.close();
     }
   });
 
   test('one kiosk language: no language choice', async ({ page }) => {
-    await login_as(page, 'admin', 'kiosk?branch=br_central');
+    await login_as(page, 'admin', 'kiosk?branch=1');
     const langs = page.locator('[data-setting="kiosk.languages"]');
     await expect(page.getByTestId('kiosk-lang-choice')).toBeVisible();
     await langs.locator('[data-value=ar] [data-testid=enumlist-remove]').click();
@@ -78,9 +78,9 @@ test.describe('US7 kiosk and ticket', () => {
   });
 
   test('ticket blocks follow at 58 and 80 mm, never in Arabic', async ({ page }) => {
-    const kiosk = await open_live('kiosk', 'br_central');
+    const kiosk = await open_live('kiosk', 1);
     try {
-      await login_as(page, 'admin', 'ticket?branch=br_central');
+      await login_as(page, 'admin', 'ticket?branch=1');
       await expect(page.getByTestId('settings-form')).toBeVisible();
       const preview = page.getByTestId('ticket-preview');
       const field = page.locator('[data-setting="ticket.fields"]');
@@ -107,7 +107,7 @@ test.describe('US7 kiosk and ticket', () => {
       }
 
       // Never Arabic, though the kiosk offers Arabic; both printed languages show.
-      const kiosk_langs = (await effective(page, 'br_central'))['kiosk.languages'];
+      const kiosk_langs = (await effective(page, 1))['kiosk.languages'];
       expect(kiosk_langs).toContain('ar');
       await page.locator('[data-setting="ticket.languages"] [data-testid=enumlist-add][data-value=en]').click();
       await expect(preview.locator('[lang=en]').first()).toBeVisible();
@@ -124,14 +124,14 @@ test.describe('US7 kiosk and ticket', () => {
   });
 
   test('an unknown QR variable is refused with the allowed ones', async ({ page }) => {
-    await login_as(page, 'admin', 'ticket?branch=br_central');
+    await login_as(page, 'admin', 'ticket?branch=1');
     const row = page.locator('[data-setting="ticket.qr_content"]');
     await row.locator('input[name="ticket.qr_content"]').fill('{foo}');
     await expect(row.getByRole('alert')).toContainText('{foo}');
     for (const v of ['{ticketId}', '{number}', '{branchCode}', '{serviceCode}', '{issuedAt}']) await expect(row.getByRole('alert')).toContainText(v);
     await page.getByTestId('settings-save').click();
     await expect(row.getByTestId('setting-edited')).toBeVisible();
-    expect((await effective(page, 'br_central'))['ticket.qr_content']).toBe('{ticketId}');
+    expect((await effective(page, 1))['ticket.qr_content']).toBe('{ticketId}');
 
     // The server says the same.
     const r = await api_of(page).patch('/settings', { data: { scope: 'global', scope_id: null, values: { 'ticket.qr_content': '{foo}' } } });
@@ -147,11 +147,11 @@ test.describe('US7 kiosk and ticket', () => {
     await expect(page.getByTestId('ticket-qr-text')).toHaveText(/^Q-[A-Z]045$/);
     await page.getByTestId('settings-save').click();
     await expect(page.getByTestId('setting-edited')).toHaveCount(0);
-    expect((await effective(page, 'br_central'))['ticket.qr_content']).toBe('Q-{number}');
+    expect((await effective(page, 1))['ticket.qr_content']).toBe('Q-{number}');
   });
 
   test('the printed logo is read only for a bank admin, the rest editable', async ({ page }) => {
-    await login_as(page, 'admin', 'ticket?branch=br_central');
+    await login_as(page, 'admin', 'ticket?branch=1');
     await expect(page.getByTestId('settings-form')).toBeVisible();
     await expect(page.locator('select[name="ticket.logo"]')).toBeDisabled();
     await expect(page.locator('[data-setting="ticket.logo"]')).toContainText('🔒');
@@ -160,7 +160,7 @@ test.describe('US7 kiosk and ticket', () => {
     }
     await expect(page.getByTestId('settings-save')).toBeVisible();
 
-    await login_as(page, 'super', 'ticket?branch=br_central');
+    await login_as(page, 'super', 'ticket?branch=1');
     await expect(page.locator('select[name="ticket.logo"]')).toBeEnabled();
   });
 });

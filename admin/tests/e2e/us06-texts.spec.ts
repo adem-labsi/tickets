@@ -8,11 +8,11 @@ import { bearer, expect, login_as, MOCK, open_live, test, api_of } from './fixtu
 
 type effective = Record<string, Record<string, string>>;
 const text = (page: Page, key: string) => page.locator(`[data-text="${key}"]`);
-const lang = (page: Page, key: string, l: string) => text(page, key).locator(`tr[data-lang=${l}]`);
+const lang = (page: Page, key: string, l: string) => text(page, key).locator(`tr[data-lang="${l}"]`);
 const input = (page: Page, key: string, l: string) => page.locator(`[name="${key}.${l}"]`);
 const source = (page: Page, key: string, l: string) => lang(page, key, l).getByTestId('text-source');
 
-async function open(page: Page, user: string, query = 'branch=br_central'): Promise<void> {
+async function open(page: Page, user: string, query = 'branch=1'): Promise<void> {
   await login_as(page, user, `texts?${query}`);
   await expect(page.getByTestId('texts-form')).toBeVisible();
 }
@@ -23,14 +23,14 @@ async function save(page: Page): Promise<void> {
   await expect(page.getByTestId('texts-save')).toBeDisabled();
 }
 
-async function effective(page: Page, branch_id: string): Promise<effective> {
+async function effective(page: Page, branch_id: number): Promise<effective> {
   const r = await api_of(page).get(`/texts?scope=branch&scope_id=${branch_id}`);
   expect(r.ok()).toBeTruthy();
   return (await r.json()).effective;
 }
 
-async function stored(page: Page, scope: string, scope_id?: string): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams({ scope, ...(scope_id && { scope_id }) });
+async function stored(page: Page, scope: string, scope_id?: number): Promise<Record<string, unknown>> {
+  const q = new URLSearchParams({ scope, ...(scope_id && { scope_id: String(scope_id) }) });
   const { values } = (await (await api_of(page).get(`/texts?${q}`)).json()) as { values: { key: string; value: unknown }[] };
   return Object.fromEntries(values.map((v) => [v.key, v.value]));
 }
@@ -38,8 +38,8 @@ async function stored(page: Page, scope: string, scope_id?: string): Promise<Rec
 test.describe('US6 customer texts', () => {
   test('bank wording, Arabic for one branch, both branches compared, TV updated, reset', async ({ page }) => {
     const KEY = 'tv.now_serving';
-    const central = await open_live('display', 'br_central', { display_key: 'tv-us06-central' });
-    const east = await open_live('display', 'br_east', { display_key: 'tv-us06-east' });
+    const central = await open_live('display', 1, { display_key: 'tv-us06-central' });
+    const east = await open_live('display', 2, { display_key: 'tv-us06-east' });
     try {
       await open(page, 'admin');
       await expect(page.locator('h1')).toHaveText('Textes clients');
@@ -74,15 +74,15 @@ test.describe('US6 customer texts', () => {
       await central.until((l) => l.texts[KEY]?.ar === 'دورك', 2000);
 
       // Effective texts of both branches.
-      expect((await effective(page, 'br_central'))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'دورك' });
-      expect((await effective(page, 'br_east'))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
+      expect((await effective(page, 1))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'دورك' });
+      expect((await effective(page, 2))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
 
       // Reset: the level above applies again.
       await lang(page, KEY, 'ar').getByTestId('text-reset-lang').click();
       await expect(source(page, KEY, 'ar')).toHaveAttribute('data-source', 'default');
       await expect(lang(page, KEY, 'ar').getByTestId('text-current')).toHaveText('النداء الحالي');
       await save(page);
-      expect(await stored(page, 'branch', 'br_central')).toEqual({});
+      expect(await stored(page, 'branch', 1)).toEqual({});
       await page.getByTestId('scope-picker').locator('input[value=global]').check();
       await expect(source(page, KEY, 'fr')).toHaveAttribute('data-source', 'global');
       await text(page, KEY).getByTestId('text-reset').click();

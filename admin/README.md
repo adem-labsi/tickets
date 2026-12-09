@@ -38,9 +38,11 @@ npm test           # Vitest unit tests, including the offline build check (build
 npm run test:e2e   # Playwright: one spec per user story + the role matrix
 ```
 
-The e2e run needs the Go API on :8080 (`dev/go-api.sh up`) and starts the dev server on
-:5173. The specs were written against the mock's seed data (users `super`, `manager`…,
-`_mock/reset`); until they are moved to the Go API's data they fail where they rely on it.
+The e2e run needs the Go API on :8080 with `BQ_DEV_ENDPOINTS=1` (`dev/go-api.sh up` sets it)
+and starts the dev server on :5173. Before each test, `POST /_test/reset` empties the
+database and loads the demo data (`golang/internal/handler/dev.go`): branches 1 Centrale and
+2 Est, services 1-4 (A-D), users `super`, `admin`, `manager`, `manager2`, `viewer`,
+`agent1`-`agent7`, password `demo`. Never set `BQ_DEV_ENDPOINTS` on an installed system.
 
 First time only: `npx playwright install chromium`.
 

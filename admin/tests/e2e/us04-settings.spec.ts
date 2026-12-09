@@ -11,8 +11,8 @@ const source = (page: Page, key: string) => row(page, key).getByTestId('setting-
 const input = (page: Page, key: string) => page.locator(`[name="${key}"]`);
 
 /** Stored values at one level, read as the bank admin would (the mock needs a session). */
-async function stored(page: Page, scope: string, scope_id?: string): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams({ scope, ...(scope_id && { scope_id }) });
+async function stored(page: Page, scope: string, scope_id?: number): Promise<Record<string, unknown>> {
+  const q = new URLSearchParams({ scope, ...(scope_id && { scope_id: String(scope_id) }) });
   const r = await api_of(page).get(`/settings?${q}`);
   expect(r.ok()).toBeTruthy();
   const { values } = (await r.json()) as { values: { key: string; value: unknown }[] };
@@ -20,7 +20,7 @@ async function stored(page: Page, scope: string, scope_id?: string): Promise<Rec
 }
 
 /** Open a settings group and wait for its form. */
-async function open_group(page: Page, user: string, group: string, query = 'branch=br_central'): Promise<void> {
+async function open_group(page: Page, user: string, group: string, query = 'branch=1'): Promise<void> {
   await login_as(page, user, `settings/${group}?${query}`);
   await expect(page.getByTestId('settings-form')).toBeVisible();
 }
@@ -32,7 +32,7 @@ async function save(page: Page): Promise<void> {
 }
 
 async function pick_scope(page: Page, scope: 'global' | 'branch'): Promise<void> {
-  await page.getByTestId('scope-picker').locator(`input[value=${scope}]`).check();
+  await page.getByTestId('scope-picker').locator(`input[value="${scope}"]`).check();
   await expect(page).toHaveURL(scope === 'global' ? /settings\/missed_call\?branch=[a-z_]+$/ : /scope=branch/);
   await expect(page.getByTestId('settings-form')).toBeVisible();
 }
@@ -63,18 +63,18 @@ test.describe('US4 settings', () => {
     await save(page);
     await expect(source(page, GRACE)).toHaveAttribute('data-source', 'branch');
     await expect(source(page, GRACE)).toHaveText('Agence');
-    expect((await stored(page, 'branch', 'br_central'))[GRACE]).toBe(40);
+    expect((await stored(page, 'branch', 1))[GRACE]).toBe(40);
 
     // Est still has the bank's value; the level stays "branch" when switching branch.
-    await page.locator('select[name=branch]').selectOption('br_east');
-    await expect(page).toHaveURL(/branch=br_east/);
+    await page.locator('select[name=branch]').selectOption('2');
+    await expect(page).toHaveURL(/branch=2/);
     await expect(page).toHaveURL(/scope=branch/);
     await expect(input(page, GRACE)).toHaveValue('25');
     await expect(source(page, GRACE)).toHaveAttribute('data-source', 'global');
     await expect(source(page, GRACE)).toHaveText('Banque');
 
     // Back to Centrale: use the bank's value.
-    await page.locator('select[name=branch]').selectOption('br_central');
+    await page.locator('select[name=branch]').selectOption('1');
     await expect(input(page, GRACE)).toHaveValue('40');
     await row(page, GRACE).getByRole('button', { name: 'Utiliser la valeur de la banque' }).click();
     await expect(input(page, GRACE)).toHaveValue('25');
@@ -82,16 +82,16 @@ test.describe('US4 settings', () => {
     await save(page);
     await expect(input(page, GRACE)).toHaveValue('25');
     await expect(source(page, GRACE)).toHaveAttribute('data-source', 'global');
-    expect(GRACE in (await stored(page, 'branch', 'br_central'))).toBe(false);
+    expect(GRACE in (await stored(page, 'branch', 1))).toBe(false);
   });
 
   test('a service overrides its branch', async ({ page }) => {
-    await open_group(page, 'admin', 'missed_call', 'branch=br_central&scope=service&service=svc_cash');
-    await expect(page.getByTestId('scope-picker').locator('select[name=scope-service]')).toHaveValue('svc_cash');
+    await open_group(page, 'admin', 'missed_call', 'branch=1&scope=service&service=1');
+    await expect(page.getByTestId('scope-picker').locator('select[name=scope-service]')).toHaveValue('1');
     await input(page, GRACE).fill('5');
     await save(page);
     await expect(source(page, GRACE)).toHaveAttribute('data-source', 'service');
-    expect((await stored(page, 'service', 'svc_cash'))[GRACE]).toBe(5);
+    expect((await stored(page, 'service', 1))[GRACE]).toBe(5);
     // "Use the branch's value" at service level.
     await expect(row(page, GRACE).getByRole('button', { name: 'Utiliser la valeur de l’agence' })).toBeVisible();
   });
@@ -125,7 +125,7 @@ test.describe('US4 settings', () => {
     await expect(row(page, 'display.layout')).toBeVisible();
     await expect(row(page, 'display.primary_color')).toHaveCount(0);
     await expect(row(page, 'display.accent_color')).toHaveCount(0);
-    await page.goto('settings?branch=br_central');
+    await page.goto('settings?branch=1');
     await expect(page.locator('[data-group=display]')).toBeVisible();
     await expect(page.locator('[data-group=display]')).not.toContainText('Couleur principale');
   });
@@ -144,7 +144,7 @@ test.describe('US4 settings', () => {
 
   for (const user of ['manager', 'viewer']) {
     test(`${user} reads settings but cannot change them`, async ({ page }) => {
-      await open_group(page, user, 'missed_call', 'branch=br_central&scope=branch');
+      await open_group(page, user, 'missed_call', 'branch=1&scope=branch');
       await expect(page.getByTestId('settings-readonly')).toBeVisible();
       await expect(input(page, 'missed_call.policy')).toBeDisabled();
       await expect(input(page, GRACE)).toBeDisabled();

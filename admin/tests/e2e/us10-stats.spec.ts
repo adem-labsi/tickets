@@ -13,8 +13,8 @@ async function server_now(page: Page): Promise<number> {
 }
 
 /** The server's own figures for a period, to compare with the page. */
-async function summary(page: Page, period: { from: string; to: string }, branch_id?: string) {
-  const params = new URLSearchParams({ ...period_bounds(period, TZ), ...(branch_id ? { branch_id } : {}) });
+async function summary(page: Page, period: { from: string; to: string }, branch_id?: number) {
+  const params = new URLSearchParams({ ...period_bounds(period, TZ), ...(branch_id ? { branch_id: String(branch_id) } : {}) });
   return (await api_of(page).get(`/stats/summary?${params}`)).json();
 }
 
@@ -28,11 +28,11 @@ async function download(page: Page, format: 'xlsx' | 'csv') {
 test('a manager measures their branch, without per-agent figures', async ({ page }) => {
   await login_as(page, 'manager');
   const period = preset_period('last7', await server_now(page), TZ);
-  const expected = await summary(page, period, 'br_central');
+  const expected = await summary(page, period, 1);
   expect(expected.issued).toBeGreaterThan(0);
 
   const started = Date.now();
-  await page.goto('stats?branch=br_central');
+  await page.goto('stats?branch=1');
   const issued = page.locator('[data-testid=stats-summary] [data-figure=issued]');
   await expect(issued).toHaveAttribute('data-value', String(expected.issued), { timeout: 3000 });
   expect(Date.now() - started).toBeLessThan(3000); // US10 AS1
@@ -52,7 +52,7 @@ test('a manager measures their branch, without per-agent figures', async ({ page
   const by = page.locator('select[name=by]');
   const offered = await by.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   expect(offered).toEqual(['service', 'counter', 'hourOfDay']);
-  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key=svc_cash]')).toBeVisible();
+  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key="1"]')).toBeVisible();
   await by.selectOption('hourOfDay');
   await expect(page.locator('[data-testid=stats-breakdown] tr[data-key="09"]')).toBeVisible();
 
@@ -71,11 +71,11 @@ test('a manager measures their branch, without per-agent figures', async ({ page
 test('a bank admin sees all branches, by branch and by agent', async ({ page }) => {
   await login_as(page, 'admin');
   const period = preset_period('last7', await server_now(page), TZ);
-  const central = await summary(page, period, 'br_central');
+  const central = await summary(page, period, 1);
   const all = await summary(page, period);
   expect(all.issued).toBeGreaterThan(central.issued);
 
-  await page.goto('stats?branch=br_central');
+  await page.goto('stats?branch=1');
   const issued = page.locator('[data-testid=stats-summary] [data-figure=issued]');
   await expect(issued).toHaveAttribute('data-value', String(central.issued));
 
@@ -85,8 +85,8 @@ test('a bank admin sees all branches, by branch and by agent', async ({ page }) 
   await expect(issued).toHaveAttribute('data-value', String(all.issued));
   const by = page.locator('select[name=by]');
   await expect(by).toHaveValue('branch');
-  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key=br_central]')).toBeVisible();
-  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key=br_east]')).toBeVisible();
+  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key="1"]')).toBeVisible();
+  await expect(page.locator('[data-testid=stats-breakdown] tr[data-key="2"]')).toBeVisible();
 
   await by.selectOption('agent');
   await expect(page.locator('[data-testid=stats-breakdown] tbody tr').first()).toBeVisible();
@@ -109,7 +109,7 @@ test('a bank admin sees all branches, by branch and by agent', async ({ page }) 
 test('a period without tickets says there is no data', async ({ page }) => {
   await login_as(page, 'manager');
   const day = add_days(preset_period('today', await server_now(page), TZ).from, -60);
-  await page.goto('stats?branch=br_central');
+  await page.goto('stats?branch=1');
   await expect(page.locator('[data-figure=issued]')).toBeVisible();
 
   await page.locator('input[name=from]').fill(day);

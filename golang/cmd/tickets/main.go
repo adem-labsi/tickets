@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"ticket/internal/auth"
 	"ticket/internal/db"
@@ -127,6 +128,14 @@ func main() {
 	http.HandleFunc("GET /stats/breakdown", staff(handler.Stats.Breakdown))
 	http.HandleFunc("GET /stats/export", staff(handler.Stats.Export))
 	http.HandleFunc("GET /audit", manager(handler.Audit.List))
+
+	// Development only (dashboard e2e tests): never set on an installed system.
+	if os.Getenv("BQ_DEV_ENDPOINTS") == "1" {
+		log.Println("WARNING: BQ_DEV_ENDPOINTS=1, the /_test/ endpoints can empty the database")
+		http.HandleFunc("POST /_test/reset", handler.Dev.Reset)
+		http.HandleFunc("POST /_test/drop-streams", handler.Dev.Drop_streams)
+		http.HandleFunc("POST /_test/profile/{name}", handler.Dev.Profile)
+	}
 
 	log.Println("Server is running on http://localhost:8080")
 	log.Fatal(http.ListenAndServe(":8080", nil))

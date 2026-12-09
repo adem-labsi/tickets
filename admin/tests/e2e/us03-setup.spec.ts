@@ -3,18 +3,18 @@
 // acceptance scenarios: taken code, delete refused (waiting tickets, open counter), reorder,
 // roles a bank admin may give, no delete of one's own account.
 import type { Locator, Page } from '@playwright/test';
-import { expect, login_as, MOCK, open_live, test } from './fixtures';
+import { bearer, expect, login_as, MOCK, open_live, test } from './fixtures';
 
-const CENTRAL = 'br_central';
+const CENTRAL = 1;
 
-type api_service = { id: string; code: string; sort_order: number; active: boolean; name: { fr: string } };
+type api_service = { id: number; code: string; sort_order: number; active: boolean; name: { fr: string } };
 
 async function services(): Promise<api_service[]> {
-  const r = await fetch(`${MOCK}/services`);
+  const r = await fetch(`${MOCK}/services`, { headers: await bearer('admin') }); // a device sees active services only
   return ((await r.json()) as { items: api_service[] }).items;
 }
 
-async function issue(service_id: string): Promise<void> {
+async function issue(service_id: number): Promise<void> {
   const r = await fetch(`${MOCK}/tickets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch_id: CENTRAL, service_id }) });
   expect(r.status).toBe(201);
 }
@@ -69,7 +69,7 @@ test.describe('US3 bank structure', () => {
     await s.locator('input[name=color]').fill('#00897B');
     await s.getByTestId('form-submit').click();
     await expect(s).toBeHidden();
-    await expect(page.getByTestId('sortable-item').last()).toHaveAttribute('data-key', /^svc_/);
+    await expect(page.getByTestId('sortable-item').last()).toHaveAttribute('data-key', /^\d+$/);
     await expect(page.getByTestId('service-row').last()).toHaveAttribute('data-code', 'E');
     const created = (await services()).find((x) => x.code === 'E')!;
     expect(created.name).toEqual({ fr: 'Change de devises', en: 'Currency exchange', ar: 'صرف العملات' });
@@ -98,7 +98,7 @@ test.describe('US3 bank structure', () => {
     await page.getByTestId('setup-new').click();
     const c = form(page, 'counter-form');
     await expect(c.locator('input[name=number]')).toHaveValue('6');
-    await c.locator(`input[name=service_ids][value=${created.id}]`).check();
+    await c.locator(`input[name=service_ids][value="${created.id}"]`).check();
     await c.getByTestId('form-submit').click();
     await expect(c).toBeHidden();
     const counter_row = table_row(page, 'Guichet 6');
@@ -112,7 +112,7 @@ test.describe('US3 bank structure', () => {
     await u.locator('input[name=username]').fill('agent9');
     await u.locator('input[name=password]').fill('secret-123');
     await expect(u.locator('select[name=role]')).toHaveValue('agent');
-    await expect(u.locator(`input[name=branch_ids][value=${CENTRAL}]`)).toBeChecked();
+    await expect(u.locator(`input[name=branch_ids][value="${CENTRAL}"]`)).toBeChecked();
     await u.locator('select[name=counter_id]').selectOption({ label: 'Agence Centrale · Guichet 6' });
     await u.getByTestId('form-submit').click();
     await expect(u).toBeHidden();
@@ -123,7 +123,7 @@ test.describe('US3 bank structure', () => {
     expect(login.status).toBe(200);
     const { user: me } = await login.json();
     expect(me).toMatchObject({ role: 'agent', branch_ids: [CENTRAL] });
-    expect(me.counter_id).toMatch(/^ctr_/);
+    expect(me.counter_id).toEqual(expect.any(Number));
   });
 
   test('a code already in use is refused on the field and nothing is saved', async ({ page }) => {
@@ -141,7 +141,7 @@ test.describe('US3 bank structure', () => {
   });
 
   test('a service with waiting customers is not deleted; deactivating it is offered', async ({ page }) => {
-    await issue('svc_cash');
+    await issue(1);
     await open_setup(page, 'services');
     await page.locator('[data-testid=service-row][data-code=A]').getByTestId('delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
@@ -150,7 +150,7 @@ test.describe('US3 bank structure', () => {
     await offer.getByRole('button', { name: 'Désactiver' }).click();
     await expect(offer).toBeHidden();
     await expect(page.locator('[data-testid=service-row][data-code=A]')).toContainText('Désactivé');
-    const cash = (await services()).find((x) => x.id === 'svc_cash')!;
+    const cash = (await services()).find((x) => x.id === 1)!;
     expect(cash.active).toBe(false);
   });
 
@@ -212,8 +212,8 @@ test.describe('US3 bank structure', () => {
     const u = form(page, 'user-form');
     const counters = () => u.locator('select[name=counter_id] option').allTextContents();
     expect(await counters()).not.toContain('Agence Est · Guichet 1');
-    await u.locator('input[name=branch_ids][value=br_east]').check();
-    await u.locator('input[name=branch_ids][value=br_central]').uncheck();
+    await u.locator('input[name=branch_ids][value="2"]').check();
+    await u.locator('input[name=branch_ids][value="1"]').uncheck();
     expect(await counters()).toEqual(['Aucun', 'Agence Est · Guichet 1', 'Agence Est · Guichet 2']);
     await expect(u.locator('select[name=counter_id]')).toHaveValue('');
   });

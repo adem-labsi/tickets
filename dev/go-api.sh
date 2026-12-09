@@ -9,6 +9,9 @@
 #   dev/go-api.sh reset      stop and delete the database volume too
 #
 # First admin: admin / admin1234 (ADMIN_USERNAME / ADMIN_PASSWORD to change).
+# The dev-only /_test/ endpoints are on (BQ_DEV_ENDPOINTS=1): the dashboard
+# e2e tests reset the database to the demo data before each test (users
+# super, admin, manager, manager2, viewer, agent1-7, password "demo").
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 NET=bq-go
@@ -43,6 +46,7 @@ up)
         -v "$SRC:/src:ro" -v bq-go-mod:/go/pkg/mod -v bq-go-build:/root/.cache/go-build -v bq-go-media:/media \
         -e DATABASE_URL="postgres://jiro:jiro@$PG:5432/tickets?sslmode=disable" \
         -e ADMIN_USERNAME="$ADMIN_USERNAME" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" -e MEDIA_DIR=/media \
+        -e BQ_DEV_ENDPOINTS=1 \
         -w /src "$GO_IMAGE" go run ./cmd/tickets > /dev/null
     echo -n "building and starting"
     for _ in $(seq 600); do
@@ -54,5 +58,5 @@ up)
 logs) docker logs -f "$API" ;;
 down) down ;;
 reset) down; docker volume rm bq-go-pgdata > /dev/null 2>&1 || true ;;
-*) sed -n '2,11p' "$0"; exit 1 ;;
+*) sed -n '2,14p' "$0"; exit 1 ;;
 esac

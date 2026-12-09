@@ -1,27 +1,28 @@
-// Shared e2e helpers (research R19). The mock is reset before every test; `/_mock/*` is used
+// Shared e2e helpers (research R19). The Go API is reset before every test; `/_test/*` is used
 // only here, never by the app (FR-039).
 import { test as base, expect, type APIResponse, type Page } from '@playwright/test';
 
-/** The mock serves the API at its root, as the Go API does (contracts/README.md §2). */
-export const MOCK = 'http://localhost:8080';
+/** The Go API, started with BQ_DEV_ENDPOINTS=1 for the /_test/ endpoints (golang/internal/handler/dev.go). */
+export const MOCK = process.env.BQ_API_URL ?? 'http://localhost:8080';
 export const PASSWORD = 'demo';
 /** Where the app keeps its Bearer token (src/lib/auth/token.ts). */
 export const TOKEN_KEY = 'bq.admin.token';
 
-/** Seeded users (contracts/mock-server/src/seed.mjs). */
+/** Seeded users (golang/internal/handler/dev.go): branch 1 central, 2 east. */
 export const USERS = {
-  super: { role: 'superadmin', branches: ['br_central', 'br_east'] },
-  admin: { role: 'bank_admin', branches: ['br_central', 'br_east'] },
-  manager: { role: 'branch_manager', branches: ['br_central'] },
-  manager2: { role: 'branch_manager', branches: ['br_east'] },
-  viewer: { role: 'viewer', branches: ['br_central'] },
-  agent1: { role: 'agent', branches: ['br_central'] },
+  super: { role: 'superadmin', branches: [1, 2] },
+  admin: { role: 'bank_admin', branches: [1, 2] },
+  manager: { role: 'branch_manager', branches: [1] },
+  manager2: { role: 'branch_manager', branches: [2] },
+  viewer: { role: 'viewer', branches: [1] },
+  agent1: { role: 'agent', branches: [1] },
 } as const;
 export type username = keyof typeof USERS;
 
+/** Empty the database and load the demo data (POST /_test/reset). */
 export async function reset_mock(): Promise<void> {
-  const res = await fetch(`${MOCK}/_mock/reset`, { method: 'POST' });
-  if (!res.ok) throw new Error(`mock reset failed: ${res.status}`);
+  const res = await fetch(`${MOCK}/_test/reset`, { method: 'POST' });
+  if (!res.ok) throw new Error(`reset failed: ${res.status} (is the Go API running with BQ_DEV_ENDPOINTS=1?)`);
 }
 
 /** POST /auth/login against the mock: the Bearer token and its expiry. */
@@ -104,9 +105,9 @@ export interface live_client {
  * A device or dashboard against the mock as the Go API clients work: GET /events (a display
  * streams with ?monitor=<display_key>, which keeps it online) and GET /live read on demand.
  */
-export async function open_live(client: 'display' | 'kiosk' | 'dashboard', branch_id = 'br_central', extra: { display_key?: string; as?: string } = {}): Promise<live_client> {
+export async function open_live(client: 'display' | 'kiosk' | 'dashboard', branch_id = 1, extra: { display_key?: string; as?: string } = {}): Promise<live_client> {
   const headers: Record<string, string> = extra.as ? await bearer(extra.as) : { 'x-device-name': 'e2e', 'x-app-version': '0.0.1' };
-  const q = new URLSearchParams({ client, branch_id, ...(extra.display_key && { display_key: extra.display_key }) });
+  const q = new URLSearchParams({ client, branch_id: String(branch_id), ...(extra.display_key && { display_key: extra.display_key }) });
   const ac = new AbortController();
   const res = await fetch(`${MOCK}/events${extra.display_key ? `?monitor=${encodeURIComponent(extra.display_key)}` : ''}`, { headers, signal: ac.signal });
   expect(res.status).toBe(200);
@@ -146,8 +147,11 @@ export async function open_live(client: 'display' | 'kiosk' | 'dashboard', branc
     async until(match, timeout_ms = 3000) {
       const deadline = Date.now() + timeout_ms;
       for (;;) {
+        const seen = events.length;
         const l = await c.live();
         if (match(l)) return l;
+        // An event that came during the read may be about a change the read missed: read again.
+        if (events.length > seen) continue;
         const left = deadline - Date.now();
         if (left <= 0 || !(await next_event(left))) throw new Error(`/live never matched within ${timeout_ms} ms (events: ${events.join(', ')})`);
       }

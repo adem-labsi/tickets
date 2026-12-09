@@ -10,7 +10,7 @@ import { expect, login_as, open_live, test, api_of } from './fixtures';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 interface display_json {
-  id: string;
+  id: number;
   key: string;
   name: string;
   is_new: boolean;
@@ -19,7 +19,7 @@ interface display_json {
 }
 
 async function displays(page: Page): Promise<display_json[]> {
-  const r = await api_of(page).get('/displays?branch_id=br_central');
+  const r = await api_of(page).get('/displays?branch_id=1');
   return ((await r.json()) as { items: display_json[] }).items;
 }
 
@@ -29,16 +29,16 @@ async function display_by_key(page: Page, key: string): Promise<display_json> {
   return found!;
 }
 
-const row = (page: Page, display_id: string) => page.locator('tr', { has: page.locator(`[data-display="${display_id}"]`) });
+const row = (page: Page, display_id: number) => page.locator('tr', { has: page.locator(`[data-display="${display_id}"]`) });
 const playlist_row = (page: Page, name: string) => page.locator('tr', { has: page.locator('[data-playlist]', { hasText: name }) });
 
 test.describe('US8 displays, ads and playlists', () => {
   test('a new TV is listed as new, named, identified, and goes offline', async ({ page }) => {
-    await login_as(page, 'manager', 'displays?branch=br_central');
-    await expect(row(page, 'dsp_hall')).toBeVisible();
+    await login_as(page, 'manager', 'displays?branch=1');
+    await expect(row(page, 1)).toBeVisible();
 
     // The TV connects while the page is open: the page learns about it without a reload.
-    const tv = await open_live('display', 'br_central', { display_key: 'tv-us08-new' });
+    const tv = await open_live('display', 1, { display_key: 'tv-us08-new' });
     try {
       const { id } = await display_by_key(page, 'tv-us08-new');
       const r = row(page, id);
@@ -69,16 +69,16 @@ test.describe('US8 displays, ads and playlists', () => {
       await expect(r.getByTestId('display-no-commands')).toBeVisible();
       await expect(r.locator('[data-command]')).toHaveCount(0);
       // A TV that was never connected offers no command either.
-      await expect(row(page, 'dsp_floor1').locator('[data-command]')).toHaveCount(0);
+      await expect(row(page, 2).locator('[data-command]')).toHaveCount(0);
     } finally {
       tv.close();
     }
   });
 
   test('an image ad in a weekday-morning playlist reaches the TV; no duration is refused', async ({ page }) => {
-    const tv = await open_live('display', 'br_central', { display_key: 'tv-us08-ads' });
+    const tv = await open_live('display', 1, { display_key: 'tv-us08-ads' });
     try {
-      await login_as(page, 'manager', 'ads?branch=br_central');
+      await login_as(page, 'manager', 'ads?branch=1');
       await page.locator('input[name=ad-file]').setInputFiles({ name: 'promo.png', mimeType: 'image/png', buffer: PNG });
       const ad = page.locator('[data-testid=ad]', { hasText: 'promo' });
       await expect(ad).toBeVisible();
@@ -112,14 +112,14 @@ test.describe('US8 displays, ads and playlists', () => {
       await expect(pl.getByTestId('playlist-items')).toContainText('promo');
       await expect(pl.getByTestId('playlist-items')).toContainText('poids 3');
       await expect(pl.getByTestId('playlist-items')).toContainText('lun., mar., mer., jeu., ven. · 08:00–12:00');
-      const { items: lists } = (await (await api_of(page).get('/playlists?branch_id=br_central')).json()) as { items: { id: string; name: string; items: unknown[] }[] };
+      const { items: lists } = (await (await api_of(page).get('/playlists?branch_id=1')).json()) as { items: { id: string; name: string; items: unknown[] }[] };
       const matin = lists.find((p) => p.name === 'Matin')!;
       expect(matin.items).toEqual([
-        { ad_id: expect.any(String), duration_sec: 8, weight: 3, schedule: { start_date: null, end_date: null, days_of_week: [1, 2, 3, 4, 5], start_time: '08:00', end_time: '12:00' } },
+        { ad_id: expect.any(Number), duration_sec: 8, weight: 3, schedule: { start_date: null, end_date: null, days_of_week: [1, 2, 3, 4, 5], start_time: '08:00', end_time: '12:00' } },
       ]);
       // The server refuses an image without duration too.
       const ad_id = (matin.items[0] as { ad_id: string }).ad_id;
-      const refused = await api_of(page).post('/playlists', { data: { branch_id: 'br_central', name: 'X', items: [{ ad_id, duration_sec: null, weight: 1, schedule: null }] } });
+      const refused = await api_of(page).post('/playlists', { data: { branch_id: 1, name: 'X', items: [{ ad_id, duration_sec: null, weight: 1, schedule: null }] } });
       expect(refused.status()).toBe(400);
       expect(JSON.stringify(await refused.json())).toContain('duration_required');
 
@@ -149,7 +149,7 @@ test.describe('US8 displays, ads and playlists', () => {
   });
 
   test('a used ad and an assigned playlist cannot be deleted; the reason is shown', async ({ page }) => {
-    await login_as(page, 'manager', 'ads?branch=br_central');
+    await login_as(page, 'manager', 'ads?branch=1');
     const blue = page.locator('[data-testid=ad]', { hasText: 'Placeholder bleu' });
     await expect(blue.getByTestId('ad-used')).toContainText('Par défaut');
     await blue.getByTestId('ad-delete').click();
@@ -158,7 +158,7 @@ test.describe('US8 displays, ads and playlists', () => {
     await page.keyboard.press('Escape');
     await expect(blue).toBeVisible();
 
-    await page.goto('playlists?branch=br_central');
+    await page.goto('playlists?branch=1');
     await playlist_row(page, 'Par défaut').getByTestId('delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
     const alert = page.getByRole('dialog').getByRole('alert');
@@ -170,13 +170,13 @@ test.describe('US8 displays, ads and playlists', () => {
   });
 
   test('a "calls only" layout for one TV leaves the others on the branch layout', async ({ page }) => {
-    const hall = await open_live('display', 'br_central', { display_key: 'dev-display-hall' });
-    const other = await open_live('display', 'br_central', { display_key: 'tv-us08-other' });
+    const hall = await open_live('display', 1, { display_key: 'dev-display-hall' });
+    const other = await open_live('display', 1, { display_key: 'tv-us08-other' });
     try {
-      await login_as(page, 'manager', 'displays?branch=br_central');
-      const branch_layout = ((await (await api_of(page).get('/settings?scope=branch&scope_id=br_central')).json()) as { effective: Record<string, unknown> }).effective['display.layout'];
+      await login_as(page, 'manager', 'displays?branch=1');
+      const branch_layout = ((await (await api_of(page).get('/settings?scope=branch&scope_id=1')).json()) as { effective: Record<string, unknown> }).effective['display.layout'];
       expect(branch_layout).not.toBe('callsOnly');
-      const r = row(page, 'dsp_hall');
+      const r = row(page, 1);
       await expect(r.getByTestId('display-same')).toBeVisible();
 
       await r.getByTestId('edit').click();
@@ -193,7 +193,7 @@ test.describe('US8 displays, ads and playlists', () => {
       await hall.until((l) => l.settings['display.layout'] === 'callsOnly');
       expect((await other.live()).settings['display.layout']).toBe(branch_layout);
       const all = await displays(page);
-      expect(all.find((d) => d.id === 'dsp_hall')!.layout_overrides).toEqual({ 'display.layout': 'callsOnly' });
+      expect(all.find((d) => d.id === 1)!.layout_overrides).toEqual({ 'display.layout': 'callsOnly' });
       expect(all.find((d) => d.key === 'tv-us08-other')!.layout_overrides).toEqual({});
 
       // Back to the branch value: the override goes away.
@@ -203,7 +203,7 @@ test.describe('US8 displays, ads and playlists', () => {
       await form.getByTestId('form-submit').click();
       await expect(form).toBeHidden();
       await expect(r.getByTestId('display-same')).toBeVisible();
-      expect((await displays(page)).find((d) => d.id === 'dsp_hall')!.layout_overrides).toEqual({});
+      expect((await displays(page)).find((d) => d.id === 1)!.layout_overrides).toEqual({});
     } finally {
       hall.close();
       other.close();
