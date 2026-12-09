@@ -150,8 +150,10 @@ for (const username of ['viewer', 'manager', 'admin', 'super'] as Username[]) {
     });
     const { number } = await res.json();
     await page.goto('live?branch=br_central');
-    await expect(page.getByTestId('ticket-number').getByText(number, { exact: true })).toBeVisible();
-    await expect(page.getByTestId('cancel-ticket'), `${role} cancel`).toHaveCount(can(role, 'ticket.cancel') ? 1 : 0);
+    // The simulator keeps adding tickets, so look only at the row of the one made here.
+    const ownRow = page.locator('tr', { has: page.getByTestId('ticket-number').getByText(number, { exact: true }) });
+    await expect(ownRow).toBeVisible();
+    await expect(ownRow.getByTestId('cancel-ticket'), `${role} cancel`).toHaveCount(can(role, 'ticket.cancel') ? 1 : 0);
     await expect(page.getByTestId('reset-queue').first(), `${role} reset`).toHaveCount(can(role, 'queue.reset') ? 1 : 0);
   });
 }
