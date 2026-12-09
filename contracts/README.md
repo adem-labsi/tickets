@@ -146,7 +146,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 
 **Qt TV display:**
 - Keep the last `/live` answer as the local model; read it again after each event and after a reconnect.
-- **Announcements:** each `recent_calls` entry not seen yet (by `ticket_id` + `called_at`) is a call; put them into a FIFO, oldest first, and play them one at a time, never overlapping. The first read after start only marks entries as seen. Test with `npm run burst`.
+- **Announcements:** each `recent_calls` entry not seen yet (by `ticket_id` + `called_at`) is a call; put them into a FIFO, oldest first, and play them one at a time, never overlapping. The first read after start only marks entries as seen.
 - **Layout:** read `display.layout`. For `display.recent_calls_mode = perService`, show `queues[].last_call` (one row per service).
 - **Ads:**
   - Download each `ad.url` to disk, keyed by `ad.sha256`, and verify the hash. Downloads support `ETag`/`304` and `Range`.
@@ -164,19 +164,20 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 
 ## 8. What the Go backend must match
 
-- [ ] Every endpoint in `openapi.yaml`, with the same error `code`s
-- [ ] Live updates: `/events` names every table a call changed; `/live` with audience filtering, display auto-registration and commands delivered once; displays online while their `?monitor=` stream is open; keep-alive every 25 s
-- [ ] What `go-api-mismatches.md` lists as still different
-- [ ] Policy behaviour from sections 3–5
-- [ ] `dev/go-api-check.py` reports every route and behaviour (the mock server and its tests were removed; the Go API is the reference now)
+- [x] Every endpoint in `openapi.yaml`, with the same error `code`s (2026-12-09)
+- [x] Live updates: `/events` names every table a call changed; `/live` with audience filtering, display auto-registration and commands delivered once; displays online while their `?monitor=` stream is open; keep-alive every 25 s
+- [x] Policy behaviour from sections 3–5
+- [ ] `dev/go-api-check.py` reports every route (78/78) and behaviour; its behaviour checks still expect camelCase and string ids
+- What remains different is in `go-api-mismatches.md`
 
 ## 9. Decisions recorded (2026-12-08)
 
 - **Counter (guichet) UI:** a web page in the SvelteKit SPA, built by the coworker.
 - **Database:** PostgreSQL.
 - **Deployments:** per-branch servers *or* one central server, depending on the bank. Some banks won't share their architecture, so both must work.
-- **API:** REST + Server-Sent Events, JSON. The mock and contract are owned by me. No versioning scheme was decided.
+- **API:** REST + Server-Sent Events, JSON. The contract is owned by rania018; the Go API (jiro) implements it. No versioning scheme was decided.
 - **Changed 2026-12-08, to match the Go API:** no `/api/v1` prefix; Bearer token instead of the `bq_session` cookie; `GET /events` naming the changed table plus `GET /live` instead of the WebSocket (snapshot and event ids). The rest is listed in `go-api-mismatches.md`.
+- **Changed 2026-12-09, to match the Go API:** snake_case for every key, parameter and setting/text key (enum values stay as written); integer ids; the Node mock server removed (the Go API is the reference); `GET /status` and `/status/stream` added.
 - **TV:** connected by HDMI, no auth.
 - **Ticket printing:** never in Arabic.
 - **Clocks:** NTP is disabled.

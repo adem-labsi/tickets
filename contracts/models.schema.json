@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bank-queue.local/contracts/models.schema.json",
   "title": "Bank Queue domain models",
-  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
+  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are positive integers. Keys are snake_case; enum values stay as written. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
   "$defs": {
     "Id": {
       "type": "integer",

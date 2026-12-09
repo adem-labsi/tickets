@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bank Queue API
-  version: 1.1.0-draft
+  version: 1.2.0-draft
   description: |
     REST API of the branch server. Paths have no prefix: they are served at the
     server root. Live updates: `GET /events` (Server-Sent Events) names the
@@ -12,7 +12,11 @@ info:
     successful state-changing call below notifies the tables it touched.
 
     Conventions:
-    - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are opaque strings.
+    - JSON everywhere, UTF-8. Timestamps RFC 3339 UTC. IDs are positive integers.
+    - Names are snake_case: JSON keys, query parameters, setting and text keys
+      (`server_time`, `branch_id`, `missed_call.policy`). Enum values stay as
+      written (`adsLeft`, `restartApp`, `voicePack`).
+    - A body that is not valid JSON gives `400 invalid_json`.
     - Errors: `{ "error": { "code", "message", "details"? } }` with a stable `code`.
       For `400 validation_failed`, `details` lists every invalid field as a
       `ValidationIssue` (`path`, `code`, `params`): UIs point at the field and
@@ -91,7 +95,7 @@ paths:
         while the stream is open (`displays` is notified when that changes).
       security: []
       parameters:
-        - { name: monitor, in: query, description: 'display only: its display_key (1-200 characters)', schema: { type: string } }
+        - { name: monitor, in: query, description: 'display only: its display_key (1-128 characters)', schema: { type: string } }
       responses:
         '200':
           description: Event stream
@@ -129,6 +133,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: '`display_key_taken`: display_key already registered in another branch', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
 
+  /status:
+    get:
+      tags: [system]
+      summary: Local apps up or down, and the connected displays (bank_admin+)
+      description: |
+        The Go API, PostgreSQL and nginx, checked every 2 s, and every open
+        `/events?monitor=` stream. Used by the setup wizard and for support.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Status' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /status/stream:
+    get:
+      tags: [system]
+      summary: Same as /status, as Server-Sent Events (bank_admin+)
+      description: 'An `event: status` with the snapshot as `data` on connect and after every change; `: keep-alive` every 25 s.'
+      responses:
+        '200':
+          description: Event stream
+          content: { text/event-stream: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   # ---------------------------------------------------------------- auth
   /auth/login:
     post:
@@ -157,8 +188,8 @@ paths:
                   token: { type: string }
                   expires_at: { type: string, format: date-time }
                   user: { $ref: './models.schema.json#/$defs/User' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { description: Too many attempts, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '401': { description: '`invalid_credentials`: wrong username or password, or an inactive user', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '429': { description: '`too_many_attempts`: 10 wrong passwords for one username from one address within 5 minutes; try again later', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
   /auth/logout:
     post:
       tags: [auth]
@@ -999,8 +1030,8 @@ paths:
           content:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Ad' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
-        '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '415': { description: '`unsupported_media`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
   /ads/{ad_id}:
     delete:
       tags: [ads]
@@ -1137,8 +1168,8 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/Asset' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
-        '415': { description: unsupported_media, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '415': { description: '`unsupported_media`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
   /assets/{asset_id}:
     parameters: [{ $ref: '#/components/parameters/asset_id' }]
     get:
@@ -1221,7 +1252,7 @@ paths:
             application/json:
               schema: { $ref: './models.schema.json#/$defs/ClientProfileImportResult' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
-        '413': { description: Too large, content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
+        '413': { description: '`too_large`', content: { application/json: { schema: { $ref: './models.schema.json#/$defs/Error' } } } }
 
   # ---------------------------------------------------------------- stats
   /stats/summary:
@@ -1345,6 +1376,31 @@ components:
     cursor: { name: cursor, in: query, schema: { type: string } }
 
   schemas:
+    Status:
+      type: object
+      required: [apps, monitors, started_at, checked_at]
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name: { type: string, description: 'Go API, PostgreSQL or nginx' }
+              status: { type: string, enum: [up, down] }
+              error: { type: string, description: 'Why it is down' }
+        monitors:
+          type: array
+          items:
+            type: object
+            required: [id, name, address, connected_at]
+            properties:
+              id: { type: integer, description: 'Stream number (not a display id)' }
+              name: { type: string, description: 'The display_key of the stream' }
+              address: { type: string }
+              connected_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, description: 'When the API started' }
+        checked_at: { type: string, format: date-time, description: 'Last check of the apps' }
     BranchList:
       type: object
       required: [items]
