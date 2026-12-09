@@ -8,7 +8,7 @@ mock server was removed the same day: the Go API is the reference implementation
 
 | Topic | Decision |
 |---|---|
-| Naming | **snake_case everywhere**: JSON keys (`server_time`, `display_key`, `service_ids`), query parameters, setting and text keys (`missed_call.policy`, `tv.now_serving`). Enum *values* stay as written (`adsLeft`, `restartApp`, `voicePack`). See the naming rule in `CLAUDE.md`. The contract files still use camelCase and must follow. |
+| Naming | **snake_case everywhere**: JSON keys (`server_time`, `display_key`, `service_ids`), query parameters, setting and text keys (`missed_call.policy`, `tv.now_serving`). Enum *values* stay as written (`adsLeft`, `restartApp`, `voicePack`). See the naming rule in `CLAUDE.md`. The contract files and the clients follow it (QR variables such as `{ticketId}` are data too). |
 | Paths | At the root, no `/api/v1` prefix. nginx sends everything outside `/admin/` and `/media/` to Go. |
 | Login | `POST /auth/login` → `{token, expires_at, user}`; `Authorization: Bearer <token>`; 12 h sessions; `POST /auth/logout` → 204; `GET /auth/me`. |
 | Errors | `{"error": {"code", "message", "details"}}`. Every 400 is `validation_failed` with `details` = `[{path, code, message, params?}]`, one per invalid field, codes from `ValidationIssueCode`. Conflict codes used: `queue_empty`, `ticket_not_callable`, `counter_not_open`, `current_ticket_active`, `service_inactive`, `branch_closed` (details `{reason}`), `daily_limit_reached`, `display_offline`, `asset_in_use`, `ad_in_use`, `playlist_in_use`; plus `unauthorized`, `forbidden`, `not_found`, `payload_too_large`, `internal_error`. |
