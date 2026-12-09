@@ -1,26 +1,17 @@
-// Package status reports, in real time, whether the local apps are up and
-// which Monitor Preview screens are connected.
-//
-// GET /status         snapshot as JSON
-// GET /status/stream  SSE: a "status" event with the full snapshot right
-//
-//	away, then again whenever an app goes up/down or a
-//	monitor connects/disconnects
+// Package status tracks, in real time, whether the local apps are up and
+// which displays (Monitor Preview) are connected. The HTTP side is in
+// handler (StatusView).
 package status
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"net"
-	"net/http"
-	"os"
 	"slices"
 	"sync"
 	"time"
 
 	"ticket/internal/db"
-	"ticket/internal/handler"
+	"ticket/internal/shared"
 )
 
 // checkInterval matches the setup wizard's refresh (kRefreshIntervalMs).
@@ -33,15 +24,15 @@ type App struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// Monitor is one connected Monitor Preview (one open /events?monitor=... stream).
+// Monitor is one connected display (one open /events?monitor=<key> stream).
 type Monitor struct {
 	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
+	Name        string    `json:"name"` // the display key
 	Address     string    `json:"address"`
 	ConnectedAt time.Time `json:"connected_at"`
 }
 
-// Snapshot is what /status returns and /status/stream sends.
+// Snapshot is what GET /status returns and /status/stream sends.
 type Snapshot struct {
 	Apps      []App     `json:"apps"`
 	Monitors  []Monitor `json:"monitors"`
@@ -58,15 +49,10 @@ var (
 	subscribers = map[chan struct{}]struct{}{}
 	startedAt   = time.Now()
 
-	nginxAddr = func() string {
-		if v := os.Getenv("NGINX_ADDR"); v != "" {
-			return v
-		}
-		return "127.0.0.1:80"
-	}()
+	nginxAddr = shared.Env("NGINX_ADDR", "127.0.0.1:80")
 )
 
-// changed wakes every stream so it sends a fresh snapshot. Must hold mu.
+// changed wakes every subscriber. Must hold mu.
 func changed() {
 	for ch := range subscribers {
 		select {
@@ -99,8 +85,8 @@ func check() []App {
 	return result
 }
 
-// Start checks the apps every checkInterval in the background and notifies
-// streams only when something changed.
+// Start checks the apps every checkInterval in the background and wakes
+// subscribers only when something changed.
 func Start() {
 	update := func() {
 		result := check()
@@ -120,14 +106,14 @@ func Start() {
 	}()
 }
 
-// MonitorConnected registers a monitor and returns the function to call
-// when it disconnects.
-func MonitorConnected(name, address string) (disconnect func()) {
+// MonitorConnected registers a display stream and returns the function to
+// call when it disconnects.
+func MonitorConnected(key, address string) (disconnect func()) {
 	mu.Lock()
 	defer mu.Unlock()
 	nextID++
 	id := nextID
-	monitors[id] = Monitor{ID: id, Name: name, Address: address, ConnectedAt: time.Now()}
+	monitors[id] = Monitor{ID: id, Name: key, Address: address, ConnectedAt: time.Now()}
 	changed()
 	return func() {
 		mu.Lock()
@@ -137,7 +123,20 @@ func MonitorConnected(name, address string) (disconnect func()) {
 	}
 }
 
-func snapshot() Snapshot {
+// IsOnline reports whether a display with this key has a stream open.
+func IsOnline(key string) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, m := range monitors {
+		if m.Name == key {
+			return true
+		}
+	}
+	return false
+}
+
+// Current returns the current snapshot.
+func Current() Snapshot {
 	mu.Lock()
 	defer mu.Unlock()
 	s := Snapshot{Apps: slices.Clone(apps), Monitors: []Monitor{}, StartedAt: startedAt, CheckedAt: checkedAt}
@@ -148,49 +147,17 @@ func snapshot() Snapshot {
 	return s
 }
 
-// Get returns the current snapshot.
-// GET /status
-func Get(w http.ResponseWriter, r *http.Request) {
-	handler.WriteJSON(w, http.StatusOK, snapshot())
-}
-
-// Stream sends the snapshot now and on every change.
-// GET /status/stream
-func Stream(w http.ResponseWriter, r *http.Request) {
-	rc := http.NewResponseController(w)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-
+// Subscribe returns a channel that receives a value right away and then
+// after every change, and the function to call when done.
+func Subscribe() (<-chan struct{}, func()) {
 	wake := make(chan struct{}, 1)
-	wake <- struct{}{} // send the first snapshot immediately
+	wake <- struct{}{}
 	mu.Lock()
 	subscribers[wake] = struct{}{}
 	mu.Unlock()
-	defer func() {
+	return wake, func() {
 		mu.Lock()
 		delete(subscribers, wake)
 		mu.Unlock()
-	}()
-
-	keepAlive := time.NewTicker(25 * time.Second)
-	defer keepAlive.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-wake:
-			data, err := json.Marshal(snapshot())
-			if err != nil {
-				return
-			}
-			fmt.Fprintf(w, "event: status\ndata: %s\n\n", data)
-		case <-keepAlive.C:
-			fmt.Fprint(w, ": keep-alive\n\n")
-		}
-		if err := rc.Flush(); err != nil {
-			return
-		}
 	}
 }

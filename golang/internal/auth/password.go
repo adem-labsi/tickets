@@ -51,4 +51,4 @@ func CheckPassword(password, encoded string) bool {
 
 // dummyHash is checked when a username doesn't exist, so a login for an
 // unknown user takes as long as one with a wrong password.
-var dummyHash, _ = HashPassword("dummy-password")
+var DummyHash, _ = HashPassword("dummy-password")

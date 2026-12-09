@@ -1,54 +1,90 @@
-// Package events pushes database changes to clients over Server-Sent Events.
-// Postgres triggers NOTIFY with the changed table name; every connected
-// client receives it as an SSE event and refetches what it shows.
+// Package events fans database changes out to the clients of GET /events.
+// Postgres triggers NOTIFY with the changed table name; every subscriber
+// receives it and the client re-reads what it shows. The HTTP stream is in
+// handler (EventView).
 package events
 
 import (
-	"fmt"
 	"log"
-	"net"
-	"net/http"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/lib/pq"
 
 	"ticket/internal/db"
-	"ticket/internal/handler"
-	"ticket/internal/status"
 )
 
-type hub struct {
-	mu      sync.Mutex
-	clients map[chan string]struct{}
+// Names are every event a client may receive (contract
+// events.schema.json#/$defs/EventName). Some name tables this API doesn't
+// have yet; they are only sent after a reconnect, which costs one re-read.
+var Names = []string{
+	"tickets", "counters", "services", "priority_categories", "branches", "users",
+	"settings", "texts", "assets", "displays", "display_commands", "ads", "playlists",
 }
 
-var h = &hub{clients: map[chan string]struct{}{}}
+// Displays is sent when a display comes online or goes offline (its
+// /events?monitor= stream opens or closes): no table changes then.
+const Displays = "displays"
 
-func (h *hub) add() chan string {
-	ch := make(chan string, 16)
-	h.mu.Lock()
-	h.clients[ch] = struct{}{}
-	h.mu.Unlock()
-	return ch
+// Subscription receives events. Names that arrive while the reader is busy
+// are merged (a set), so a slow client is never dropped an event: it gets
+// each changed name once on its next read.
+type Subscription struct {
+	wake    chan struct{}
+	pending map[string]struct{}
 }
 
-func (h *hub) remove(ch chan string) {
-	h.mu.Lock()
-	delete(h.clients, ch)
-	h.mu.Unlock()
+var (
+	mu          sync.Mutex
+	subscribers = map[*Subscription]struct{}{}
+)
+
+// Subscribe returns a new subscription. Call Close when done reading.
+func Subscribe() *Subscription {
+	s := &Subscription{wake: make(chan struct{}, 1), pending: map[string]struct{}{}}
+	mu.Lock()
+	subscribers[s] = struct{}{}
+	mu.Unlock()
+	return s
 }
 
-// broadcast sends to every client; a client too slow to keep up misses the
-// event rather than blocking everyone.
-func (h *hub) broadcast(event string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for ch := range h.clients {
+// Close stops the subscription.
+func (s *Subscription) Close() {
+	mu.Lock()
+	delete(subscribers, s)
+	mu.Unlock()
+}
+
+// Wake receives a value when Take has something to return.
+func (s *Subscription) Wake() <-chan struct{} { return s.wake }
+
+// Take returns the pending names, in Names order, and clears them.
+func (s *Subscription) Take() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	var names []string
+	for _, n := range Names {
+		if _, ok := s.pending[n]; ok {
+			names = append(names, n)
+			delete(s.pending, n)
+		}
+	}
+	for n := range s.pending { // a name outside Names
+		names = append(names, n)
+		delete(s.pending, n)
+	}
+	return names
+}
+
+// Broadcast sends name to every subscriber.
+func Broadcast(name string) {
+	mu.Lock()
+	defer mu.Unlock()
+	for s := range subscribers {
+		s.pending[name] = struct{}{}
 		select {
-		case ch <- event:
-		default:
+		case s.wake <- struct{}{}:
+		default: // already woken
 		}
 	}
 }
@@ -69,65 +105,16 @@ func Start() {
 			case n := <-l.Notify:
 				if n == nil {
 					// Reconnected: notifications may have been missed, so
-					// tell clients to refresh everything.
-					for _, table := range []string{"tickets", "ads", "services"} {
-						h.broadcast(table)
+					// tell clients to re-read everything.
+					for _, name := range Names {
+						Broadcast(name)
 					}
 					continue
 				}
-				h.broadcast(n.Extra)
+				Broadcast(n.Extra)
 			case <-time.After(90 * time.Second):
 				go l.Ping()
 			}
 		}
 	}()
-}
-
-// Stream is the SSE endpoint. Event names are table names ("tickets", "ads",
-// "services"); data is empty. A comment line is sent every 25 s so proxies
-// keep the connection open.
-//
-// A Monitor Preview connects with ?monitor=<name> so it shows up as
-// connected in /status for as long as the stream stays open.
-// GET /events[?monitor=<name>]
-func Stream(w http.ResponseWriter, r *http.Request) {
-	if name := r.URL.Query().Get("monitor"); r.URL.Query().Has("monitor") {
-		name = strings.TrimSpace(name)
-		if name == "" || len(name) > 50 {
-			handler.WriteError(w, http.StatusBadRequest, "monitor: name must be 1-50 characters")
-			return
-		}
-		addr := r.RemoteAddr
-		if host, _, err := net.SplitHostPort(addr); err == nil {
-			addr = host
-		}
-		defer status.MonitorConnected(name, addr)()
-	}
-
-	rc := http.NewResponseController(w)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	if err := rc.Flush(); err != nil {
-		return
-	}
-
-	ch := h.add()
-	defer h.remove(ch)
-	keepAlive := time.NewTicker(25 * time.Second)
-	defer keepAlive.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case event := <-ch:
-			fmt.Fprintf(w, "event: %s\ndata:\n\n", event)
-		case <-keepAlive.C:
-			fmt.Fprint(w, ": keep-alive\n\n")
-		}
-		if err := rc.Flush(); err != nil {
-			return
-		}
-	}
 }

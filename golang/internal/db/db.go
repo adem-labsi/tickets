@@ -1,12 +1,15 @@
-// Package db holds the PostgreSQL connection and schema.
+// Package db holds the PostgreSQL connection, the schema, and one table type
+// per table (UserTable, TicketTable...) whose methods read and write it.
 package db
 
 import (
 	"database/sql"
+	"errors"
 	"log"
-	"os"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
+
+	"ticket/internal/shared"
 )
 
 // defaultDSN is used when DATABASE_URL isn't set, e.g. running outside the container.
@@ -20,9 +23,12 @@ var PG *sql.DB
 var DSN string
 
 // NotifyChannel is the Postgres channel the triggers below notify on. The
-// payload is the name of the table that changed.
+// payload is the event name: the name of the table that changed.
 const NotifyChannel = "changes"
 
+// Triggers are row level: a statement that changes no row sends nothing, so
+// a client re-reading /live never wakes the others for nothing. Postgres
+// merges identical notifications of one transaction into one.
 const schema = `
 CREATE TABLE IF NOT EXISTS users (
 	id            SERIAL PRIMARY KEY,
@@ -62,6 +68,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 	UNIQUE (service_id, issued_on, number)
 );
 CREATE INDEX IF NOT EXISTS tickets_queue_idx ON tickets (service_id, issued_on, status, id);
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS recall_count INT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS ads (
 	id         SERIAL PRIMARY KEY,
@@ -74,6 +81,25 @@ CREATE TABLE IF NOT EXISTS ads (
 	created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS displays (
+	id           SERIAL PRIMARY KEY,
+	key          TEXT NOT NULL UNIQUE,
+	name         TEXT NOT NULL,
+	location     TEXT NOT NULL DEFAULT '',
+	app_version  TEXT NOT NULL DEFAULT '',
+	is_new       BOOLEAN NOT NULL DEFAULT TRUE,
+	last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS display_commands (
+	id         BIGSERIAL PRIMARY KEY,
+	display_id INT NOT NULL REFERENCES displays(id) ON DELETE CASCADE,
+	command    TEXT NOT NULL,
+	args       JSONB NOT NULL DEFAULT '{}',
+	issued_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE OR REPLACE FUNCTION notify_change() RETURNS trigger AS $$
 BEGIN
 	PERFORM pg_notify('` + NotifyChannel + `', TG_TABLE_NAME);
@@ -82,11 +108,29 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE TRIGGER tickets_notify AFTER INSERT OR UPDATE OR DELETE ON tickets
-	FOR EACH STATEMENT EXECUTE FUNCTION notify_change();
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
 CREATE OR REPLACE TRIGGER ads_notify AFTER INSERT OR UPDATE OR DELETE ON ads
-	FOR EACH STATEMENT EXECUTE FUNCTION notify_change();
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
 CREATE OR REPLACE TRIGGER services_notify AFTER INSERT OR UPDATE OR DELETE ON services
-	FOR EACH STATEMENT EXECUTE FUNCTION notify_change();
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
+CREATE OR REPLACE TRIGGER users_notify AFTER INSERT OR UPDATE OR DELETE ON users
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
+
+-- A display's /live read only moves last_seen_at: that must not wake every
+-- client, or each read would cause another one.
+CREATE OR REPLACE TRIGGER displays_notify AFTER INSERT OR DELETE ON displays
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
+CREATE OR REPLACE TRIGGER displays_notify_update AFTER UPDATE ON displays
+	FOR EACH ROW WHEN (
+		OLD.name IS DISTINCT FROM NEW.name OR
+		OLD.location IS DISTINCT FROM NEW.location OR
+		OLD.app_version IS DISTINCT FROM NEW.app_version OR
+		OLD.is_new IS DISTINCT FROM NEW.is_new
+	) EXECUTE FUNCTION notify_change();
+
+-- Delivered commands are deleted; only a new one is news.
+CREATE OR REPLACE TRIGGER display_commands_notify AFTER INSERT ON display_commands
+	FOR EACH ROW EXECUTE FUNCTION notify_change();
 `
 
 // CreateTablesIfNotExist creates the schema on first run. It is safe to run
@@ -99,10 +143,7 @@ func CreateTablesIfNotExist(db *sql.DB) error {
 // Setup connects to PostgreSQL and makes sure the schema exists.
 // It exits the program if the database can't be reached.
 func Setup() {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = defaultDSN
-	}
+	dsn := shared.Env("DATABASE_URL", defaultDSN)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		log.Fatal(err)
@@ -116,4 +157,42 @@ func Setup() {
 
 	PG = db
 	DSN = dsn
+}
+
+// scanner is a *sql.Row or *sql.Rows.
+type scanner interface{ Scan(dest ...any) error }
+
+// queryList runs query and scans every row with scan.
+func queryList[T any](scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := PG.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []T{}
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, v)
+	}
+	return list, rows.Err()
+}
+
+// one returns nil, nil when the row doesn't exist.
+func one[T any](v T, err error) (*T, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// IsUniqueViolation reports whether err is a unique constraint violation.
+func IsUniqueViolation(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == "23505"
 }
