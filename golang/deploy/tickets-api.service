@@ -1,0 +1,25 @@
+[Unit]
+Description=Tickets Go API
+Wants=network-online.target
+After=network-online.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=tickets
+Group=tickets
+EnvironmentFile=/etc/tickets/api.env
+# Runs as root ("+"): creates the Postgres role and database on first start.
+ExecStartPre=+/usr/local/lib/tickets/db-setup.sh
+ExecStart=/usr/local/bin/tickets-api
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/tickets
+
+[Install]
+WantedBy=multi-user.target

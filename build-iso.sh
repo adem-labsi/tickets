@@ -59,6 +59,14 @@ else
     echo "WARNING: admin not built, the installed system has no admin dashboard" >&2
 fi
 
+### Go API: built here, the installed system has no Go toolchain
+mkdir -p isofiles/api
+API_VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+(cd golang && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w -X ticket/internal/shared.Version=$API_VERSION" \
+    -o ../isofiles/api/tickets-api ./cmd/tickets) || exit 1
+cp -v golang/deploy/* isofiles/api/
+
 
 ### Custom packages (not on the DVD) -> isofiles/custom-debs
 
@@ -111,8 +119,8 @@ chmod -w -R isofiles/install.amd/
 chmod +w isofiles/md5sum.txt
 
 # Generate MD5 checksums for all files except md5sum.txt
-find -follow -type f ! -name md5sum.txt -print0 \
-    | xargs -0 md5sum > isofiles/md5sum.txt
+(cd isofiles && find -follow -type f ! -name md5sum.txt -print0 \
+    | xargs -0 md5sum > md5sum.txt)
 
 chmod -w isofiles/md5sum.txt
 
