@@ -1,0 +1,12 @@
+# Build environment for the Qt apps: the same Debian (trixie) and Qt (6.8) as
+# the installed system, so the binaries run there with the packages from
+# custom-debs. Used by build-qt-apps.sh.
+ARG DEBIAN_IMAGE=docker.io/library/debian:13.8
+FROM ${DEBIAN_IMAGE}
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        cmake make g++ \
+        qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
+        qt6-wayland-dev qt6-multimedia-dev \
+ && rm -rf /var/lib/apt/lists/*

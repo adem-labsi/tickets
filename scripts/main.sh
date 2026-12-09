@@ -39,25 +39,16 @@ if ls /cdrom/custom-debs/*.deb >/dev/null 2>&1; then
     rm -rf /target/tmp/debs
 fi
 
-# Build and install the Qt apps from source (build dirs outside the sources:
-# files copied from the CD are read-only):
+# Install the Qt apps, compiled for Debian trixie by build-qt-apps.sh:
 #   ticket-reservation -> /usr/local/bin  (kiosk)
 #   bq-screen-manager  -> /usr/bin + /etc/bank-queue/screen-manager.conf
 #   bq-tv              -> /usr/bin + /etc/bank-queue/tv.conf + /usr/share/bank-queue/tv/voice
-# bq-tv embeds ../contracts/settings.json, so the apps keep their CD layout.
-build_app() { # <dir under /cdrom/apps> <install prefix>
-    in-target sh -c "
-        cmake -S /tmp/apps/$1 -B /tmp/apps-build/$1 -DCMAKE_BUILD_TYPE=Release &&
-        cmake --build /tmp/apps-build/$1 -j\$(nproc) &&
-        cmake --install /tmp/apps-build/$1 --prefix $2
-    " > "/target/var/log/$1-build.log" 2>&1
-}
-if cp -r /cdrom/apps /target/tmp/apps; then
-    chmod -R u+w /target/tmp/apps
-    build_app ticket-reservation /usr/local || rc=1
-    build_app screen-manager /usr || rc=1
-    build_app tv-display /usr || rc=1
-    rm -rf /target/tmp/apps /target/tmp/apps-build
+# GNU tar of the target (the installer's busybox tar lacks --no-overwrite-dir,
+# which keeps the modes of the system's existing directories).
+if cp /cdrom/apps/qt-apps.tar /target/tmp/qt-apps.tar; then
+    in-target tar -xpf /tmp/qt-apps.tar -C / --no-overwrite-dir \
+        > /target/var/log/qt-apps-install.log 2>&1 || rc=1
+    rm -f /target/tmp/qt-apps.tar
 else
     rc=1
 fi

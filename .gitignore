@@ -20,3 +20,7 @@ admin/.svelte-kit/
 admin/src/lib/api/generated/
 admin/test-results/
 admin/playwright-report/
+
+# build-iso.sh / build-qt-apps.sh outputs
+build-cache/
+qt-apps/
