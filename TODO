@@ -54,15 +54,19 @@ TODO:
     [x] Tests: Vitest unit + Playwright e2e per story, role matrix
     [x] Offline build check, bundle budget, nginx snippet, ISO build and install
     [x] snake_case JSON and code (CLAUDE.md naming rule)
-    [] Against the Go API: integer ids, two roles; the e2e specs still use the
-        removed mock's seed data
+    [x] Against the Go API: integer ids; the e2e specs reset the API to its demo data
+        (POST /_test/reset, only with BQ_DEV_ENDPOINTS=1): 80 passed
+    [x] Counter screen for agents (/agent): open/pause/close, call next or from the
+        queue, call again, start, finish, absent, transfer
     [x] nginx site that proxies the API and includes the admin snippet (backend)
     [] Manual checks on the real hardware (see admin/README.md)
 
 [x] Ticket Reservation
     [x] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)
     [x] Service Selection
-    [] Printing
+    [x] Services, waiting counts, texts and languages from the Go API (/live, /events)
+    [x] Printing: ESC/POS to /etc/bank-queue/kiosk.conf printer (logo, ticket.fields, QR, cut)
+    [] Check on the real printer (58/80 mm paper, logo, QR scan)
 
 [] Golang API
     [x] Base setup (net/http server on :8080, Postgres connection, docker-compose for dev)
@@ -171,9 +175,9 @@ TODO:
         [] rania018: clients and dev/go-api-check.py to read snake_case keys and integer ids
 
     [] Integration
-        [] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
-        [] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
-        [] Only the Go API touches the database, every app goes through the API
+        [x] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
+        [x] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
+        [x] Only the Go API touches the database, every app goes through the API
         [x] Qt apps (kiosk, screen manager, TV) compiled in late_command from sources on the CD
         [x] systemd unit + add binary to the ISO
             [x] build-iso.sh builds a static binary into isofiles/api
