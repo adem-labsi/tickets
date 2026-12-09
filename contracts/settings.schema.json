@@ -8,7 +8,7 @@
     "$schema": { "type": "string" },
     "version": { "type": "integer" },
     "description": { "type": "string" },
-    "settings": { "type": "array", "items": { "$ref": "models.schema.json#/$defs/SettingDefinition" } }
+    "settings": { "type": "array", "items": { "$ref": "models.schema.json#/$defs/setting_definition" } }
   },
   "additionalProperties": false
 }
