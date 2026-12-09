@@ -41,7 +41,8 @@ TODO:
 
 [] TV display (tv-display/, specs/001-tv-display)
     [x] Calls, announcements, ads, settings, offline, remote commands
-    [x] Tests: unit (QtTest) + integration against the mock server
+    [x] Tests: unit (QtTest); the integration test against the mock left with the mock
+    [] Read snake_case keys from the Go API (/live, settings, texts) and rebuild the integration test on it
     [] Final voice recordings (ar/fr/en)
     [] Check on the real hardware (HDMI sound, video ads, 7-day soak)
 
@@ -51,8 +52,8 @@ TODO:
         client profile)
     [x] Tests: Vitest unit + Playwright e2e per story, role matrix
     [x] Offline build check, bundle budget, nginx snippet, ISO build and install
-    [] Against the Go API once it exists (it must implement CR-1..CR-7 of
-        specs/002-admin-dashboard/contracts/contract-changes.md)
+    [] Against the Go API: snake_case JSON, integer ids, two roles; the e2e specs
+        still use the removed mock's seed data
     [x] nginx site that proxies the API and includes the admin snippet (backend)
     [] Manual checks on the real hardware (see admin/README.md)
 
@@ -85,16 +86,17 @@ TODO:
         [x] DELETE /users/{id}     deactivate + delete sessions
         [x] Admin can't deactivate or demote themselves
 
-    [] Manage Services (for Admin)
-        [] GET    /services          list active services
-        [] POST   /services          create (validate prefix + label with serializers)
-        [] PUT    /services/{id}     update
-        [] DELETE /services/{id}     soft delete (keep old tickets linked)
+    [x] Manage Services (for Admin)
+        [x] GET    /services          list active services
+        [x] POST   /services          create (prefix, label, sort_order, color, icon)
+        [x] PATCH  /services/{id}     update
+        [x] DELETE /services/{id}     soft delete (keep old tickets linked)
 
-    [] Reserve Ticket (for Qt kiosk)
-        [] POST /tickets  {service_id} -> {prefix, number}  (replace GET /ticket/reserve/{id})
-        [] Per-service numbering in one transaction (no duplicate numbers on concurrent requests)
-        [] Decide numbering reset (daily? on restart?)
+    [x] Reserve Ticket (for Qt kiosk)
+        [x] POST /tickets {service_id, priority_category_id?} (replaces GET /ticket/reserve/{id})
+        [x] Per-service numbering in one transaction (advisory lock per service)
+        [x] Numbering reset: setting numbering.daily_reset (default daily), start number,
+            digits, max per day; opening hours and holidays (hours.*)
 
     [x] Tickets Queue (for Ghuchet, login as guichet or admin)
         [x] GET   /services                  list active services (public, kiosk uses it too)
@@ -144,13 +146,20 @@ TODO:
             "displays" when a display goes online/offline; reconnect sends every event name
         [x] Slow /events clients get merged events instead of dropped ones
         [x] Display key (?monitor=, display_key) up to 128 characters
-        [] Still missing vs the contract: counters, priority, settings, texts, assets,
-           playlists, stats, audit, branches (empty in /live for now)
+        [x] Real data in /live: branch, counters, priority categories, settings, texts,
+            assets, playlists, waiting estimates (no placeholder nulls)
+        [x] Counters (open/pause/close/call-next), priority categories and modes,
+            settings + texts (validated against the catalogs), assets, playlists,
+            ad file info (sha256, duration, size), ad updates lock the row
+        [x] Code in snake_case (CLAUDE.md naming rule)
+        [] Still missing vs the contract: stats, audit, client profile, counter
+           transfer/miss/cancel and missed-call policies, day close (go-api-mismatches.md)
 
     [] Integration
         [] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
         [] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
         [] Only the Go API touches the database, every app goes through the API
+        [x] Qt apps (kiosk, screen manager, TV) compiled in late_command from sources on the CD
         [x] systemd unit + add binary to the ISO
             [x] build-iso.sh builds a static binary into isofiles/api
             [x] main.sh installs /usr/local/bin/tickets-api, user tickets, /var/lib/tickets/media
