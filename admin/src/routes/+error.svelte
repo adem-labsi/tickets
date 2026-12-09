@@ -6,10 +6,10 @@
 
 <section class="card" style:max-inline-size="36rem">
   {#if page.status === 404}
-    <h1>{t('notFound.title')}</h1>
-    <p>{t('notFound.body')}</p>
+    <h1>{t('not_found.title')}</h1>
+    <p>{t('not_found.body')}</p>
   {:else}
     <h1>{t('error.generic')}</h1>
   {/if}
-  <a href="{base}/">{t('notAllowed.home')}</a>
+  <a href="{base}/">{t('not_allowed.home')}</a>
 </section>

@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
 
-  interface Props {
+  interface props {
     open: boolean;
     title: string;
     onclose?: () => void;
@@ -11,9 +11,9 @@
     footer?: Snippet;
     wide?: boolean;
   }
-  let { open = $bindable(), title, onclose, children, footer, wide = false }: Props = $props();
+  let { open = $bindable(), title, onclose, children, footer, wide = false }: props = $props();
   let el: HTMLDialogElement | undefined = $state();
-  const titleId = `dlg-${Math.random().toString(36).slice(2, 9)}`;
+  const title_id = `dlg-${Math.random().toString(36).slice(2, 9)}`;
 
   $effect(() => {
     if (!el) return;
@@ -29,9 +29,9 @@
   }
 </script>
 
-<dialog bind:this={el} class:wide aria-labelledby={titleId} onclose={closed}>
+<dialog bind:this={el} class:wide aria-labelledby={title_id} onclose={closed}>
   <header>
-    <h2 id={titleId}>{title}</h2>
+    <h2 id={title_id}>{title}</h2>
     <button type="button" class="x" aria-label={t('common.close')} onclick={() => el?.close()}>×</button>
   </header>
   <div class="body">{@render children()}</div>

@@ -1,7 +1,7 @@
 // Contrast warnings (research R12, FR-024): WCAG 2.1 relative luminance and contrast ratio for
 // a fixed list of text/background pairs of the theme. A pair below 4.5:1 is a warning that
 // names both colours and the screens they are used on; it never blocks saving.
-import type { SettingDefinition } from '$lib/api/types';
+import type { setting_definition } from '$lib/api/types';
 
 /** WCAG AA for normal text. */
 export const MIN_RATIO = 4.5;
@@ -10,19 +10,19 @@ export const MIN_RATIO = 4.5;
 export const CONTRAST_PAIRS = [
   ['theme.text', 'theme.background'],
   ['theme.text', 'theme.surface'],
-  ['theme.textOnPrimary', 'theme.primary'],
-  ['theme.textOnAccent', 'theme.accent'],
+  ['theme.text_on_primary', 'theme.primary'],
+  ['theme.text_on_accent', 'theme.accent'],
 ] as const;
 
 /** Audiences that are screens customers see (the dashboard and server are not). */
 export const SCREENS = ['display', 'kiosk', 'counter'] as const;
-export type Screen = (typeof SCREENS)[number];
+export type screen_t = (typeof SCREENS)[number];
 
-export interface ContrastWarning {
+export interface contrast_warning {
   fg: string;
   bg: string;
   ratio: number;
-  screens: Screen[];
+  screens: screen_t[];
 }
 
 const HEX = /^#([0-9A-Fa-f]{6})$/;
@@ -41,7 +41,7 @@ export function luminance(color: unknown): number | null {
 }
 
 /** Contrast ratio of two colours (1 to 21), or null when one is not a colour. */
-export function contrastRatio(a: unknown, b: unknown): number | null {
+export function contrast_ratio(a: unknown, b: unknown): number | null {
   const la = luminance(a);
   const lb = luminance(b);
   if (la === null || lb === null) return null;
@@ -50,12 +50,12 @@ export function contrastRatio(a: unknown, b: unknown): number | null {
 }
 
 /** The ratio as shown: rounded down to one decimal, so 4.47 never reads as 4.5. */
-export function formatRatio(ratio: number): string {
+export function format_ratio(ratio: number): string {
   return (Math.floor(ratio * 10) / 10).toFixed(1);
 }
 
 /** Screens both colours are used on, from the definitions' `audience`. */
-function screensOf(fg: Pick<SettingDefinition, 'audience'> | undefined, bg: Pick<SettingDefinition, 'audience'> | undefined): Screen[] {
+function screens_of(fg: Pick<setting_definition, 'audience'> | undefined, bg: Pick<setting_definition, 'audience'> | undefined): screen_t[] {
   return SCREENS.filter((s) => (fg?.audience ?? SCREENS).includes(s) && (bg?.audience ?? SCREENS).includes(s));
 }
 
@@ -63,14 +63,14 @@ function screensOf(fg: Pick<SettingDefinition, 'audience'> | undefined, bg: Pick
  * Every checked pair whose colours are too close. `value` gives the colour the user sees now
  * (unsaved edits first); pairs with a colour that is not valid yet are skipped.
  */
-export function contrastWarnings(
+export function contrast_warnings(
   value: (key: string) => unknown,
-  definitions: ReadonlyMap<string, Pick<SettingDefinition, 'audience'>>,
-): ContrastWarning[] {
-  const out: ContrastWarning[] = [];
+  definitions: ReadonlyMap<string, Pick<setting_definition, 'audience'>>,
+): contrast_warning[] {
+  const out: contrast_warning[] = [];
   for (const [fg, bg] of CONTRAST_PAIRS) {
-    const ratio = contrastRatio(value(fg), value(bg));
-    if (ratio !== null && ratio < MIN_RATIO) out.push({ fg, bg, ratio, screens: screensOf(definitions.get(fg), definitions.get(bg)) });
+    const ratio = contrast_ratio(value(fg), value(bg));
+    if (ratio !== null && ratio < MIN_RATIO) out.push({ fg, bg, ratio, screens: screens_of(definitions.get(fg), definitions.get(bg)) });
   }
   return out;
 }

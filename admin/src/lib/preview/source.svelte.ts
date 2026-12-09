@@ -2,31 +2,31 @@
 // the services, the selected branch's counters and effective texts, and the bank's fonts as
 // chosen now. Kept current when others change them. Call during component init (it uses $effect).
 import { api, call } from '$lib/api/client';
-import type { Asset, Counter, EffectiveTexts, Service } from '$lib/api/types';
+import type { asset, counter, effective_texts, service } from '$lib/api/types';
 import { session } from '$lib/auth/session.svelte';
-import { loadPreviewFont } from '$lib/branding/fonts';
-import { branchStore } from '$lib/live/branchStore.svelte';
-import type { SettingsForm } from '$lib/settings/form.svelte';
-import type { PreviewData, PreviewFonts } from './model';
+import { load_preview_font } from '$lib/branding/fonts';
+import { branch_store } from '$lib/live/branch_store.svelte';
+import type { settings_form } from '$lib/settings/form.svelte';
+import type { preview_data, preview_fonts } from './model';
 
-export interface PreviewSource {
-  readonly assets: Asset[];
-  readonly services: Service[];
+export interface preview_source {
+  readonly assets: asset[];
+  readonly services: service[];
   /** Settings as the user sees them now, with everything the previews draw. */
-  readonly data: PreviewData;
+  readonly data: preview_data;
   /** Read the files again (after an upload). */
-  reloadAssets(): void;
+  reload_assets(): void;
 }
 
-export function previewSource(form: SettingsForm): PreviewSource {
-  let assets = $state<Asset[]>([]);
-  let services = $state<Service[]>([]);
-  let counters = $state<Counter[]>([]);
-  let texts = $state<EffectiveTexts>({});
-  let fonts = $state<PreviewFonts>({ latin: null, arabic: null });
-  const branchId = $derived(session.selectedBranchId);
+export function preview_source(form: settings_form): preview_source {
+  let assets = $state<asset[]>([]);
+  let services = $state<service[]>([]);
+  let counters = $state<counter[]>([]);
+  let texts = $state<effective_texts>({});
+  let fonts = $state<preview_fonts>({ latin: null, arabic: null });
+  const branch_id = $derived(session.selected_branch_id);
 
-  function loadAssets() {
+  function load_assets() {
     call(api.GET('/assets'))
       .then((r) => {
         assets = r.items;
@@ -34,51 +34,51 @@ export function previewSource(form: SettingsForm): PreviewSource {
       })
       .catch(() => {});
   }
-  function loadTexts(id: string | null) {
-    call(api.GET('/texts', { params: { query: id ? { scope: 'branch', scopeId: id } : { scope: 'global' } } }))
+  function load_texts(id: string | null) {
+    call(api.GET('/texts', { params: { query: id ? { scope: 'branch', scope_id: id } : { scope: 'global' } } }))
       .then((r) => (texts = r.effective))
       .catch(() => {});
   }
 
-  $effect(loadAssets);
+  $effect(load_assets);
   $effect(() => {
     call(api.GET('/services'))
       .then((r) => (services = r.items))
       .catch(() => {});
   });
   $effect(() => {
-    const id = branchId;
-    loadTexts(id);
+    const id = branch_id;
+    load_texts(id);
     if (!id) return;
-    call(api.GET('/counters', { params: { query: { branchId: id } } }))
+    call(api.GET('/counters', { params: { query: { branch_id: id } } }))
       .then((r) => (counters = r.items))
       .catch(() => (counters = []));
   });
 
   // Changes by others: settings (R9), files, texts.
-  $effect(() => branchStore.on('settings', () => void form.changed()));
-  $effect(() => branchStore.on('assets', () => loadAssets()));
-  $effect(() => branchStore.on('texts', () => loadTexts(branchId)));
+  $effect(() => branch_store.on('settings', () => void form.changed()));
+  $effect(() => branch_store.on('assets', () => load_assets()));
+  $effect(() => branch_store.on('texts', () => load_texts(branch_id)));
 
   // The bank's fonts, as chosen now (unsaved choice included).
-  const fontIds = $derived([form.value('brand.fontLatin'), form.value('brand.fontArabic')]);
+  const font_ids = $derived([form.value('brand.font_latin'), form.value('brand.font_arabic')]);
   $effect(() => {
-    const [latin, arabic] = fontIds.map((id) => assets.find((a) => a.id === id));
+    const [latin, arabic] = font_ids.map((id) => assets.find((a) => a.id === id));
     let stale = false;
-    void Promise.all([loadPreviewFont(latin), loadPreviewFont(arabic)]).then(([l, a]) => {
+    void Promise.all([load_preview_font(latin), load_preview_font(arabic)]).then(([l, a]) => {
       if (!stale) fonts = { latin: l, arabic: a };
     });
     return () => (stale = true);
   });
 
-  const data = $derived<PreviewData>({
+  const data = $derived<preview_data>({
     value: (k) => form.value(k),
     texts,
     services,
     counters,
     assets,
-    branchName: session.selectedBranch?.name ?? null,
-    branchCode: session.selectedBranch?.code ?? null,
+    branch_name: session.selected_branch?.name ?? null,
+    branch_code: session.selected_branch?.code ?? null,
     fonts,
   });
 
@@ -92,6 +92,6 @@ export function previewSource(form: SettingsForm): PreviewSource {
     get data() {
       return data;
     },
-    reloadAssets: loadAssets,
+    reload_assets: load_assets,
   };
 }

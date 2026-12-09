@@ -1,51 +1,51 @@
 // Audit query (US11, data-model §12): filters → `GET /audit` parameters, paging with
-// `nextCursor`, the actions offered in the filter, the users offered in the filter.
+// `next_cursor`, the actions offered in the filter, the users offered in the filter.
 // Pure functions; the page wires them to the contract.
-import { isDate, periodBounds, type Period } from '$lib/time/period';
+import { is_date, period_bounds, type period } from '$lib/time/period';
 
 export const PAGE_SIZE = 50;
 
 /** Default period of the page: the last 30 days, today included. */
 export const DEFAULT_DAYS = 30;
 
-export interface AuditFilters {
-  period: Period;
+export interface audit_filters {
+  period: period;
   /** '' = anyone */
-  userId: string;
+  user_id: string;
   /** '' = any action */
   action: string;
   /** '' = every branch the user reaches (managers: server-filtered to theirs) */
-  branchId: string;
+  branch_id: string;
 }
 
-export type FilterProblem = 'invalid' | 'order';
+export type filter_problem = 'invalid' | 'order';
 
 /** What is wrong with the period typed in the filters, or null. */
-export function filterProblem(f: Pick<AuditFilters, 'period'>): FilterProblem | null {
+export function filter_problem(f: Pick<audit_filters, 'period'>): filter_problem | null {
   const { from, to } = f.period;
-  if (!isDate(from) || !isDate(to)) return 'invalid';
+  if (!is_date(from) || !is_date(to)) return 'invalid';
   if (from > to) return 'order';
   return null;
 }
 
-export interface AuditParams {
+export interface audit_params {
   from: string;
   to: string;
   limit: number;
-  userId?: string;
+  user_id?: string;
   action?: string;
-  branchId?: string;
+  branch_id?: string;
   cursor?: string;
 }
 
 /** `GET /audit` query of a page of results; empty filters are left out. */
-export function auditParams(f: AuditFilters, timeZone: string, cursor: string | null = null): AuditParams {
+export function audit_params(f: audit_filters, time_zone: string, cursor: string | null = null): audit_params {
   return {
-    ...periodBounds(f.period, timeZone),
+    ...period_bounds(f.period, time_zone),
     limit: PAGE_SIZE,
-    ...(f.userId && { userId: f.userId }),
+    ...(f.user_id && { user_id: f.user_id }),
     ...(f.action && { action: f.action }),
-    ...(f.branchId && { branchId: f.branchId }),
+    ...(f.branch_id && { branch_id: f.branch_id }),
     ...(cursor && { cursor }),
   };
 }
@@ -85,15 +85,15 @@ export const KNOWN_ACTIONS: readonly string[] = [
   'playlist.create',
   'playlist.update',
   'playlist.delete',
-  'clientProfile.import',
+  'client_profile.import',
 ];
 
 /** Dictionary key of an action's label, or null when it has none (show the raw name). */
-export function actionKey(action: string): string | null {
+export function action_key(action: string): string | null {
   return KNOWN_ACTIONS.includes(action) ? `audit.action.${action}` : null;
 }
 
-export interface UserOption {
+export interface user_option {
   id: string;
   name: string;
 }
@@ -102,15 +102,15 @@ export interface UserOption {
  * Users offered in the filter: the user list when the role may read it (bank admins), else the
  * users met in the log so far. The chosen user always stays offered. Sorted by name.
  */
-export function userOptions(
-  listed: readonly UserOption[] | null,
-  seen: readonly { userId: string | null; username: string }[],
-  chosen: UserOption | null,
+export function user_options(
+  listed: readonly user_option[] | null,
+  seen: readonly { user_id: string | null; username: string }[],
+  chosen: user_option | null,
   collator: Intl.Collator,
-): UserOption[] {
-  const byId = new Map<string, UserOption>();
-  if (listed) for (const u of listed) byId.set(u.id, u);
-  else for (const e of seen) if (e.userId && !byId.has(e.userId)) byId.set(e.userId, { id: e.userId, name: e.username });
-  if (chosen && !byId.has(chosen.id)) byId.set(chosen.id, chosen);
-  return [...byId.values()].sort((a, b) => collator.compare(a.name, b.name));
+): user_option[] {
+  const by_id = new Map<string, user_option>();
+  if (listed) for (const u of listed) by_id.set(u.id, u);
+  else for (const e of seen) if (e.user_id && !by_id.has(e.user_id)) by_id.set(e.user_id, { id: e.user_id, name: e.username });
+  if (chosen && !by_id.has(chosen.id)) by_id.set(chosen.id, chosen);
+  return [...by_id.values()].sort((a, b) => collator.compare(a.name, b.name));
 }

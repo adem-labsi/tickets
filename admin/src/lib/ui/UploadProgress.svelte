@@ -1,17 +1,17 @@
 <script lang="ts">
   // One upload in progress (research R13): file name, progress, cancel while sending, and the
   // reason when it failed.
-  import type { UploadProgressState } from '$lib/api/upload';
+  import type { upload_progress_state } from '$lib/api/upload';
   import { t } from '$lib/i18n/index.svelte';
   import { say } from '$lib/setup/text';
   import Button from './Button.svelte';
 
-  interface Props {
-    upload: UploadProgressState;
+  interface props {
+    upload: upload_progress_state;
     oncancel?: () => void;
     ondismiss?: () => void;
   }
-  let { upload, oncancel, ondismiss }: Props = $props();
+  let { upload, oncancel, ondismiss }: props = $props();
 
   const active = $derived(upload.state === 'checking' || upload.state === 'sending');
   const percent = $derived(Math.round(upload.progress * 100));

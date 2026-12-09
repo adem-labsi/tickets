@@ -22,7 +22,7 @@ function files(dir: string): string[] {
 
 const newest = (dir: string): number => Math.max(0, ...files(dir).map((f) => statSync(f).mtimeMs));
 
-function ensureBuild(): void {
+function ensure_build(): void {
   const index = join(build, 'index.html');
   const sources = Math.max(newest(join(root, 'src')), ...['svelte.config.js', 'vite.config.ts', 'package.json'].map((f) => statSync(join(root, f)).mtimeMs));
   if (existsSync(index) && statSync(index).mtimeMs >= sources) return;
@@ -33,7 +33,7 @@ describe('offline build (FR-038)', () => {
   let texts: { name: string; text: string }[] = [];
 
   beforeAll(() => {
-    ensureBuild();
+    ensure_build();
     texts = files(build)
       .filter((f) => TEXT.has(extname(f)))
       .map((f) => ({ name: relative(build, f), text: readFileSync(f, 'utf8') }));

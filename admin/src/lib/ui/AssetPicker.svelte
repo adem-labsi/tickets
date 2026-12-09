@@ -1,17 +1,17 @@
 <script lang="ts">
   // Choose one of the bank's assets of the given kind(s) (a service icon, a logo, a voice pack
   // in one language), or none. Uploading is done in the asset library (US5).
-  import type { Asset, AssetKind, Lang } from '$lib/api/types';
+  import type { asset, asset_kind, lang } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
 
-  interface Props {
+  interface props {
     value: string | null;
-    assets: Asset[];
-    /** One kind, or several (`kinds`, a setting's `assetKinds`). */
-    kind?: AssetKind;
-    kinds?: readonly AssetKind[];
+    assets: asset[];
+    /** One kind, or several (`kinds`, a setting's `asset_kinds`). */
+    kind?: asset_kind;
+    kinds?: readonly asset_kind[];
     /** Voice packs: only those speaking this language. */
-    language?: Lang;
+    language?: lang;
     id?: string;
     name?: string;
     disabled?: boolean;
@@ -19,12 +19,12 @@
     'aria-invalid'?: 'true';
     onchange?: (value: string | null) => void;
   }
-  let { value = $bindable(), assets, kind, kinds, language, id, name, disabled = false, onchange, ...aria }: Props = $props();
+  let { value = $bindable(), assets, kind, kinds, language, id, name, disabled = false, onchange, ...aria }: props = $props();
 
   const allowed = $derived(kinds ?? (kind ? [kind] : []));
   const options = $derived(assets.filter((a) => allowed.includes(a.kind) && (!language || a.language === language)));
   const selected = $derived(options.find((a) => a.id === value) ?? null);
-  const isImage = (a: Asset) => a.mimeType.startsWith('image/');
+  const is_image = (a: asset) => a.mime_type.startsWith('image/');
 </script>
 
 <div class="picker">
@@ -36,10 +36,10 @@
     {#each options as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
     {#if value && !selected}<option value={value}>{t('asset.missing')}</option>{/if}
   </select>
-  {#if selected && isImage(selected)}
+  {#if selected && is_image(selected)}
     <img src={selected.url} alt="" class="thumb" />
   {/if}
-  {#if options.length === 0}<small class="muted">{t('asset.noneOfKind')}</small>{/if}
+  {#if options.length === 0}<small class="muted">{t('asset.none_of_kind')}</small>{/if}
 </div>
 
 <style>

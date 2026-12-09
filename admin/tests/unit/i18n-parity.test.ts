@@ -1,8 +1,8 @@
 // SC-008: the three dictionaries have the same keys and the same {params}.
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, LANGS, translate, type Entry } from '../../src/lib/i18n/index.svelte';
+import { DICTIONARIES, LANGS, translate, type entry } from '../../src/lib/i18n/index.svelte';
 
-const params = (e: Entry) =>
+const params = (e: entry) =>
   [...new Set((typeof e === 'string' ? [e] : Object.values(e)).flatMap((s) => [...(s ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[1])))].sort();
 
 describe('dictionaries', () => {

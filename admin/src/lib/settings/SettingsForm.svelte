@@ -1,38 +1,38 @@
 <script lang="ts">
   // A settings form built from definitions (research R8): one row per setting shown at this
   // level, the banner for settings someone else changed meanwhile (R9), save and cancel.
-  // Read-only without `settings.edit`, and per setting when its `editRole` is above the user's
+  // Read-only without `settings.edit`, and per setting when its `edit_role` is above the user's
   // (CR-6). A failed save keeps every edit.
-  import type { Asset, SettingDefinition } from '$lib/api/types';
-  import { can, canEditSetting } from '$lib/auth/permissions';
+  import type { asset, setting_definition } from '$lib/api/types';
+  import { can, can_edit_setting } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
   import { localized, t } from '$lib/i18n/index.svelte';
   import { say } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
-  import type { SettingsForm } from './form.svelte';
+  import type { settings_form } from './form.svelte';
   import SettingRow from './SettingRow.svelte';
 
-  interface Props {
-    form: SettingsForm;
+  interface props {
+    form: settings_form;
     /** The settings of this form (e.g. one group), in order. */
-    definitions: SettingDefinition[];
-    assets?: Asset[];
+    definitions: setting_definition[];
+    assets?: asset[];
   }
-  let { form, definitions, assets = [] }: Props = $props();
+  let { form, definitions, assets = [] }: props = $props();
 
   const role = $derived(session.user?.role);
-  const mayEdit = $derived(can(role, 'settings.edit'));
+  const may_edit = $derived(can(role, 'settings.edit'));
   const shown = $derived(definitions.filter((d) => form.visible(d)));
-  const editable = $derived(shown.some((d) => canEditSetting(role, d)));
-  const conflicts = $derived(form.conflicts.map((k) => form.byKey.get(k)).filter((d): d is SettingDefinition => !!d));
+  const editable = $derived(shown.some((d) => can_edit_setting(role, d)));
+  const conflicts = $derived(form.conflicts.map((k) => form.by_key.get(k)).filter((d): d is setting_definition => !!d));
   const pending = $derived(Object.keys(form.edits).length);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     const r = await form.save();
     if (r === 'saved') toasts.push('success', t('settings.saved'));
-    else if (r === 'invalid' && !form.formError) {
+    else if (r === 'invalid' && !form.form_error) {
       // Bring the first wrong field into view.
       requestAnimationFrame(() => document.querySelector('[data-setting] [aria-invalid="true"], [data-setting].invalid')?.scrollIntoView({ block: 'center' }));
     }
@@ -40,8 +40,8 @@
 </script>
 
 <form class="settings-form" novalidate onsubmit={save} data-testid="settings-form">
-  {#if !mayEdit}
-    <p class="note" data-testid="settings-readonly">{t('settings.readOnly')}</p>
+  {#if !may_edit}
+    <p class="note" data-testid="settings-readonly">{t('settings.read_only')}</p>
   {/if}
 
   {#if conflicts.length}
@@ -51,8 +51,8 @@
         {#each conflicts as d (d.key)}
           <li data-conflict={d.key}>
             <strong>{localized(d.label)}</strong>
-            <Button variant="ghost" data-testid="keep-mine" onclick={() => form.keepMine(d.key)}>{t('settings.conflict.keep')}</Button>
-            <Button variant="ghost" data-testid="take-theirs" onclick={() => form.takeTheirs(d.key)}>{t('settings.conflict.take')}</Button>
+            <Button variant="ghost" data-testid="keep-mine" onclick={() => form.keep_mine(d.key)}>{t('settings.conflict.keep')}</Button>
+            <Button variant="ghost" data-testid="take-theirs" onclick={() => form.take_theirs(d.key)}>{t('settings.conflict.take')}</Button>
           </li>
         {/each}
       </ul>
@@ -60,18 +60,18 @@
   {/if}
 
   {#if shown.length === 0}
-    <p class="muted" data-testid="settings-empty">{t('settings.noneAtLevel')}</p>
+    <p class="muted" data-testid="settings-empty">{t('settings.none_at_level')}</p>
   {/if}
 
   {#each shown as def (def.key)}
-    {@const fieldEditable = canEditSetting(role, def)}
-    <SettingRow {def} {form} {assets} readonly={!fieldEditable || form.saving} lockedReason={mayEdit && !fieldEditable ? t('settings.superadminOnly') : undefined} />
+    {@const field_editable = can_edit_setting(role, def)}
+    <SettingRow {def} {form} {assets} readonly={!field_editable || form.saving} locked_reason={may_edit && !field_editable ? t('settings.superadmin_only') : undefined} />
   {/each}
 
-  {#if mayEdit && editable}
+  {#if may_edit && editable}
     <div class="bar" class:dirty={form.dirty}>
-      {#if form.formError}<p class="alert-error" role="alert" data-testid="settings-error">{say(form.formError)}</p>{/if}
-      <span class="muted">{form.dirty ? t('settings.pending', { count: pending }) : t('settings.noChanges')}</span>
+      {#if form.form_error}<p class="alert-error" role="alert" data-testid="settings-error">{say(form.form_error)}</p>{/if}
+      <span class="muted">{form.dirty ? t('settings.pending', { count: pending }) : t('settings.no_changes')}</span>
       <Button type="button" disabled={!form.dirty || form.saving} onclick={() => form.cancel()} data-testid="settings-cancel">{t('common.cancel')}</Button>
       <Button type="submit" variant="primary" disabled={!form.dirty || form.saving} data-testid="settings-save">{form.saving ? t('settings.saving') : t('common.save')}</Button>
     </div>

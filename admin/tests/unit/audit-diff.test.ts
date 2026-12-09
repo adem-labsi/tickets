@@ -1,6 +1,6 @@
 // US11 (T118): before/after of an audit entry, key by key.
 import { describe, expect, it } from 'vitest';
-import { changes, diff, sameValue } from '../../src/lib/audit/diff';
+import { changes, diff, same_value } from '../../src/lib/audit/diff';
 
 describe('diff', () => {
   it('marks added, removed, changed and unchanged keys', () => {
@@ -24,11 +24,11 @@ describe('diff', () => {
 
   it('treats null as no value (a setting reset, a creation, a deletion)', () => {
     // settings.update: before holds the old stored values, null when none was stored.
-    expect(diff({ 'missedCall.graceMinutes': null }, { 'missedCall.graceMinutes': 25 })).toEqual([
-      { path: 'missedCall.graceMinutes', kind: 'added', before: undefined, after: 25 },
+    expect(diff({ 'missed_call.grace_minutes': null }, { 'missed_call.grace_minutes': 25 })).toEqual([
+      { path: 'missed_call.grace_minutes', kind: 'added', before: undefined, after: 25 },
     ]);
-    expect(diff({ 'missedCall.graceMinutes': 25 }, { 'missedCall.graceMinutes': null })).toEqual([
-      { path: 'missedCall.graceMinutes', kind: 'removed', before: 25, after: undefined },
+    expect(diff({ 'missed_call.grace_minutes': 25 }, { 'missed_call.grace_minutes': null })).toEqual([
+      { path: 'missed_call.grace_minutes', kind: 'removed', before: 25, after: undefined },
     ]);
     // service.create: no before; service.delete: no after.
     expect(diff(null, { id: 'svc_x', code: 'X' }).map((r) => [r.path, r.kind])).toEqual([['id', 'added'], ['code', 'added']]);
@@ -44,10 +44,10 @@ describe('diff', () => {
   });
 
   it('compares arrays and scalars whole', () => {
-    expect(diff({ serviceIds: ['a', 'b'] }, { serviceIds: ['a', 'b', 'c'] })).toEqual([
-      { path: 'serviceIds', kind: 'changed', before: ['a', 'b'], after: ['a', 'b', 'c'] },
+    expect(diff({ service_ids: ['a', 'b'] }, { service_ids: ['a', 'b', 'c'] })).toEqual([
+      { path: 'service_ids', kind: 'changed', before: ['a', 'b'], after: ['a', 'b', 'c'] },
     ]);
-    expect(diff({ serviceIds: ['a'] }, { serviceIds: ['a'] })[0]!.kind).toBe('same');
+    expect(diff({ service_ids: ['a'] }, { service_ids: ['a'] })[0]!.kind).toBe('same');
     expect(diff('fr', 'en')).toEqual([{ path: '', kind: 'changed', before: 'fr', after: 'en' }]);
     expect(diff(3, 3)).toEqual([{ path: '', kind: 'same', before: 3, after: 3 }]);
   });
@@ -59,11 +59,11 @@ describe('diff', () => {
   });
 });
 
-describe('sameValue', () => {
+describe('same_value', () => {
   it('ignores key order and null keys', () => {
-    expect(sameValue({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);
-    expect(sameValue({ a: 1, b: null }, { a: 1 })).toBe(true);
-    expect(sameValue([1, 2], [2, 1])).toBe(false);
-    expect(sameValue({ a: 1 }, { a: '1' })).toBe(false);
+    expect(same_value({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);
+    expect(same_value({ a: 1, b: null }, { a: 1 })).toBe(true);
+    expect(same_value([1, 2], [2, 1])).toBe(false);
+    expect(same_value({ a: 1 }, { a: '1' })).toBe(false);
   });
 });

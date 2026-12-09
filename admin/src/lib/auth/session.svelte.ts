@@ -3,30 +3,30 @@
 // sign-in and brings them back afterwards; a 403 refreshes the session.
 import { goto } from '$app/navigation';
 import { base } from '$app/paths';
-import { api, call, setAuthHooks } from '$lib/api/client';
-import { ApiError } from '$lib/api/errors';
-import type { Branch, User } from '$lib/api/types';
-import { applyDefaultLanguage, t } from '$lib/i18n/index.svelte';
-import { branchStore } from '$lib/live/branchStore.svelte';
-import { serverClock } from '$lib/time/serverClock';
+import { api, call, set_auth_hooks } from '$lib/api/client';
+import { api_error } from '$lib/api/errors';
+import type { branch_t, user } from '$lib/api/types';
+import { apply_default_language, t } from '$lib/i18n/index.svelte';
+import { branch_store } from '$lib/live/branch_store.svelte';
+import { server_clock } from '$lib/time/server_clock';
 import { toasts } from '$lib/ui/toast.svelte';
-import { canOpen, routeOf } from './permissions';
-import { clearToken, getToken, setToken } from './token';
+import { can_open, route_of } from './permissions';
+import { clear_token, get_token, set_token } from './token';
 
 export const BRANCH_STORAGE_KEY = 'bq.admin.branch';
 
 // ------------------------------------------------------------------ pure rules (tested)
 
 /** URL `?branch=`, then the last one used on this browser, then the first; null when none. */
-export function pickBranch(branches: readonly Pick<Branch, 'id'>[], fromUrl: string | null, stored: string | null): string | null {
+export function pick_branch(branches: readonly Pick<branch_t, 'id'>[], from_url: string | null, stored: string | null): string | null {
   const ids = branches.map((b) => b.id);
-  if (fromUrl && ids.includes(fromUrl)) return fromUrl;
+  if (from_url && ids.includes(from_url)) return from_url;
   if (stored && ids.includes(stored)) return stored;
   return ids[0] ?? null;
 }
 
 /** The current branch is gone from the user's access: the next one in the list, else null. */
-export function branchAfterLoss(before: readonly Pick<Branch, 'id'>[], after: readonly Pick<Branch, 'id'>[], current: string | null): string | null {
+export function branch_after_loss(before: readonly Pick<branch_t, 'id'>[], after: readonly Pick<branch_t, 'id'>[], current: string | null): string | null {
   const ids = after.map((b) => b.id);
   if (current && ids.includes(current)) return current;
   const i = current ? before.findIndex((b) => b.id === current) : -1;
@@ -35,44 +35,44 @@ export function branchAfterLoss(before: readonly Pick<Branch, 'id'>[], after: re
 }
 
 /** A `next` value is followed only if it is a path inside the dashboard. */
-export function safeNext(next: string | null | undefined): string | null {
+export function safe_next(next: string | null | undefined): string | null {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return null;
   if (next === '/login' || next.startsWith('/login?')) return null;
   return next;
 }
 
 /** Where to go after signing in. */
-export function landing(user: Pick<User, 'role'>, next: string | null, branchId: string | null): string {
+export function landing(user: Pick<user, 'role'>, next: string | null, branch_id: string | null): string {
   if (user.role === 'agent') return '/agent';
-  const n = safeNext(next);
-  if (n && canOpen(user.role, n.split('?')[0]!)) return n;
-  return branchId ? `/live?branch=${encodeURIComponent(branchId)}` : '/no-branch';
+  const n = safe_next(next);
+  if (n && can_open(user.role, n.split('?')[0]!)) return n;
+  return branch_id ? `/live?branch=${encodeURIComponent(branch_id)}` : '/no-branch';
 }
 
 /** The current location without the base path, e.g. `/live?branch=br_central`. */
-export function currentPath(loc: Pick<Location, 'pathname' | 'search'> = location): string {
+export function current_path(loc: Pick<Location, 'pathname' | 'search'> = location): string {
   const p = loc.pathname.startsWith(base) ? loc.pathname.slice(base.length) : loc.pathname;
   return (p || '/') + loc.search;
 }
 
 // ------------------------------------------------------------------ state
 
-class SessionState {
-  user = $state<User | null>(null);
-  branches = $state<Branch[]>([]);
-  selectedBranchId = $state<string | null>(null);
+class session_state {
+  user = $state<user | null>(null);
+  branches = $state<branch_t[]>([]);
+  selected_branch_id = $state<string | null>(null);
   /** Set when a 401 sent the user to sign-in. */
-  returnTo = $state<string | null>(null);
+  return_to = $state<string | null>(null);
   booted = $state(false);
 
-  get selectedBranch(): Branch | null {
-    return this.branches.find((b) => b.id === this.selectedBranchId) ?? null;
+  get selected_branch(): branch_t | null {
+    return this.branches.find((b) => b.id === this.selected_branch_id) ?? null;
   }
 }
 
-export const session = new SessionState();
+export const session = new session_state();
 
-function storedBranch(): string | null {
+function stored_branch(): string | null {
   try {
     return localStorage.getItem(BRANCH_STORAGE_KEY);
   } catch {
@@ -81,9 +81,9 @@ function storedBranch(): string | null {
 }
 
 /** SvelteKit's `fetch` when called from a load function. */
-type Fetch = typeof globalThis.fetch;
+type fetch = typeof globalThis.fetch;
 
-async function loadBranches(fetch?: Fetch): Promise<Branch[]> {
+async function load_branches(fetch?: fetch): Promise<branch_t[]> {
   const list = await call(api.GET('/branches', { fetch }), { quiet: true });
   return list.items;
 }
@@ -91,29 +91,29 @@ async function loadBranches(fetch?: Fetch): Promise<Branch[]> {
 let booting: Promise<void> | null = null;
 
 /** Server time before the first read of /live: GET /health, round trip split in two (R7). */
-async function readServerClock(fetch?: Fetch): Promise<void> {
-  const sentAt = Date.now();
+async function read_server_clock(fetch?: fetch): Promise<void> {
+  const sent_at = Date.now();
   try {
     const h = await call(api.GET('/health', { fetch }), { quiet: true });
-    serverClock.update(h.serverTime, Date.now(), sentAt);
+    server_clock.update(h.server_time, Date.now(), sent_at);
   } catch {
     /* /live will set it */
   }
 }
 
 /** Read the session once at start-up (called by the root layout). */
-export function boot(fetch?: Fetch): Promise<void> {
+export function boot(fetch?: fetch): Promise<void> {
   booting ??= (async () => {
-    wireHooks();
-    void readServerClock(fetch);
+    wire_hooks();
+    void read_server_clock(fetch);
     try {
-      if (!getToken()) throw new ApiError(401, 'unauthorized', 'no token');
+      if (!get_token()) throw new api_error(401, 'unauthorized', 'no token');
       session.user = await call(api.GET('/auth/me', { fetch }), { quiet: true });
-      session.branches = await loadBranches(fetch);
-      verifiedAt = Date.now();
+      session.branches = await load_branches(fetch);
+      verified_at = Date.now();
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) console.warn('session boot', e);
-      else clearToken();
+      if (!(e instanceof api_error && e.status === 401)) console.warn('session boot', e);
+      else clear_token();
       session.user = null;
       session.branches = [];
     }
@@ -126,17 +126,17 @@ export function boot(fetch?: Fetch): Promise<void> {
  * Check the session is still alive before a navigation (US1 AS6: "when they do anything").
  * Returns false when it is gone; an unreachable server keeps the last known session.
  */
-let verifiedAt = 0;
+let verified_at = 0;
 
-export async function verify(fetch?: Fetch): Promise<boolean> {
+export async function verify(fetch?: fetch): Promise<boolean> {
   if (!session.user) return false;
-  if (Date.now() - verifiedAt < 1000) return true;
+  if (Date.now() - verified_at < 1000) return true;
   try {
     session.user = await call(api.GET('/auth/me', { fetch }), { quiet: true });
-    verifiedAt = Date.now();
+    verified_at = Date.now();
     return true;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
+    if (e instanceof api_error && e.status === 401) {
       forget();
       return false;
     }
@@ -149,26 +149,26 @@ export async function refresh(): Promise<void> {
   if (!session.user) return;
   try {
     const user = await call(api.GET('/auth/me'), { quiet: true });
-    const branches = await loadBranches();
+    const branches = await load_branches();
     const before = session.branches;
     session.user = user;
     session.branches = branches;
-    const next = branchAfterLoss(before, branches, session.selectedBranchId);
+    const next = branch_after_loss(before, branches, session.selected_branch_id);
     const path = location.pathname.slice(base.length) || '/';
-    if (next !== session.selectedBranchId) {
+    if (next !== session.selected_branch_id) {
       if (!next) await goto(`${base}/no-branch`);
-      else await goto(`${base}${routeOf(path)?.branchScoped ? path : '/live'}?branch=${encodeURIComponent(next)}`);
-    } else if (!canOpen(user.role, path)) {
+      else await goto(`${base}${route_of(path)?.branch_scoped ? path : '/live'}?branch=${encodeURIComponent(next)}`);
+    } else if (!can_open(user.role, path)) {
       await goto(`${base}/`);
     }
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) unauthorized();
+    if (e instanceof api_error && e.status === 401) unauthorized();
   }
 }
 
 /** Follow a branch: URL is the caller's job; this keeps it on this browser and opens its live updates. */
-export function selectBranch(id: string | null): void {
-  session.selectedBranchId = id;
+export function select_branch(id: string | null): void {
+  session.selected_branch_id = id;
   if (id) {
     try {
       localStorage.setItem(BRANCH_STORAGE_KEY, id);
@@ -176,61 +176,61 @@ export function selectBranch(id: string | null): void {
       /* private mode */
     }
   }
-  branchStore.select(id);
+  branch_store.select(id);
 }
 
-export function branchFor(fromUrl: string | null): string | null {
-  return pickBranch(session.branches, fromUrl, storedBranch());
+export function branch_for(from_url: string | null): string | null {
+  return pick_branch(session.branches, from_url, stored_branch());
 }
 
-export async function signIn(username: string, password: string): Promise<User> {
+export async function sign_in(username: string, password: string): Promise<user> {
   const { token, expires_at, user } = await call(api.POST('/auth/login', { body: { username, password } }), { quiet: true });
-  setToken(token, expires_at);
+  set_token(token, expires_at);
   session.user = user;
-  session.branches = user.role === 'agent' ? [] : await loadBranches();
-  verifiedAt = Date.now();
+  session.branches = user.role === 'agent' ? [] : await load_branches();
+  verified_at = Date.now();
   return user;
 }
 
-export async function signOut(): Promise<void> {
+export async function sign_out(): Promise<void> {
   try {
     await call(api.POST('/auth/logout'), { quiet: true });
   } catch {
     /* the session is dropped locally anyway */
   }
   forget();
-  session.returnTo = null;
+  session.return_to = null;
   await goto(`${base}/login`);
 }
 
 function forget(): void {
-  clearToken();
+  clear_token();
   session.user = null;
   session.branches = [];
-  session.selectedBranchId = null;
-  branchStore.stop();
+  session.selected_branch_id = null;
+  branch_store.stop();
 }
 
 /** The session is gone (401): sign-in, then back to this page. */
 export function unauthorized(): void {
   if (!session.user && location.pathname.startsWith(`${base}/login`)) return;
-  const here = currentPath();
+  const here = current_path();
   forget();
-  session.returnTo = safeNext(here);
-  void goto(`${base}/login${session.returnTo ? `?next=${encodeURIComponent(session.returnTo)}` : ''}`);
+  session.return_to = safe_next(here);
+  void goto(`${base}/login${session.return_to ? `?next=${encodeURIComponent(session.return_to)}` : ''}`);
 }
 
-function wireHooks(): void {
-  setAuthHooks({
-    onUnauthorized: unauthorized,
-    onForbidden: () => {
+function wire_hooks(): void {
+  set_auth_hooks({
+    on_unauthorized: unauthorized,
+    on_forbidden: () => {
       toasts.push('error', t('error.forbidden'));
       void refresh();
     },
   });
-  branchStore.setHooks({
-    onUnauthorized: unauthorized,
-    onReconnected: () => void refresh(),
-    onLive: (store) => applyDefaultLanguage(store.data?.settings['ui.defaultLanguage']),
+  branch_store.set_hooks({
+    on_unauthorized: unauthorized,
+    on_reconnected: () => void refresh(),
+    on_live: (store) => apply_default_language(store.data?.settings['ui.default_language']),
   });
 }

@@ -4,7 +4,7 @@
 // stubbed: headless browsers have no sound), using it reaches a connected TV, and removing it
 // brings back the TV's own voice (AS4).
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openLive, test, apiOf } from './fixtures';
+import { expect, login_as, open_live, test, api_of } from './fixtures';
 import { VOICE_PACKS } from './fixtures/voice-packs';
 
 const section = (page: Page, lang: string) => page.locator(`[data-testid=voice-lang][data-lang=${lang}]`);
@@ -13,9 +13,9 @@ async function upload(page: Page, lang: string, name: string, buffer: Buffer): P
   await section(page, lang).locator('input[name=voice-file]').setInputFiles({ name, mimeType: 'application/zip', buffer });
 }
 
-async function globalVoice(page: Page, lang: string): Promise<unknown> {
-  const r = await apiOf(page).get('/settings?scope=global');
-  return ((await r.json()) as { effective: Record<string, unknown> }).effective[`announcement.voicePack.${lang}`];
+async function global_voice(page: Page, lang: string): Promise<unknown> {
+  const r = await api_of(page).get('/settings?scope=global');
+  return ((await r.json()) as { effective: Record<string, unknown> }).effective[`announcement.voice_pack.${lang}`];
 }
 
 test.beforeEach(async ({ page }) => {
@@ -34,15 +34,15 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('US9 voice', () => {
   test('admin uploads, listens, uses and removes a French voice; a TV follows', async ({ page }) => {
-    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us09-central' });
+    const tv = await open_live('display', 'br_central', { display_key: 'tv-us09-central' });
     try {
-      await loginAs(page, 'admin', 'voice?branch=br_central');
+      await login_as(page, 'admin', 'voice?branch=br_central');
       await expect(page.locator('h1')).toHaveText('Voix');
       for (const lang of ['ar', 'fr', 'en']) await expect(section(page, lang).getByTestId('voice-active')).toContainText('Voix livrée avec la TV');
 
       // AS1: missing recordings are listed, each by name; nothing is added.
       const fr = section(page, 'fr');
-      await upload(page, 'fr', 'voix-incomplete.zip', VOICE_PACKS.frMissingClips());
+      await upload(page, 'fr', 'voix-incomplete.zip', VOICE_PACKS.fr_missing_clips());
       const issues = fr.getByTestId('upload-issue');
       await expect(issues).toHaveCount(2);
       // Names are isolated (U+2068…U+2069) so they keep their direction in Arabic.
@@ -50,12 +50,12 @@ test.describe('US9 voice', () => {
       await expect(fr.getByTestId('voice-pack')).toHaveCount(0);
 
       // AS2: a French pack is refused for Arabic.
-      await upload(page, 'ar', 'voix-fr.zip', VOICE_PACKS.frAsAr());
+      await upload(page, 'ar', 'voix-fr.zip', VOICE_PACKS.fr_as_ar());
       await expect(section(page, 'ar').getByTestId('upload-error')).toHaveText('Ce pack de voix n’est pas en العربية (voir la langue dans pack.json).');
       await expect(section(page, 'ar').getByTestId('voice-pack')).toHaveCount(0);
 
       // A valid French pack is added to the French list only.
-      await upload(page, 'fr', 'voix-banque.zip', VOICE_PACKS.validFr());
+      await upload(page, 'fr', 'voix-banque.zip', VOICE_PACKS.valid_fr());
       const pack = fr.locator('[data-testid=voice-pack]', { hasText: 'voix-banque.zip' });
       await expect(pack).toBeVisible();
       await expect(section(page, 'en').getByTestId('voice-pack')).toHaveCount(0);
@@ -72,13 +72,13 @@ test.describe('US9 voice', () => {
       expect(new Set(played).size).toBe(5);
 
       // Use it: the TV is told, and the page says it is in use.
-      expect(await globalVoice(page, 'fr')).toBeNull();
+      expect(await global_voice(page, 'fr')).toBeNull();
       await pack.getByTestId('voice-use').click();
-      await tv.until((l) => typeof l.settings['announcement.voicePack.fr'] === 'string', 2000);
+      await tv.until((l) => typeof l.settings['announcement.voice_pack.fr'] === 'string', 2000);
       await expect(fr.getByTestId('voice-active')).toContainText('voix-banque.zip');
       await expect(pack.getByTestId('voice-in-use')).toBeVisible();
       await expect(pack.getByTestId('voice-use')).toHaveCount(0);
-      const id = await globalVoice(page, 'fr');
+      const id = await global_voice(page, 'fr');
       expect(id).toEqual(expect.any(String));
 
       // A pack in use cannot be deleted from the library: it says where it is used.
@@ -88,9 +88,9 @@ test.describe('US9 voice', () => {
       // AS4: remove → the setting is null again, the TV is told, the built-in voice applies.
       await page.goto('voice?branch=br_central');
       await section(page, 'fr').getByTestId('voice-remove').click();
-      await tv.until((l) => l.settings['announcement.voicePack.fr'] === null, 2000);
+      await tv.until((l) => l.settings['announcement.voice_pack.fr'] === null, 2000);
       await expect(section(page, 'fr').getByTestId('voice-active')).toContainText('Voix livrée avec la TV');
-      expect(await globalVoice(page, 'fr')).toBeNull();
+      expect(await global_voice(page, 'fr')).toBeNull();
       await expect(section(page, 'fr').locator('[data-testid=voice-pack]', { hasText: 'voix-banque.zip' }).getByTestId('voice-use')).toBeVisible();
     } finally {
       tv.close();
@@ -102,8 +102,8 @@ test.describe('US9 voice', () => {
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.play = () => Promise.resolve();
     });
-    await loginAs(page, 'admin', 'voice?branch=br_central');
-    await upload(page, 'fr', 'voix-banque.zip', VOICE_PACKS.validFr());
+    await login_as(page, 'admin', 'voice?branch=br_central');
+    await upload(page, 'fr', 'voix-banque.zip', VOICE_PACKS.valid_fr());
     const pack = section(page, 'fr').locator('[data-testid=voice-pack]', { hasText: 'voix-banque.zip' });
     await pack.getByTestId('voice-play').click();
     await expect(pack.getByTestId('voice-sample')).toHaveAttribute('data-result', 'playing');

@@ -2,12 +2,12 @@
 // keys changed by comparing what it had stored with what it read again.
 import { same } from '$lib/settings/resolve';
 
-type Levels = object;
-type Values = Readonly<Record<string, unknown>>;
+type levels = object;
+type values = Readonly<Record<string, unknown>>;
 
 /** Keys whose stored value differs at any level, in the order they first appear. */
-export function changedKeys(before: Levels, after: Levels): string[] {
-  const at = (l: Levels, level: string): Values => ((l as Record<string, Values | undefined>)[level] ?? {});
+export function changed_keys(before: levels, after: levels): string[] {
+  const at = (l: levels, level: string): values => ((l as Record<string, values | undefined>)[level] ?? {});
   const out = new Set<string>();
   for (const level of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const a = at(before, level);

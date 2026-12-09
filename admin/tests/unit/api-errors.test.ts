@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, errorFromBody, errorFromResponse, unreachableError } from '../../src/lib/api/errors';
+import { api_error, error_from_body, error_from_response, unreachable_error } from '../../src/lib/api/errors';
 import { call } from '../../src/lib/api/client';
 
-describe('ApiError parsing', () => {
+describe('api_error parsing', () => {
   it('reads code, message and details', () => {
-    const e = errorFromBody(409, { error: { code: 'counter_open', message: 'close it first' } });
-    expect(e).toBeInstanceOf(ApiError);
+    const e = error_from_body(409, { error: { code: 'counter_open', message: 'close it first' } });
+    expect(e).toBeInstanceOf(api_error);
     expect(e.status).toBe(409);
     expect(e.code).toBe('counter_open');
     expect(e.message).toBe('close it first');
   });
 
   it('gives validation issues (CR-1) and ignores malformed ones', () => {
-    const e = errorFromBody(400, {
+    const e = error_from_body(400, {
       error: {
         code: 'validation_failed',
         message: 'bad',
@@ -23,26 +23,26 @@ describe('ApiError parsing', () => {
   });
 
   it('gives "in use" details (CR-2)', () => {
-    const refs = [{ kind: 'setting', key: 'brand.logo', scope: 'global', scopeId: null }];
-    expect(errorFromBody(409, { error: { code: 'asset_in_use', message: '', details: refs } }).assetReferences).toEqual(refs);
-    expect(errorFromBody(409, { error: { code: 'ad_in_use', message: '', details: { playlistIds: ['pl_1'] } } }).playlistIds).toEqual(['pl_1']);
-    expect(errorFromBody(409, { error: { code: 'playlist_in_use', message: '', details: { displayIds: ['d1'] } } }).displayIds).toEqual(['d1']);
-    expect(errorFromBody(409, { error: { code: 'counter_open', message: '' } }).issues).toEqual([]);
+    const refs = [{ kind: 'setting', key: 'brand.logo', scope: 'global', scope_id: null }];
+    expect(error_from_body(409, { error: { code: 'asset_in_use', message: '', details: refs } }).asset_references).toEqual(refs);
+    expect(error_from_body(409, { error: { code: 'ad_in_use', message: '', details: { playlist_ids: ['pl_1'] } } }).playlist_ids).toEqual(['pl_1']);
+    expect(error_from_body(409, { error: { code: 'playlist_in_use', message: '', details: { display_ids: ['d1'] } } }).display_ids).toEqual(['d1']);
+    expect(error_from_body(409, { error: { code: 'counter_open', message: '' } }).issues).toEqual([]);
   });
 
   it('falls back to the HTTP status when the body is not a contract error', () => {
-    expect(errorFromBody(500, 'oops').code).toBe('http_500');
-    expect(errorFromBody(502, undefined).code).toBe('http_502');
+    expect(error_from_body(500, 'oops').code).toBe('http_500');
+    expect(error_from_body(502, undefined).code).toBe('http_502');
   });
 
   it('reads a Response', async () => {
     const res = new Response(JSON.stringify({ error: { code: 'not_found', message: 'nope' } }), { status: 404 });
-    expect((await errorFromResponse(res)).code).toBe('not_found');
-    expect((await errorFromResponse(new Response('<html>', { status: 500 }))).code).toBe('http_500');
+    expect((await error_from_response(res)).code).toBe('not_found');
+    expect((await error_from_response(new Response('<html>', { status: 500 }))).code).toBe('http_500');
   });
 
   it('marks unreachable servers', () => {
-    const e = unreachableError(new TypeError('fetch failed'));
+    const e = unreachable_error(new TypeError('fetch failed'));
     expect(e.status).toBe(0);
     expect(e.code).toBe('unreachable');
   });

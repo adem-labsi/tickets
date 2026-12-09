@@ -1,6 +1,6 @@
 <script lang="ts">
   // Agents use the counter application, not this dashboard (US1 AS5).
-  import { signOut } from '$lib/auth/session.svelte';
+  import { sign_out } from '$lib/auth/session.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/ui/Button.svelte';
   import LanguageSwitch from '$lib/ui/LanguageSwitch.svelte';
@@ -12,7 +12,7 @@
     <h1>{t('agent.title')}</h1>
     <p>{t('agent.body')}</p>
     <p><a href="/guichet/" data-sveltekit-reload>{t('agent.open')}</a></p>
-    <Button onclick={() => signOut()}>{t('shell.signOut')}</Button>
+    <Button onclick={() => sign_out()}>{t('shell.sign_out')}</Button>
   </section>
 </div>
 
