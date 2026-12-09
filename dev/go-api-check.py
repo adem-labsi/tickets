@@ -118,9 +118,9 @@ def main():
           f"{status} {users}")
     status, services = request("GET", "/services", token=token)
     first = services["items"][0] if isinstance(services, dict) and services.get("items") else None
-    check("ids are strings, fields snake_case (first service, if any)",
+    check("ids are integers, fields snake_case (first service, if any)",
           first is None and isinstance(services, dict)
-          or isinstance(first, dict) and isinstance(first.get("id"), str) and "sort_order" in first,
+          or isinstance(first, dict) and isinstance(first.get("id"), int) and not isinstance(first.get("id"), bool) and "sort_order" in first,
           f"{status} {services}")
     missing += results.count(False)
 
