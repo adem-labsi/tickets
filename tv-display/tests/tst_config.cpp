@@ -24,7 +24,7 @@ class test_config : public QObject
     {
         // A new file each time: QSettings caches a file by path and can miss a rewrite
         // of the same size made within the same second.
-        return write(QStringLiteral("tv-%1.conf").arg(++conf_count), "[server]\nurl=http://10.0.0.5:8080\nbranch_id=br_central\n"
+        return write(QStringLiteral("tv-%1.conf").arg(++conf_count), "[server]\nurl=http://10.0.0.5:8080\nbranch_id=1\n"
                                                 "[paths]\ndata_dir=" + data_dir.toUtf8() + "\n" + extra);
     }
 
@@ -38,7 +38,7 @@ private slots:
         env.insert(QStringLiteral("BQ_OUTPUT"), QStringLiteral("HDMI-A-1"));
         const config_t c = config_t::load(conf(data.path()), {}, env, tmp.filePath(QStringLiteral("machine-id")));
         QCOMPARE(c.display_key, QStringLiteral("0123456789abcdef-HDMI-A-1"));
-        QCOMPARE(c.branch_id, QStringLiteral("br_central"));
+        QCOMPARE(c.branch_id, QStringLiteral("1"));
     }
 
     void key_is_kept_when_the_output_changes()
@@ -90,7 +90,7 @@ private slots:
         QCOMPARE(live.path(), QStringLiteral("/live"));
         const QUrlQuery q(live);
         QCOMPARE(q.queryItemValue(QStringLiteral("client")), QStringLiteral("display"));
-        QCOMPARE(q.queryItemValue(QStringLiteral("branch_id")), QStringLiteral("br_central"));
+        QCOMPARE(q.queryItemValue(QStringLiteral("branch_id")), QStringLiteral("1"));
         QCOMPARE(q.queryItemValue(QStringLiteral("display_key"), QUrl::FullyDecoded), QStringLiteral("k 1"));
         QCOMPARE(c.resolve(QStringLiteral("/ads/a1/file")).toString(), QStringLiteral("http://10.0.0.5:8080/ads/a1/file"));
         c.branch_id.clear(); // single-branch server

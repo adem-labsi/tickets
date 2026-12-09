@@ -10,6 +10,7 @@
 
 #include "adcache.h"
 #include "announcer.h"
+#include "json_id.h"
 #include "commands.h"
 #include "connection.h"
 #include "log.h"
@@ -203,7 +204,7 @@ QVariantMap tv_app::branch_name() const
 QVariantMap tv_app::display_info() const
 {
     const QJsonObject d = m_store->display();
-    return { { QStringLiteral("id"), d.value(QLatin1String("id")).toString() },
+    return { { QStringLiteral("id"), id_text(d, QLatin1String("id")) },
              { QStringLiteral("name"), d.value(QLatin1String("name")).toString() },
              { QStringLiteral("location"), d.value(QLatin1String("location")).toString() },
              { QStringLiteral("key"), m_config.display_key } };

@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #include "log.h"
+#include "json_id.h"
 
 // ---------------------------------------------------------------- schedule
 
@@ -64,12 +65,12 @@ parsed_playlist parsed_playlist::from_json(const QJsonValue &v)
         return p;
     const QJsonObject o = v.toObject();
     p.is_null = false;
-    p.id = o.value(QLatin1String("id")).toString();
+    p.id = id_text(o, QLatin1String("id"));
     for (const QJsonValue &iv : o.value(QLatin1String("items")).toArray()) {
         const QJsonObject item = iv.toObject();
         const QJsonObject ad = item.value(QLatin1String("ad")).toObject();
         playlist_entry e;
-        e.ad_id = ad.value(QLatin1String("id")).toString();
+        e.ad_id = id_text(ad, QLatin1String("id"));
         e.sha256 = ad.value(QLatin1String("sha256")).toString();
         e.kind = ad.value(QLatin1String("kind")).toString();
         e.mime_type = ad.value(QLatin1String("mime_type")).toString();

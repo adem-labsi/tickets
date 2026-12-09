@@ -1,5 +1,6 @@
 #include "models.h"
 
+#include "json_id.h"
 #include "statestore.h"
 
 variant_list_model::variant_list_model(const QStringList &roles, QObject *parent)
@@ -42,7 +43,7 @@ void variant_list_model::set_rows(const QVariantList &rows)
 
 static QVariantMap service_info(const QJsonObject &s)
 {
-    return { { QStringLiteral("service_id"), s.value(QLatin1String("id")).toString() },
+    return { { QStringLiteral("service_id"), id_text(s, QLatin1String("id")) },
              { QStringLiteral("letter"), s.value(QLatin1String("code")).toString() },
              { QStringLiteral("service_name"), s.value(QLatin1String("name")).toObject().toVariantMap() },
              { QStringLiteral("service_color"), s.value(QLatin1String("color")).toString() } };
@@ -74,7 +75,7 @@ QVariantList rows::calls(const state_store &store)
     }
     for (const QJsonObject &svc : store.services()) {
         QVariantMap row = service_info(svc);
-        const QJsonValue last = store.queue(svc.value(QLatin1String("id")).toString()).value(QLatin1String("last_call"));
+        const QJsonValue last = store.queue(id_text(svc, QLatin1String("id"))).value(QLatin1String("last_call"));
         if (last.isObject())
             add_call(row, call_t::from_recent_call(last.toObject()));
         else
@@ -89,7 +90,7 @@ QVariantList rows::queues(const state_store &store)
     QVariantList rows;
     for (const QJsonObject &svc : store.services()) {
         QVariantMap row = service_info(svc);
-        const QJsonObject q = store.queue(svc.value(QLatin1String("id")).toString());
+        const QJsonObject q = store.queue(id_text(svc, QLatin1String("id")));
         row.insert(QStringLiteral("waiting_count"), q.value(QLatin1String("waiting_count")).toInt());
         const QJsonValue est = q.value(QLatin1String("estimated_wait_sec"));
         row.insert(QStringLiteral("estimated_wait_min"), est.isDouble() ? qMax(1, int(est.toDouble() / 60.0 + 0.5)) : -1);

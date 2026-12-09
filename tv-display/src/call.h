@@ -1,6 +1,7 @@
 #pragma once
 // One call shown/announced on the TV (data-model.md: Call).
 #include <QDateTime>
+#include "json_id.h"
 #include <QJsonObject>
 #include <QString>
 #include <QVariantMap>
@@ -21,10 +22,10 @@ struct call_t
     static call_t from_recent_call(const QJsonObject &o)
     {
         call_t c;
-        c.ticket_id = o.value(QLatin1String("ticket_id")).toString();
+        c.ticket_id = id_text(o, QLatin1String("ticket_id"));
         c.number = o.value(QLatin1String("number")).toString();
-        c.service_id = o.value(QLatin1String("service_id")).toString();
-        c.counter_id = o.value(QLatin1String("counter_id")).toString();
+        c.service_id = id_text(o, QLatin1String("service_id"));
+        c.counter_id = id_text(o, QLatin1String("counter_id"));
         c.counter_number = o.value(QLatin1String("counter_number")).toInt();
         c.called_at = QDateTime::fromString(o.value(QLatin1String("called_at")).toString(), Qt::ISODateWithMs);
         c.recall = o.value(QLatin1String("recall")).toBool();
@@ -37,10 +38,10 @@ struct call_t
         const QJsonObject t = data.value(QLatin1String("ticket")).toObject();
         const QJsonObject ctr = data.value(QLatin1String("counter")).toObject();
         call_t c;
-        c.ticket_id = t.value(QLatin1String("id")).toString();
+        c.ticket_id = id_text(t, QLatin1String("id"));
         c.number = t.value(QLatin1String("number")).toString();
-        c.service_id = t.value(QLatin1String("service_id")).toString();
-        c.counter_id = ctr.value(QLatin1String("id")).toString();
+        c.service_id = id_text(t, QLatin1String("service_id"));
+        c.counter_id = id_text(ctr, QLatin1String("id"));
         c.counter_number = ctr.value(QLatin1String("number")).toInt();
         c.called_at = QDateTime::fromString(t.value(QLatin1String("called_at")).toString(), Qt::ISODateWithMs);
         c.recall = recall;

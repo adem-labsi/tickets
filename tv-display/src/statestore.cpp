@@ -5,6 +5,7 @@
 #include <QSet>
 
 #include "log.h"
+#include "json_id.h"
 #include "settingsdefaults.h"
 
 static const QLatin1String k_id("id");
@@ -57,15 +58,15 @@ void state_store::apply_state(const QJsonObject &d, bool live)
     m_services_raw = d.value(QLatin1String("services")).toArray();
     m_services.clear();
     for (const QJsonValue &v : std::as_const(m_services_raw))
-        m_services.insert(v.toObject().value(k_id).toString(), v.toObject());
+        m_services.insert(id_text(v.toObject(), k_id), v.toObject());
 
     m_counters.clear();
     for (const QJsonValue &v : d.value(QLatin1String("counters")).toArray())
-        m_counters.insert(v.toObject().value(k_id).toString(), v.toObject());
+        m_counters.insert(id_text(v.toObject(), k_id), v.toObject());
 
     m_queues.clear();
     for (const QJsonValue &v : d.value(QLatin1String("queues")).toArray())
-        m_queues.insert(v.toObject().value(QLatin1String("service_id")).toString(), v.toObject());
+        m_queues.insert(id_text(v.toObject(), QLatin1String("service_id")), v.toObject());
 
     m_recent_calls.clear();
     for (const QJsonValue &v : d.value(QLatin1String("recent_calls")).toArray())

@@ -20,10 +20,10 @@ static QJsonObject fixture(const char *name)
 static QJsonObject call(int n, bool recall = false, int seconds_later = 0)
 {
     const QString num = QStringLiteral("A%1").arg(n, 3, 10, QLatin1Char('0'));
-    return { { QStringLiteral("ticket_id"), QStringLiteral("tk_%1").arg(n) },
+    return { { QStringLiteral("ticket_id"), n },
              { QStringLiteral("number"), num },
-             { QStringLiteral("service_id"), QStringLiteral("svc_cash") },
-             { QStringLiteral("counter_id"), QStringLiteral("ctr_c1") },
+             { QStringLiteral("service_id"), 1 },
+             { QStringLiteral("counter_id"), 1 },
              { QStringLiteral("counter_number"), 1 },
              { QStringLiteral("called_at"), QStringLiteral("2026-12-08T09:%1:%2.000Z")
                                                .arg((n + seconds_later) / 60, 2, 10, QLatin1Char('0'))
@@ -63,7 +63,7 @@ private slots:
         s.apply_live(with_calls({ call(2), call(1) }), false);
         QVERIFY(s.has_state());
         QCOMPARE(s.services().size(), 4);
-        QCOMPARE(s.display_id(), QStringLiteral("dsp_hall"));
+        QCOMPARE(s.display_id(), QStringLiteral("1"));
         QVERIFY(s.playlist().isObject());
         QCOMPARE(s.recent_calls().size(), 2);
         QCOMPARE(applied.size(), 1);
@@ -121,7 +121,7 @@ private slots:
         QSignalSpy changed(&s, &state_store::queuesChanged);
         s.apply_live(l, false);
         QCOMPARE(changed.size(), 1);
-        QCOMPARE(s.queue(QStringLiteral("svc_cash")).value(QLatin1String("last_call")).toObject().value(QLatin1String("number")).toString(),
+        QCOMPARE(s.queue(QStringLiteral("1")).value(QLatin1String("last_call")).toObject().value(QLatin1String("number")).toString(),
                  QStringLiteral("A001"));
         QCOMPARE(rows::calls(s).size(), 4); // one row per active service
         QCOMPARE(rows::calls(s).first().toMap().value(QStringLiteral("number")).toString(), QStringLiteral("A001"));
@@ -145,7 +145,7 @@ private slots:
         QSignalSpy cmd(&s, &state_store::display_command);
         QJsonObject l = fixture("live.json");
         l.insert(QStringLiteral("commands"),
-                 QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("cmd_1") },
+                 QJsonArray{ QJsonObject{ { QStringLiteral("id"), 1 },
                                           { QStringLiteral("command"), QStringLiteral("identify") },
                                           { QStringLiteral("args"), QJsonObject{} },
                                           { QStringLiteral("issued_at"), QStringLiteral("2026-12-08T09:00:00.000Z") } } });

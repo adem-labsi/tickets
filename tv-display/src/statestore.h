@@ -11,6 +11,7 @@
 #include <QVariantMap>
 
 #include "call.h"
+#include "json_id.h"
 
 class state_store : public QObject
 {
@@ -27,7 +28,7 @@ public:
     bool has_state() const { return m_has_state; }
     QJsonObject branch() const { return m_branch; }
     QJsonObject display() const { return m_display; }
-    QString display_id() const { return m_display.value(QLatin1String("id")).toString(); }
+    QString display_id() const { return id_text(m_display, QLatin1String("id")); }
     QJsonValue playlist() const { return m_playlist; }
     QList<call_t> recent_calls() const { return m_recent_calls; }
     // Active services in display order.
