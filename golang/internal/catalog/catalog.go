@@ -2,8 +2,8 @@
 // contracts/settings.json and contracts/strings.json, refresh with
 // go generate) and validates values against them.
 //
-// Keys are served in snake_case: "missedCall.policy" becomes
-// "missed_call.policy". Option values are data and stay as written.
+// Keys and fields are snake_case in the contract; option values are data
+// and stay as written.
 package catalog
 
 //go:generate cp ../../../contracts/settings.json ../../../contracts/strings.json .
@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"ticket/internal/serializers"
 )
@@ -81,71 +80,25 @@ var (
 	text_by_key    = map[string]*Text{}
 )
 
-// Snake_key turns a contract key ("missedCall.autoRecallCount") into its
-// snake_case form ("missed_call.auto_recall_count").
-func Snake_key(key string) string {
-	parts := strings.Split(key, ".")
-	for i, p := range parts {
-		var b strings.Builder
-		for j, r := range p {
-			if unicode.IsUpper(r) {
-				if j > 0 {
-					b.WriteByte('_')
-				}
-				r = unicode.ToLower(r)
-			}
-			b.WriteRune(r)
-		}
-		parts[i] = b.String()
-	}
-	return strings.Join(parts, ".")
-}
-
 func init() {
-	var raw struct {
-		Settings []struct {
-			Setting
-			Asset_kinds    []string    `json:"assetKinds"`
-			Asset_language string      `json:"assetLanguage"`
-			Depends_on     *Depends_on `json:"dependsOn"`
-			Replaced_by    string      `json:"replacedBy"`
-			Edit_role      string      `json:"editRole"`
-		} `json:"settings"`
+	var raw_settings struct {
+		Settings []Setting `json:"settings"`
 	}
-	if err := json.Unmarshal(settings_json, &raw); err != nil {
+	if err := json.Unmarshal(settings_json, &raw_settings); err != nil {
 		log.Fatal("catalog settings.json: ", err)
 	}
-	for _, r := range raw.Settings {
-		s := r.Setting
-		s.Key = Snake_key(s.Key)
-		s.Asset_kinds, s.Asset_language, s.Edit_role = r.Asset_kinds, r.Asset_language, r.Edit_role
-		if r.Depends_on != nil {
-			s.Depends_on = &Depends_on{Key: Snake_key(r.Depends_on.Key), Values: r.Depends_on.Values}
-		}
-		if r.Replaced_by != "" {
-			s.Replaced_by = Snake_key(r.Replaced_by)
-		}
-		Settings = append(Settings, s)
-	}
+	Settings = raw_settings.Settings
 	for i := range Settings {
 		setting_by_key[Settings[i].Key] = &Settings[i]
 	}
 
 	var raw_texts struct {
-		Strings []struct {
-			Text
-			Max_length int `json:"maxLength"`
-		} `json:"strings"`
+		Strings []Text `json:"strings"`
 	}
 	if err := json.Unmarshal(strings_json, &raw_texts); err != nil {
 		log.Fatal("catalog strings.json: ", err)
 	}
-	for _, r := range raw_texts.Strings {
-		t := r.Text
-		t.Key = Snake_key(t.Key)
-		t.Max_length = r.Max_length
-		Texts = append(Texts, t)
-	}
+	Texts = raw_texts.Strings
 	for i := range Texts {
 		text_by_key[Texts[i].Key] = &Texts[i]
 	}

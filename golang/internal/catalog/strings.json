@@ -8,7 +8,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 16,
+      "max_length": 16,
       "default": {
         "fr": "Ticket",
         "en": "Ticket",
@@ -20,7 +20,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 16,
+      "max_length": 16,
       "default": {
         "fr": "Guichet",
         "en": "Counter",
@@ -32,7 +32,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 24,
+      "max_length": 24,
       "default": {
         "fr": "En attente",
         "en": "Waiting",
@@ -44,7 +44,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 8,
+      "max_length": 8,
       "default": {
         "fr": "min",
         "en": "min",
@@ -57,7 +57,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 24,
+      "max_length": 24,
       "default": {
         "fr": "Hors ligne",
         "en": "Offline",
@@ -69,7 +69,7 @@
       "audience": [
         "display"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Connexion au serveur…",
         "en": "Connecting to the server…",
@@ -77,11 +77,11 @@
       }
     },
     {
-      "key": "tv.noBranch",
+      "key": "tv.no_branch",
       "audience": [
         "display"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Agence non configurée",
         "en": "Branch not configured",
@@ -89,11 +89,11 @@
       }
     },
     {
-      "key": "tv.recentCalls",
+      "key": "tv.recent_calls",
       "audience": [
         "display"
       ],
-      "maxLength": 32,
+      "max_length": 32,
       "default": {
         "fr": "Derniers appels",
         "en": "Recent calls",
@@ -101,11 +101,11 @@
       }
     },
     {
-      "key": "tv.nowServing",
+      "key": "tv.now_serving",
       "audience": [
         "display"
       ],
-      "maxLength": 32,
+      "max_length": 32,
       "default": {
         "fr": "Appel en cours",
         "en": "Now calling",
@@ -113,11 +113,11 @@
       }
     },
     {
-      "key": "kiosk.chooseLanguage",
+      "key": "kiosk.choose_language",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Choisissez votre langue",
         "en": "Choose your language",
@@ -125,11 +125,11 @@
       }
     },
     {
-      "key": "kiosk.chooseService",
+      "key": "kiosk.choose_service",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Choisissez un service",
         "en": "Choose a service",
@@ -137,11 +137,11 @@
       }
     },
     {
-      "key": "kiosk.peopleWaiting",
+      "key": "kiosk.people_waiting",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 32,
+      "max_length": 32,
       "default": {
         "fr": "{count} en attente",
         "en": "{count} waiting",
@@ -150,11 +150,11 @@
       "description": "On a service button. {count} = people waiting"
     },
     {
-      "key": "kiosk.estimatedWait",
+      "key": "kiosk.estimated_wait",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 32,
+      "max_length": 32,
       "default": {
         "fr": "≈ {minutes} min",
         "en": "≈ {minutes} min",
@@ -167,7 +167,7 @@
       "audience": [
         "kiosk"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Impression de votre ticket…",
         "en": "Printing your ticket…",
@@ -175,11 +175,11 @@
       }
     },
     {
-      "key": "kiosk.takeTicket",
+      "key": "kiosk.take_ticket",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Prenez votre ticket",
         "en": "Please take your ticket",
@@ -187,11 +187,11 @@
       }
     },
     {
-      "key": "kiosk.yourNumber",
+      "key": "kiosk.your_number",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 32,
+      "max_length": 32,
       "default": {
         "fr": "Votre numéro",
         "en": "Your number",
@@ -203,7 +203,7 @@
       "audience": [
         "kiosk"
       ],
-      "maxLength": 16,
+      "max_length": 16,
       "default": {
         "fr": "Retour",
         "en": "Back",
@@ -211,11 +211,11 @@
       }
     },
     {
-      "key": "kiosk.branchClosed",
+      "key": "kiosk.branch_closed",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 64,
+      "max_length": 64,
       "default": {
         "fr": "L'agence est fermée",
         "en": "The branch is closed",
@@ -223,11 +223,11 @@
       }
     },
     {
-      "key": "kiosk.opensAt",
+      "key": "kiosk.opens_at",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 48,
+      "max_length": 48,
       "default": {
         "fr": "Ouverture à {time}",
         "en": "Opens at {time}",
@@ -236,11 +236,11 @@
       "description": "{time} = next opening time, HH:MM"
     },
     {
-      "key": "kiosk.serviceUnavailable",
+      "key": "kiosk.service_unavailable",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 64,
+      "max_length": 64,
       "default": {
         "fr": "Service momentanément indisponible",
         "en": "Service temporarily unavailable",
@@ -248,11 +248,11 @@
       }
     },
     {
-      "key": "kiosk.dailyLimitReached",
+      "key": "kiosk.daily_limit_reached",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 64,
+      "max_length": 64,
       "default": {
         "fr": "Plus de tickets pour ce service aujourd'hui",
         "en": "No more tickets for this service today",
@@ -260,11 +260,11 @@
       }
     },
     {
-      "key": "kiosk.printerError",
+      "key": "kiosk.printer_error",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 80,
+      "max_length": 80,
       "default": {
         "fr": "Imprimante indisponible, adressez-vous à l'accueil",
         "en": "Printer unavailable, please ask at the front desk",
@@ -276,7 +276,7 @@
       "audience": [
         "kiosk"
       ],
-      "maxLength": 64,
+      "max_length": 64,
       "default": {
         "fr": "Connexion perdue, veuillez patienter",
         "en": "Connection lost, please wait",
@@ -288,7 +288,7 @@
       "audience": [
         "kiosk"
       ],
-      "maxLength": 24,
+      "max_length": 24,
       "default": {
         "fr": "Votre numéro",
         "en": "Your number"
@@ -300,7 +300,7 @@
       "audience": [
         "kiosk"
       ],
-      "maxLength": 24,
+      "max_length": 24,
       "default": {
         "fr": "Service",
         "en": "Service"
@@ -308,11 +308,11 @@
       "description": "Printed. French/English only."
     },
     {
-      "key": "ticket.peopleAhead",
+      "key": "ticket.people_ahead",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 40,
+      "max_length": 40,
       "default": {
         "fr": "Personnes avant vous : {count}",
         "en": "People ahead of you: {count}"
@@ -320,11 +320,11 @@
       "description": "Printed. French/English only."
     },
     {
-      "key": "ticket.estimatedWait",
+      "key": "ticket.estimated_wait",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 40,
+      "max_length": 40,
       "default": {
         "fr": "Attente estimée : {minutes} min",
         "en": "Estimated wait: {minutes} min"
@@ -332,11 +332,11 @@
       "description": "Printed. French/English only."
     },
     {
-      "key": "ticket.issuedAt",
+      "key": "ticket.issued_at",
       "audience": [
         "kiosk"
       ],
-      "maxLength": 40,
+      "max_length": 40,
       "default": {
         "fr": "Émis le {date} à {time}",
         "en": "Issued {date} at {time}"
