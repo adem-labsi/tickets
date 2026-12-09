@@ -24,31 +24,21 @@ mkdir -p isofiles
 ### Prepair Post Install Scripts
 cp -vr ./scripts/ ./isofiles
 cp -vr ./cage/ ./isofiles
-cp -vr ./apps/ ./isofiles
-# Screen manager (splits Cage between the kiosk touchscreen and the TV).
-# Build it first: cmake -S screen-manager -B screen-manager/build && cmake --build screen-manager/build
-if [ -x ./screen-manager/build/bq-screen-manager ]; then
-    mkdir -p ./isofiles/screen-manager
-    cp -v ./screen-manager/build/bq-screen-manager ./screen-manager/screen-manager.conf ./isofiles/screen-manager/
-else
-    echo "WARNING: screen-manager not built, Cage will show only the kiosk app, no TV" >&2
-fi
-# TV display app (bq-tv), shown on HDMI by the screen manager. Build it on Debian
-# trixie (Qt 6.8): cmake -S tv-display -B tv-display/build && cmake --build tv-display/build
+# Qt apps: sources only, compiled on the installed system by scripts/main.sh
+# (late_command), against the Qt of Debian trixie from custom-debs.
+mkdir -p ./isofiles/apps
+cp -r ./apps/ticket-reservation ./screen-manager ./tv-display ./isofiles/apps/
+rm -rf ./isofiles/apps/*/build
+# bq-tv embeds ../contracts/settings.json (setting defaults).
+mkdir -p ./isofiles/apps/contracts
+cp -v ./contracts/settings.json ./isofiles/apps/contracts/
 # Voice clips: tv-display/voice/ (final recordings, or placeholders from
 # tv-display/tools/make-placeholder-voice.py tv-display/voice).
-if [ -x ./tv-display/build/bq-tv ]; then
-    mkdir -p ./isofiles/tv-display
-    cp -v ./tv-display/build/bq-tv ./tv-display/tv.conf ./isofiles/tv-display/
-    if [ -d ./tv-display/voice ]; then
-        cp -r ./tv-display/voice ./isofiles/tv-display/
-        grep -qs '"placeholder": true' ./tv-display/voice/*/pack.json \
-            && echo "WARNING: tv-display/voice holds placeholder clips, not the final recordings" >&2
-    else
-        echo "WARNING: no tv-display/voice: the TV will only show calls, without voice" >&2
-    fi
+if [ -d ./tv-display/voice ]; then
+    grep -qs '"placeholder": true' ./tv-display/voice/*/pack.json \
+        && echo "WARNING: tv-display/voice holds placeholder clips, not the final recordings" >&2
 else
-    echo "WARNING: tv-display not built, the TV shows the screen manager placeholder" >&2
+    echo "WARNING: no tv-display/voice: the TV will only show calls, without voice" >&2
 fi
 # Admin dashboard: built at the top of this script.
 if [ -f ./admin/build/index.html ]; then
@@ -77,6 +67,9 @@ cp -v golang/deploy/* isofiles/api/
 # Downloaded with all their dependencies; packages of a minimal Debian
 # (already on the installed system) are left out.
 CUSTOM_PKGS="postgresql,nginx,libqt6sql6-psql,cage,dbus,libpam-systemd,kbd,libqt6network6,qt6-wayland,cmake,make,g++,qt6-base-dev"
+# To compile the screen manager (Quick + WaylandCompositor) and the TV app
+# (Quick + Multimedia) on the installed system.
+CUSTOM_PKGS="$CUSTOM_PKGS,qt6-declarative-dev,qt6-declarative-dev-tools,qt6-wayland-dev,qt6-multimedia-dev"
 
 # TV display app (Qt Quick + video + websocket client, runs under Cage)
 #   QML/Quick runtime:      qml6-module-* , libqt6svg6 (icons)

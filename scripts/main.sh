@@ -39,18 +39,25 @@ if ls /cdrom/custom-debs/*.deb >/dev/null 2>&1; then
     rm -rf /target/tmp/debs
 fi
 
-# Build and install the Qt ticket reservation app -> /usr/local/bin/ticket-reservation
-# (build dir outside the source: files copied from the CD are read-only)
-if cp -r /cdrom/apps/ticket-reservation /target/tmp/; then
-    in-target sh -c '
-        {
-            cmake -S /tmp/ticket-reservation -B /tmp/ticket-reservation-build \
-                -DCMAKE_BUILD_TYPE=Release &&
-            cmake --build /tmp/ticket-reservation-build -j"$(nproc)" &&
-            cmake --install /tmp/ticket-reservation-build --prefix /usr/local
-        } > /var/log/ticket-reservation-build.log 2>&1
-    ' || rc=1
-    rm -rf /target/tmp/ticket-reservation /target/tmp/ticket-reservation-build
+# Build and install the Qt apps from source (build dirs outside the sources:
+# files copied from the CD are read-only):
+#   ticket-reservation -> /usr/local/bin  (kiosk)
+#   bq-screen-manager  -> /usr/bin + /etc/bank-queue/screen-manager.conf
+#   bq-tv              -> /usr/bin + /etc/bank-queue/tv.conf + /usr/share/bank-queue/tv/voice
+# bq-tv embeds ../contracts/settings.json, so the apps keep their CD layout.
+build_app() { # <dir under /cdrom/apps> <install prefix>
+    in-target sh -c "
+        cmake -S /tmp/apps/$1 -B /tmp/apps-build/$1 -DCMAKE_BUILD_TYPE=Release &&
+        cmake --build /tmp/apps-build/$1 -j\$(nproc) &&
+        cmake --install /tmp/apps-build/$1 --prefix $2
+    " > "/target/var/log/$1-build.log" 2>&1
+}
+if cp -r /cdrom/apps /target/tmp/apps; then
+    chmod -R u+w /target/tmp/apps
+    build_app ticket-reservation /usr/local || rc=1
+    build_app screen-manager /usr || rc=1
+    build_app tv-display /usr || rc=1
+    rm -rf /target/tmp/apps /target/tmp/apps-build
 else
     rc=1
 fi
@@ -113,37 +120,21 @@ in-target update-initramfs -u || true
 # Setup Cage
 
 if cp -r /cdrom/cage/ /target/tmp/; then
-    [ -d /cdrom/screen-manager ] && cp -r /cdrom/screen-manager/ /target/tmp/
-    [ -d /cdrom/tv-display ] && cp -r /cdrom/tv-display/ /target/tmp/
     in-target sh -c '
         # Kiosk user for cage: no password (locked), no sudo.
         useradd -m -s /bin/bash kiosk &&
         cp /tmp/cage/cage@.service /etc/systemd/system/ &&
         cp /tmp/cage/pam-cage /etc/pam.d/cage || exit 1
-        # Screen manager: kiosk app on the touchscreen, TV app on HDMI
-        if [ -d /tmp/screen-manager ]; then
-            install -m 755 /tmp/screen-manager/bq-screen-manager /usr/bin/ &&
-            install -D -m 644 /tmp/screen-manager/screen-manager.conf /etc/bank-queue/screen-manager.conf &&
-            sed -i "/^\[kiosk\]/,/^\[/ s|^command=.*|command=/usr/local/bin/ticket-reservation|" \
-                /etc/bank-queue/screen-manager.conf || exit 1
-        fi
-        # TV display: the screen manager starts it on the HDMI output
-        if [ -d /tmp/tv-display ]; then
-            install -m 755 /tmp/tv-display/bq-tv /usr/bin/ &&
-            install -D -m 644 /tmp/tv-display/tv.conf /etc/bank-queue/tv.conf || exit 1
-            if [ -d /tmp/tv-display/voice ]; then
-                mkdir -p /usr/share/bank-queue/tv &&
-                cp -r /tmp/tv-display/voice /usr/share/bank-queue/tv/ || exit 1
-            fi
-            if [ -f /etc/bank-queue/screen-manager.conf ]; then
-                sed -i "/^\[tv\]/,/^\[/ s|^command=.*|command=/usr/bin/bq-tv|" \
-                    /etc/bank-queue/screen-manager.conf || exit 1
-            fi
+        # Screen manager (built above): kiosk app on the touchscreen, TV app on HDMI
+        conf=/etc/bank-queue/screen-manager.conf
+        if [ -f "$conf" ]; then
+            sed -i "/^\[kiosk\]/,/^\[/ s|^command=.*|command=/usr/local/bin/ticket-reservation|" "$conf" &&
+            sed -i "/^\[tv\]/,/^\[/ s|^command=.*|command=/usr/bin/bq-tv|" "$conf" || exit 1
         fi
         systemctl enable cage@tty1.service &&
         systemctl set-default graphical.target
     ' || rc=1
-    rm -rf /target/tmp/cage /target/tmp/screen-manager /target/tmp/tv-display
+    rm -rf /target/tmp/cage
 else
     rc=1
 fi
