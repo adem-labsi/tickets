@@ -1,0 +1,23 @@
+{
+  "name": "bank-queue-mock-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "In-memory mock of the Bank Queue branch server (REST + Server-Sent Events), validated against ../*.schema.json",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "tail": "node scripts/tail.mjs",
+    "burst": "node scripts/burst.mjs",
+    "lint:openapi": "npx --yes @redocly/cli@latest lint ../openapi.yaml",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "busboy": "^1.6.0"
+  }
+}

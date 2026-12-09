@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bank-queue.local/contracts/events.schema.json",
+  "title": "Bank Queue live updates",
+  "description": "GET /events streams Server-Sent Events named after the table that changed (EventName), with empty data, and a ': keep-alive' comment every 25 s. On connect, on every reconnect and after each event, a client reads GET /live (Live) and replaces its state. See README.md section 2.",
+  "$defs": {
+    "EventName": {
+      "type": "string",
+      "enum": [
+        "tickets",
+        "counters",
+        "services",
+        "priority_categories",
+        "branches",
+        "users",
+        "settings",
+        "texts",
+        "assets",
+        "displays",
+        "display_commands",
+        "ads",
+        "playlists"
+      ],
+      "description": "Name of an event on GET /events (Server-Sent Events): the table that changed. The event has no data; clients read again what they show (GET /live, or the list of that page). tickets: issued, called, recalled, served, missed, cancelled, transferred, queue reset, day closed. counters: opened, paused, closed, agent changed. displays: a display registered, renamed, changed, came online or went offline. display_commands: a command was sent to a display."
+    },
+    "Live": {
+      "type": "object",
+      "required": [
+        "serverTime",
+        "branch",
+        "services",
+        "priorityCategories",
+        "counters",
+        "queues",
+        "recentCalls",
+        "settings",
+        "assets",
+        "texts"
+      ],
+      "properties": {
+        "serverTime": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server clock when the answer was made: clients correct their clock from it (no NTP)."
+        },
+        "branch": {
+          "$ref": "models.schema.json#/$defs/Branch"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Service"
+          }
+        },
+        "priorityCategories": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/PriorityCategory"
+          }
+        },
+        "counters": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Counter"
+          }
+        },
+        "queues": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/QueueSummary"
+          }
+        },
+        "recentCalls": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "models.schema.json#/$defs/RecentCall"
+          },
+          "description": "Newest first, this branch only. For the per-service layout use queues[].lastCall."
+        },
+        "settings": {
+          "$ref": "models.schema.json#/$defs/EffectiveSettings",
+          "description": "Branch-level effective values, filtered by the client's audience"
+        },
+        "texts": {
+          "$ref": "models.schema.json#/$defs/EffectiveTexts",
+          "description": "Branch-level effective UI texts, filtered by the client's audience"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Asset"
+          },
+          "description": "All assets of the bank. Devices download the ones their settings reference and cache them by sha256."
+        },
+        "display": {
+          "$ref": "models.schema.json#/$defs/Display",
+          "description": "display clients only: their own record (auto-registered on first connect)"
+        },
+        "playlist": {
+          "description": "display clients only",
+          "oneOf": [
+            {
+              "$ref": "models.schema.json#/$defs/ResolvedPlaylist"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displays": {
+          "type": "array",
+          "items": {
+            "$ref": "models.schema.json#/$defs/Display"
+          },
+          "description": "dashboard clients only"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PendingCommand"
+          },
+          "description": "display clients only: commands for this display not delivered yet, oldest first. Each is returned once, then dropped."
+        }
+      },
+      "additionalProperties": false,
+      "description": "GET /live: everything a client shows for one branch, read on (re)connect to /events and again after each event. Replaces the client's state entirely (there is no event replay)."
+    },
+    "PendingCommand": {
+      "type": "object",
+      "required": [
+        "id",
+        "command",
+        "args",
+        "issuedAt"
+      ],
+      "additionalProperties": false,
+      "description": "A command sent from the dashboard (POST /displays/{displayId}/command) to one display.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "command": {
+          "$ref": "models.schema.json#/$defs/DisplayCommandName"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

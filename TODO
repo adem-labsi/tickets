@@ -8,7 +8,11 @@ TECH:
 
 * Sveltkit:
     - Ghuchet
-    - Admin
+    - Admin                (rania018)
+
+* TV display "Monitor Preview" (Qt Quick, rania018): tv-display/, spec 001
+* Admin dashboard (SvelteKit, rania018): admin/, spec 002
+* API contract + mock server: contracts/ (rania018)
 
 * Debian 13
 
@@ -34,6 +38,23 @@ TODO:
         [x] Connected screens
         [x] Apps status and ports (Golang api, nginx, Database)
         [x] Start Ticket Reservation
+
+[] TV display (tv-display/, specs/001-tv-display)
+    [x] Calls, announcements, ads, settings, offline, remote commands
+    [x] Tests: unit (QtTest) + integration against the mock server
+    [] Final voice recordings (ar/fr/en)
+    [] Check on the real hardware (HDMI sound, video ads, 7-day soak)
+
+[] Admin dashboard (admin/, specs/002-admin-dashboard)
+    [x] All 12 user stories against the mock (sign-in, live view, setup, settings,
+        branding, texts, kiosk and ticket, TVs and ads, voice, statistics, audit,
+        client profile)
+    [x] Tests: Vitest unit + Playwright e2e per story, role matrix
+    [x] Offline build check, bundle budget, nginx snippet, ISO build and install
+    [] Against the Go API once it exists (it must implement CR-1..CR-7 of
+        specs/002-admin-dashboard/contracts/contract-changes.md)
+    [] nginx site that proxies /api/ and includes the admin snippet (backend)
+    [] Manual checks on the real hardware (see admin/README.md)
 
 [x] Ticket Reservation
     [x] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)

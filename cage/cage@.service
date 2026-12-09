@@ -22,9 +22,12 @@ After=getty@%i.service
 
 [Service]
 Type=simple
-# Qt app as a native Wayland client (needs qt6-wayland)
+# Qt apps as native Wayland clients (needs qt6-wayland)
 Environment=QT_QPA_PLATFORM=wayland
-ExecStart=/usr/bin/cage /usr/local/bin/ticket-reservation
+# -m extend: one Cage spans every screen; bq-screen-manager then puts the
+# kiosk app on the touchscreen and the TV app on HDMI (see screen-manager/).
+# Without the screen manager, Cage shows the kiosk app alone.
+ExecStart=/bin/sh -c 'if [ -x /usr/bin/bq-screen-manager ]; then exec /usr/bin/cage -m extend -- /usr/bin/bq-screen-manager; else exec /usr/bin/cage /usr/local/bin/ticket-reservation; fi'
 ExecStartPost=+sh -c "tty_name='%i'; exec chvt $${tty_name#tty}"
 Restart=always
 User=kiosk

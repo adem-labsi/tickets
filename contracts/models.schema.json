@@ -1,0 +1,2121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bank-queue.local/contracts/models.schema.json",
+  "title": "Bank Queue domain models",
+  "description": "Single source of truth for domain objects. Referenced by openapi.yaml (REST) and events.schema.json (live updates). Timestamps are RFC 3339 UTC strings, always set by the server (machines run without NTP). IDs are opaque strings. Services, priority categories, users, settings, UI texts and assets are bank-wide; counters, tickets, displays, ads and playlists belong to one branch.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "NullableId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "NullableTimestamp": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "Lang": {
+      "type": "string",
+      "enum": [
+        "fr",
+        "en",
+        "ar"
+      ]
+    },
+    "I18nText": {
+      "description": "Text in several languages. French is required; the other languages fall back to French when missing.",
+      "type": "object",
+      "required": [
+        "fr"
+      ],
+      "properties": {
+        "fr": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        },
+        "ar": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "superadmin",
+        "bank_admin",
+        "branch_manager",
+        "agent",
+        "viewer"
+      ]
+    },
+    "Branch": {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "name",
+        "timezone",
+        "active"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA zone, e.g. Africa/Algiers"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Service": {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "name",
+        "active",
+        "sortOrder"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,2}$",
+          "description": "Ticket prefix, e.g. A → A045"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "icon": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Asset id (kind icon) shown on the kiosk button; null = no icon"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceInput": {
+      "type": "object",
+      "required": [
+        "code",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,2}$"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "icon": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Asset id (kind icon) shown on the kiosk button; null = no icon"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriorityCategory": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "weight",
+        "active"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Higher is served first when priority.mode = categories"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriorityCategoryInput": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CounterStatus": {
+      "type": "string",
+      "enum": [
+        "closed",
+        "open",
+        "paused"
+      ]
+    },
+    "Counter": {
+      "type": "object",
+      "required": [
+        "id",
+        "number",
+        "name",
+        "serviceIds",
+        "status",
+        "currentTicketId",
+        "agentUserId",
+        "active",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number shown and announced: 'counter 3'"
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "serviceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Services this counter serves, in preference order"
+        },
+        "status": {
+          "$ref": "#/$defs/CounterStatus"
+        },
+        "currentTicketId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "false = hidden/decommissioned"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CounterInput": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "number",
+        "serviceIds"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "serviceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TicketStatus": {
+      "type": "string",
+      "description": "waiting → called → serving → done. From called: missed (final, or in grace period) or back to waiting (requeue policies). cancelled is final.",
+      "enum": [
+        "waiting",
+        "called",
+        "serving",
+        "done",
+        "missed",
+        "cancelled"
+      ]
+    },
+    "Ticket": {
+      "type": "object",
+      "required": [
+        "id",
+        "number",
+        "serviceId",
+        "seq",
+        "priorityCategoryId",
+        "status",
+        "issuedAt",
+        "calledAt",
+        "servingAt",
+        "finishedAt",
+        "counterId",
+        "agentUserId",
+        "recallCount",
+        "missCount",
+        "graceUntil",
+        "transferredFromServiceId",
+        "position",
+        "estimatedWaitSec",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "number": {
+          "type": "string",
+          "description": "Display/print number, e.g. A045. Stays the same after transfer."
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Daily sequence within the original service"
+        },
+        "priorityCategoryId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "status": {
+          "$ref": "#/$defs/TicketStatus"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "calledAt": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Last time it was called"
+        },
+        "servingAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "finishedAt": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Set when done, final missed, or cancelled"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "agentUserId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "recallCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graceUntil": {
+          "$ref": "#/$defs/NullableTimestamp",
+          "description": "Only when status=missed under the grace policy: can be re-called until this time"
+        },
+        "transferredFromServiceId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "1-based position in its service queue; only when waiting"
+        },
+        "estimatedWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Only when waiting"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TicketIssueRequest": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "serviceId"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "priorityCategoryId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "lang": {
+          "$ref": "#/$defs/Lang",
+          "description": "Language the customer used at the kiosk (stats only)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "QueueSummary": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "serviceId",
+        "waitingCount",
+        "estimatedWaitSec",
+        "nextTickets",
+        "lastCall"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "waitingCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Estimate for a ticket issued now"
+        },
+        "nextTickets": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/Ticket"
+          },
+          "description": "First waiting tickets in dispatch order"
+        },
+        "lastCall": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RecentCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last call of this service; used by the \"1 recent call per service\" display layout"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RecentCall": {
+      "type": "object",
+      "required": [
+        "ticketId",
+        "number",
+        "serviceId",
+        "counterId",
+        "counterNumber",
+        "calledAt",
+        "recall"
+      ],
+      "properties": {
+        "ticketId": {
+          "$ref": "#/$defs/Id"
+        },
+        "number": {
+          "type": "string"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "counterId": {
+          "$ref": "#/$defs/Id"
+        },
+        "counterNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "calledAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "recall": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "User": {
+      "type": "object",
+      "required": [
+        "id",
+        "username",
+        "displayName",
+        "role",
+        "active",
+        "counterId",
+        "lastLoginAt",
+        "branchIds"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "username": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Agents only: default counter"
+        },
+        "lastLoginAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Branches this user can access. Empty = all branches (only meaningful for bank_admin / superadmin)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "AgentRef": {
+      "type": "object",
+      "description": "An agent of a branch as the live view shows it: who sits at which counter, nothing else of the user (GET /agents)",
+      "required": [
+        "id",
+        "displayName",
+        "counterId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "Counter assigned to this agent, if any"
+        }
+      },
+      "additionalProperties": false
+    },
+    "UserInput": {
+      "type": "object",
+      "required": [
+        "username",
+        "displayName",
+        "role"
+      ],
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "password": {
+          "type": "string",
+          "minLength": 8,
+          "writeOnly": true
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "counterId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "branchIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Branches this user can access. Empty = all branches (only meaningful for bank_admin / superadmin)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettingType": {
+      "type": "string",
+      "enum": [
+        "boolean",
+        "integer",
+        "number",
+        "string",
+        "enum",
+        "enumList",
+        "i18nText",
+        "color",
+        "time",
+        "weeklyHours",
+        "holidays",
+        "asset"
+      ]
+    },
+    "SettingScope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "branch",
+        "service"
+      ]
+    },
+    "SettingAudience": {
+      "type": "string",
+      "enum": [
+        "server",
+        "dashboard",
+        "display",
+        "kiosk",
+        "counter"
+      ]
+    },
+    "SettingDefinition": {
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "scopes",
+        "audience",
+        "group",
+        "label"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)+$"
+        },
+        "type": {
+          "$ref": "#/$defs/SettingType"
+        },
+        "default": {},
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingScope"
+          }
+        },
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingAudience"
+          },
+          "description": "Which clients receive this value in GET /live"
+        },
+        "group": {
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "description": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "options": {
+          "type": "array",
+          "description": "For enum / enumList",
+          "items": {
+            "type": "object",
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "$ref": "#/$defs/I18nText"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "assetKinds": {
+          "type": "array",
+          "description": "For type asset: the asset kinds the value may point to. The value is an asset id, or null for none.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/AssetKind"
+          }
+        },
+        "assetLanguage": {
+          "description": "For type asset with assetKinds [voicePack]: the asset's language must be this one",
+          "$ref": "#/$defs/Lang"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "sec",
+            "min",
+            "percent",
+            "count"
+          ]
+        },
+        "variables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z]+$"
+          },
+          "description": "For type string or i18nText: the {name} tokens a value may contain, filled in by the app (e.g. ticket.qrContent: ticketId, number). A value using any other {token} is rejected (unknown_variable). Absent = braces have no meaning."
+        },
+        "dependsOn": {
+          "type": "object",
+          "description": "Show/apply only when another setting has one of these values",
+          "required": [
+            "key",
+            "values"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "values": {
+              "type": "array"
+            }
+          },
+          "additionalProperties": false
+        },
+        "editRole": {
+          "$ref": "#/$defs/Role",
+          "description": "Lowest role that may set or clear this setting. Absent = bank_admin. superadmin marks the bank's look (brand.*, theme.*, ticket.logo), which the vendor sets once: PATCH /settings answers 403 forbidden to anyone below, and dashboards show the field read-only."
+        },
+        "replacedBy": {
+          "type": "string",
+          "description": "Deprecated key kept for older clients. Its effective value is always the effective value of this key; it cannot be set (PATCH /settings and layoutOverrides reject it), and the dashboard hides it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettingValue": {
+      "type": "object",
+      "required": [
+        "key",
+        "scope",
+        "scopeId",
+        "value",
+        "updatedAt",
+        "updatedBy"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/SettingScope"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null for global; branch id or service id otherwise"
+        },
+        "value": {},
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedBy": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EffectiveSettings": {
+      "description": "key → resolved value (service → branch → global → default)",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "TextScope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "branch"
+      ]
+    },
+    "FullText": {
+      "description": "A text in every language it exists in",
+      "type": "object",
+      "required": [
+        "fr",
+        "en"
+      ],
+      "properties": {
+        "fr": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        },
+        "ar": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "I18nTextPartial": {
+      "description": "Override of a text in some languages; the others keep the parent scope's value. At least one language.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "fr": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ar": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextDefinition": {
+      "type": "object",
+      "required": [
+        "key",
+        "audience",
+        "maxLength",
+        "default"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)+$"
+        },
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SettingAudience"
+          }
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Longest value the screen layout allows, per language, placeholders included"
+        },
+        "default": {
+          "$ref": "#/$defs/FullText"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextOverride": {
+      "type": "object",
+      "required": [
+        "key",
+        "scope",
+        "scopeId",
+        "value",
+        "updatedAt",
+        "updatedBy"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/TextScope"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null for global; branch id otherwise"
+        },
+        "value": {
+          "$ref": "#/$defs/I18nTextPartial"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedBy": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EffectiveTexts": {
+      "description": "key → text resolved per language (branch → global → catalog default)",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FullText"
+      }
+    },
+    "AdKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "video"
+      ]
+    },
+    "Ad": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "mimeType",
+        "sizeBytes",
+        "sha256",
+        "durationSec",
+        "width",
+        "height",
+        "url",
+        "createdAt",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdKind"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "video/mp4"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Displays use it as cache key and integrity check"
+        },
+        "durationSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Video length; null for images"
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Relative URL of the file, e.g. /ads/{id}/file"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistSchedule": {
+      "type": "object",
+      "required": [
+        "startDate",
+        "endDate",
+        "daysOfWeek",
+        "startTime",
+        "endTime"
+      ],
+      "properties": {
+        "startDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "endDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "description": "0 = Sunday. Empty = every day"
+        },
+        "startTime": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistItem": {
+      "type": "object",
+      "required": [
+        "adId",
+        "durationSec",
+        "weight",
+        "schedule"
+      ],
+      "properties": {
+        "adId": {
+          "$ref": "#/$defs/Id"
+        },
+        "durationSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Required for images; null = full video length"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "How many times the item plays per playlist cycle (spread out). Higher = appears more often."
+        },
+        "schedule": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlaylistSchedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this item may play; null = always"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Playlist": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "items",
+        "updatedAt",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistItem"
+          }
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaylistInput": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "name",
+        "items"
+      ],
+      "properties": {
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistItem"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResolvedPlaylist": {
+      "description": "What a display receives: items with the full ad object so it can download and cache. The display evaluates weight and schedule itself (using server time from GET /live), so it keeps playing correctly while offline.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "updatedAt",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ad",
+              "durationSec",
+              "weight",
+              "schedule"
+            ],
+            "properties": {
+              "ad": {
+                "$ref": "#/$defs/Ad"
+              },
+              "durationSec": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "weight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "schedule": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/PlaylistSchedule"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "AssetKind": {
+      "description": "logo, logoMono, ticketLogo, icon: image/png or image/svg+xml (ticketLogo: PNG only, printed in black). background: image/png or image/jpeg. font: font/ttf or font/otf. voicePack: application/zip holding pack.json at its root plus the clips it lists (same format as tv-display/voice/<lang>/pack.json); language is required and must match pack.json \"lang\". Upload and delete need superadmin for logo, logoMono, background, font and ticketLogo (the bank's look), bank_admin for icon and voicePack.",
+      "type": "string",
+      "enum": [
+        "logo",
+        "logoMono",
+        "ticketLogo",
+        "icon",
+        "background",
+        "font",
+        "voicePack"
+      ]
+    },
+    "AssetReference": {
+      "description": "One place that uses an asset: a setting value at some scope, or a service icon. Listed in error.details of 409 asset_in_use; dashboards can compute the same list to show where a file is used.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "key",
+            "scope",
+            "scopeId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "setting"
+            },
+            "key": {
+              "type": "string",
+              "description": "Setting key, e.g. brand.logo"
+            },
+            "scope": {
+              "$ref": "#/$defs/SettingScope"
+            },
+            "scopeId": {
+              "$ref": "#/$defs/NullableId",
+              "description": "null for global"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "serviceId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "service"
+            },
+            "serviceId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Asset": {
+      "description": "An uploaded file that is part of the client's branding (Principle VI). Bank-wide. Referenced by id from settings of type asset and from Service.icon. Devices cache files by sha256.",
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "mimeType",
+        "sizeBytes",
+        "sha256",
+        "language",
+        "url",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/AssetKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/svg+xml",
+            "image/jpeg",
+            "font/ttf",
+            "font/otf",
+            "application/zip"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Cache key and integrity check"
+        },
+        "language": {
+          "description": "voicePack only: the language it speaks; null for other kinds",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Lang"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Relative URL of the file, e.g. /assets/{id}/file"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientProfile": {
+      "description": "profile.json inside a client profile zip (GET /client-profile/export). The zip also holds assets/<asset id> for every asset listed. Holds the bank-wide configuration only: global settings, global text overrides, services and assets. Branches, counters, users, displays, ads and branch-level values are not part of it.",
+      "type": "object",
+      "required": [
+        "format",
+        "exportedAt",
+        "settings",
+        "texts",
+        "services",
+        "assets"
+      ],
+      "properties": {
+        "format": {
+          "const": 1,
+          "description": "Bumped on incompatible changes to this file"
+        },
+        "exportedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Global-scope values: key → value. Keys absent here are reset to their default on import.",
+          "additionalProperties": true
+        },
+        "texts": {
+          "type": "object",
+          "description": "Global-scope text overrides: key → I18nTextPartial. Keys absent here are reset to the catalog default on import.",
+          "additionalProperties": {
+            "$ref": "#/$defs/I18nTextPartial"
+          }
+        },
+        "services": {
+          "type": "array",
+          "description": "Matched by code on import: updated if the code exists, created otherwise. Services missing from the profile are kept.",
+          "items": {
+            "$ref": "#/$defs/ServiceInput"
+          }
+        },
+        "assets": {
+          "type": "array",
+          "description": "Matched by content (sha256 + kind + language): an identical asset already on the server is reused, others are added. References in settings and services are remapped.",
+          "items": {
+            "$ref": "#/$defs/Asset"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientProfileChange": {
+      "type": "object",
+      "required": [
+        "type",
+        "key",
+        "action"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "setting",
+            "text",
+            "service",
+            "asset"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Setting or text key, service code, or asset name"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "add",
+            "change",
+            "remove",
+            "reuse"
+          ],
+          "description": "remove = global value or override cleared; reuse = identical asset already present"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClientProfileImportResult": {
+      "type": "object",
+      "required": [
+        "dryRun",
+        "changes"
+      ],
+      "properties": {
+        "dryRun": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClientProfileChange"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayStatus": {
+      "type": "string",
+      "enum": [
+        "online",
+        "offline"
+      ]
+    },
+    "Display": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "location",
+        "status",
+        "lastSeenAt",
+        "playlistId",
+        "layoutOverrides",
+        "appVersion",
+        "branchId",
+        "key",
+        "isNew"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "branchId": {
+          "$ref": "#/$defs/Id",
+          "description": "Branch this object belongs to"
+        },
+        "name": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DisplayStatus"
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "playlistId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "layoutOverrides": {
+          "$ref": "#/$defs/EffectiveSettings",
+          "description": "Per-display overrides of display.* / announcement.* settings, e.g. { \"display.layout\": \"callsOnly\" }"
+        },
+        "appVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isNew": {
+          "type": "boolean",
+          "description": "true when the server auto-registered this display and no one has edited it yet; the first successful PATCH /displays/{id} sets it to false. Dashboards list new displays so staff can name them. Read-only."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Stable id the display sends when connecting (e.g. /etc/machine-id + output name). Unknown keys are auto-registered."
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayInput": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location": {
+          "type": "string"
+        },
+        "playlistId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "layoutOverrides": {
+          "$ref": "#/$defs/EffectiveSettings"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayCommandName": {
+      "type": "string",
+      "enum": [
+        "reload",
+        "identify",
+        "restartApp",
+        "clearCache"
+      ]
+    },
+    "DisplayCommand": {
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/DisplayCommandName"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsSummary": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "issued",
+        "served",
+        "missed",
+        "cancelled",
+        "transferred",
+        "avgWaitSec",
+        "p90WaitSec",
+        "maxWaitSec",
+        "avgServiceSec",
+        "branchId"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "issued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "served": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transferred": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "avgWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "p90WaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "maxWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "avgServiceSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "branchId": {
+          "$ref": "#/$defs/NullableId",
+          "description": "null = all branches the caller can access"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsMetric": {
+      "type": "string",
+      "enum": [
+        "issued",
+        "served",
+        "missed",
+        "avgWaitSec",
+        "avgServiceSec"
+      ]
+    },
+    "StatsSeries": {
+      "type": "object",
+      "required": [
+        "metric",
+        "interval",
+        "points"
+      ],
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/StatsMetric"
+        },
+        "interval": {
+          "type": "string",
+          "enum": [
+            "hour",
+            "day"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "t",
+              "value"
+            ],
+            "properties": {
+              "t": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatsBreakdownRow": {
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "issued",
+        "served",
+        "missed",
+        "avgWaitSec",
+        "avgServiceSec"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "issued": {
+          "type": "integer"
+        },
+        "served": {
+          "type": "integer"
+        },
+        "missed": {
+          "type": "integer"
+        },
+        "avgWaitSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "avgServiceSec": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "AuditEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "userId",
+        "username",
+        "action",
+        "entity",
+        "entityId",
+        "before",
+        "after",
+        "branchId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "userId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "username": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "description": "e.g. service.create, settings.update, queue.reset, display.command"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "entityId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "before": {},
+        "after": {},
+        "branchId": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable machine code, e.g. queue_empty, not_found, validation_failed"
+            },
+            "message": {
+              "type": "string",
+              "description": "English, for logs; UIs translate by code"
+            },
+            "details": {
+              "description": "Depends on code. validation_failed: ValidationIssue[] (every invalid field). asset_in_use: AssetReference[]. ad_in_use: { playlistIds }. playlist_in_use: { displayIds }. branch_closed: { reason }. Other codes have no details."
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "validation_failed"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/ValidationIssue"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "asset_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/AssetReference"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "ad_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "object",
+                    "required": [
+                      "playlistIds"
+                    ],
+                    "properties": {
+                      "playlistIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/$defs/Id"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "playlist_in_use"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "required": [
+                  "details"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "object",
+                    "required": [
+                      "displayIds"
+                    ],
+                    "properties": {
+                      "displayIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/$defs/Id"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ValidationIssueCode": {
+      "description": "Why a field is invalid (validation_failed). New codes may be added: clients MUST show a generic 'invalid value' message for a code they do not know. Meaning: required = missing or empty; invalid_type = wrong JSON type (params.expected); invalid_value = not acceptable, no finer code; invalid_format = does not match the expected format (params.format: color, time, date, date-time, timezone, or a pattern); invalid_body = body is not the expected encoding (e.g. multipart); out_of_range = number outside params.min / params.max; too_short / too_long = length outside params.minLength / params.maxLength (or minItems / maxItems); not_in_options = not one of params.allowed; duplicate_item = a list holds the same value twice; unknown_key = no such setting, text or field; unknown_reference = an id that does not exist where it must (params.entity); immutable = this field cannot be changed (e.g. branchId of a counter); deprecated_key = a replacedBy key (params.replacedBy); scope_not_allowed = setting not settable at that scope (params.scopes); not_overridable = not allowed in a display's layoutOverrides; range_order = start is not before end; range_overlap = two time ranges overlap; range_too_large = query period too long for the interval; placeholders_mismatch = text must use exactly params.expected placeholders; language_not_allowed = no text in this language (params.allowed), e.g. Arabic on printed tickets; unknown_variable = {token} not in params.allowed; asset_not_found / asset_kind (params.allowed) / asset_language (params.expected) = asset reference problems; duration_required = image playlist item without durationSec; voice_pack_invalid = zip or pack.json unreadable; voice_pack_language = pack.json lang differs (params.expected); voice_clip_missing = a clip listed in pack.json is not in the zip (params.clip); profile_unreadable = client profile zip or profile.json unreadable; profile_version = unsupported profile format (params.supported); file_missing = a file the profile lists is not in the zip; checksum_mismatch = a file does not match its sha256.",
+      "type": "string",
+      "enum": [
+        "required",
+        "invalid_type",
+        "invalid_value",
+        "invalid_format",
+        "invalid_body",
+        "out_of_range",
+        "too_short",
+        "too_long",
+        "not_in_options",
+        "duplicate_item",
+        "unknown_key",
+        "unknown_reference",
+        "immutable",
+        "deprecated_key",
+        "scope_not_allowed",
+        "not_overridable",
+        "range_order",
+        "range_overlap",
+        "range_too_large",
+        "placeholders_mismatch",
+        "language_not_allowed",
+        "unknown_variable",
+        "asset_not_found",
+        "asset_kind",
+        "asset_language",
+        "duration_required",
+        "voice_pack_invalid",
+        "voice_pack_language",
+        "voice_clip_missing",
+        "profile_unreadable",
+        "profile_version",
+        "file_missing",
+        "checksum_mismatch"
+      ]
+    },
+    "ValidationIssue": {
+      "description": "One invalid field, in error.details of a 400 validation_failed. All issues of a request are returned at once.",
+      "type": "object",
+      "required": [
+        "path",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Dotted path of the invalid field. Request bodies: the field (e.g. code, name.fr, items.2.durationSec). PATCH /settings and /texts: the setting or text key, plus .<lang> for one language of a text (e.g. tv.nowCalling.ar) or the inner path of a structured value (e.g. hours.weekly.1.0 = Monday's first range). Display layoutOverrides: layoutOverrides.<key>. Query parameters: their name. Uploads: file, kind, language, or the clip file name in a voice pack. Client profile import: settings.<key>, texts.<key>, services.<code>, assets.<id>, or profile.json. Empty string = the whole request."
+        },
+        "code": {
+          "$ref": "#/$defs/ValidationIssueCode"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Values for the message; keys depend on the code (see ValidationIssueCode)"
+        },
+        "message": {
+          "type": "string",
+          "description": "English, for logs; UIs translate by code"
+        }
+      },
+      "additionalProperties": false
+    },
+    "BranchInput": {
+      "type": "object",
+      "required": [
+        "code",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "name": {
+          "$ref": "#/$defs/I18nText"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WeeklyHours": {
+      "description": "Opening hours per weekday, \"0\" = Sunday … \"6\" = Saturday, in the branch timezone. Several ranges allow a lunch break. Empty array = closed that day.",
+      "type": "object",
+      "required": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "patternProperties": {
+        "^[0-6]$": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Holidays": {
+      "description": "Closed dates (branch timezone)",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "$ref": "#/$defs/I18nText"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
