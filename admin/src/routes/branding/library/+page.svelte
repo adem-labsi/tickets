@@ -3,86 +3,86 @@
   // (research R16), upload of the kinds the role may change (CR-6), delete only when unused.
   // A delete the server still refuses (`409 asset_in_use`) shows the server's list.
   import { api, call } from '$lib/api/client';
-  import { ApiError } from '$lib/api/errors';
+  import { api_error } from '$lib/api/errors';
   import { ASSET_KINDS } from '$lib/api/upload';
-  import type { Asset, AssetKind, AssetReference, Branch, Service, SettingDefinition } from '$lib/api/types';
-  import { canEditAssetKind } from '$lib/auth/permissions';
+  import type { asset, asset_kind, asset_reference, branch_t, service, setting_definition } from '$lib/api/types';
+  import { can_edit_asset_kind } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
-  import { loadAssetReferences } from '$lib/branding/assetRefs';
+  import { load_asset_references } from '$lib/branding/asset_refs';
   import AssetUploader from '$lib/branding/AssetUploader.svelte';
-  import { fontStack, loadPreviewFont } from '$lib/branding/fonts';
+  import { font_stack, load_preview_font } from '$lib/branding/fonts';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
-  import { branchStore } from '$lib/live/branchStore.svelte';
-  import { loadSchema } from '$lib/settings/form.svelte';
-  import { describeError } from '$lib/setup/text';
+  import { branch_store } from '$lib/live/branch_store.svelte';
+  import { load_schema } from '$lib/settings/form.svelte';
+  import { describe_error } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
 
   /** Kinds in the order they are listed: the bank's look first. */
-  const ORDER: AssetKind[] = ['logo', 'logoMono', 'background', 'font', 'ticketLogo', 'icon', 'voicePack'];
+  const ORDER: asset_kind[] = ['logo', 'logoMono', 'background', 'font', 'ticketLogo', 'icon', 'voicePack'];
 
   const role = $derived(session.user?.role);
 
-  let defs = $state<SettingDefinition[]>([]);
-  let assets = $state<Asset[]>([]);
-  let references = $state<Map<string, AssetReference[]>>(new Map());
-  let services = $state<Service[]>([]);
-  let branches = $state<Branch[]>([]);
+  let defs = $state<setting_definition[]>([]);
+  let assets = $state<asset[]>([]);
+  let references = $state<Map<string, asset_reference[]>>(new Map());
+  let services = $state<service[]>([]);
+  let branches = $state<branch_t[]>([]);
   let loaded = $state(false);
-  let loadError = $state('');
+  let load_error = $state('');
   let fonts = $state<Record<string, string | null>>({});
 
-  async function loadAssets() {
+  async function load_assets() {
     assets = (await call(api.GET('/assets'))).items;
   }
-  async function loadReferences() {
-    const r = await loadAssetReferences(defs);
+  async function load_references() {
+    const r = await load_asset_references(defs);
     references = r.references;
     services = r.services;
     branches = r.branches;
   }
   async function load() {
     try {
-      defs = await loadSchema();
-      await Promise.all([loadAssets(), loadReferences()]);
-      loadError = '';
+      defs = await load_schema();
+      await Promise.all([load_assets(), load_references()]);
+      load_error = '';
     } catch (e) {
-      loadError = describeError(e);
+      load_error = describe_error(e);
     }
     loaded = true;
   }
   $effect(() => {
     void load();
   });
-  const refresh = () => void Promise.all([loadAssets(), loadReferences()]).catch(() => {});
-  $effect(() => branchStore.on('assets', refresh));
-  $effect(() => branchStore.on('settings', () => void loadReferences().catch(() => {})));
+  const refresh = () => void Promise.all([load_assets(), load_references()]).catch(() => {});
+  $effect(() => branch_store.on('assets', refresh));
+  $effect(() => branch_store.on('settings', () => void load_references().catch(() => {})));
 
   // Font samples in their own font.
   $effect(() => {
     for (const a of assets.filter((x) => x.kind === 'font' && !(x.id in fonts)))
-      void loadPreviewFont(a).then((family) => (fonts = { ...fonts, [a.id]: family }));
+      void load_preview_font(a).then((family) => (fonts = { ...fonts, [a.id]: family }));
   });
 
-  const editable = $derived(ASSET_KINDS.filter((k) => canEditAssetKind(role, k, defs)));
-  const uploadKinds = $derived(ORDER.filter((k) => editable.includes(k)));
+  const editable = $derived(ASSET_KINDS.filter((k) => can_edit_asset_kind(role, k, defs)));
+  const upload_kinds = $derived(ORDER.filter((k) => editable.includes(k)));
   const groups = $derived(ORDER.map((kind) => ({ kind, items: assets.filter((a) => a.kind === kind).sort((a, b) => a.name.localeCompare(b.name)) })));
 
-  const byKey = $derived(new Map(defs.map((d) => [d.key, d])));
-  const branchName = (id: string | null) => {
+  const by_key = $derived(new Map(defs.map((d) => [d.key, d])));
+  const branch_name = (id: string | null) => {
     const b = branches.find((x) => x.id === id) ?? session.branches.find((x) => x.id === id);
     return b ? localized(b.name) : (id ?? '');
   };
-  const serviceName = (id: string) => {
+  const service_name = (id: string) => {
     const s = services.find((x) => x.id === id);
     return s ? `${s.code} · ${localized(s.name)}` : id;
   };
   /** "Logo (whole bank)", "Background picture (Agence Centrale)", "Service A · Retrait d'espèces". */
-  function describe(r: AssetReference): string {
-    if (r.kind === 'service') return t('library.ref.service', { service: serviceName(r.serviceId) });
-    const setting = localized(byKey.get(r.key)?.label) || r.key;
-    const where = r.scope === 'global' ? t('settings.scope.global') : r.scope === 'branch' ? branchName(r.scopeId) : serviceName(r.scopeId ?? '');
+  function describe(r: asset_reference): string {
+    if (r.kind === 'service') return t('library.ref.service', { service: service_name(r.service_id) });
+    const setting = localized(by_key.get(r.key)?.label) || r.key;
+    const where = r.scope === 'global' ? t('settings.scope.global') : r.scope === 'branch' ? branch_name(r.scope_id) : service_name(r.scope_id ?? '');
     return t('library.ref.setting', { setting, where });
   }
 
@@ -92,31 +92,31 @@
   };
 
   // ------------------------------------------------------------------ delete
-  let deleting = $state<Asset | null>(null);
-  let confirmOpen = $state(false);
+  let deleting = $state<asset | null>(null);
+  let confirm_open = $state(false);
 
-  function askDelete(a: Asset) {
+  function ask_delete(a: asset) {
     deleting = a;
-    confirmOpen = true;
+    confirm_open = true;
   }
-  async function confirmDelete() {
+  async function confirm_delete() {
     const a = deleting;
     if (!a) return;
     try {
-      await call(api.DELETE('/assets/{assetId}', { params: { path: { assetId: a.id } } }));
+      await call(api.DELETE('/assets/{asset_id}', { params: { path: { asset_id: a.id } } }));
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'asset_in_use') void loadReferences().catch(() => {});
+      if (e instanceof api_error && e.code === 'asset_in_use') void load_references().catch(() => {});
       throw e;
     }
     assets = assets.filter((x) => x.id !== a.id);
     toasts.push('success', t('library.deleted', { name: a.name }));
   }
-  function deleteError(e: unknown): string {
-    if (e instanceof ApiError && e.code === 'asset_in_use') return t('error.asset_in_use', { references: e.assetReferences.map(describe).join(' ; ') });
-    return describeError(e);
+  function delete_error(e: unknown): string {
+    if (e instanceof api_error && e.code === 'asset_in_use') return t('error.asset_in_use', { references: e.asset_references.map(describe).join(' ; ') });
+    return describe_error(e);
   }
 
-  function uploaded(a: Asset) {
+  function uploaded(a: asset) {
     if (!assets.some((x) => x.id === a.id)) assets = [...assets, a];
     toasts.push('success', t('library.uploaded', { name: a.name }));
   }
@@ -124,15 +124,15 @@
 
 <p class="muted">{t('library.intro')}</p>
 
-{#if loadError}
-  <p class="alert-error" role="alert">{loadError} <Button onclick={load}>{t('common.retry')}</Button></p>
+{#if load_error}
+  <p class="alert-error" role="alert">{load_error} <Button onclick={load}>{t('common.retry')}</Button></p>
 {:else if !loaded}
   <p class="muted">{t('common.loading')}</p>
 {:else}
-  {#if uploadKinds.length}
+  {#if upload_kinds.length}
     <section class="card upload" aria-labelledby="lib-upload">
       <h2 id="lib-upload">{t('library.upload')}</h2>
-      <AssetUploader kinds={uploadKinds} onuploaded={uploaded} />
+      <AssetUploader kinds={upload_kinds} onuploaded={uploaded} />
     </section>
   {/if}
 
@@ -145,22 +145,22 @@
         <ul class="assets">
           {#each g.items as a (a.id)}
             {@const refs = references.get(a.id) ?? []}
-            {@const mayEdit = editable.includes(a.kind)}
+            {@const may_edit = editable.includes(a.kind)}
             <li class="asset card" data-asset={a.id} data-testid="asset">
               <div class="thumb" aria-hidden="true">
-                {#if a.mimeType.startsWith('image/')}
+                {#if a.mime_type.startsWith('image/')}
                   <img src={a.url} alt="" loading="lazy" />
                 {:else if a.kind === 'font'}
-                  <span class="sample" style:font-family={fontStack(fonts[a.id])}>Aa أب</span>
+                  <span class="sample" style:font-family={font_stack(fonts[a.id])}>Aa أب</span>
                 {:else}
                   <span class="sample small">{a.language ? t(`lang.${a.language}`) : 'ZIP'}</span>
                 {/if}
               </div>
               <div class="info">
                 <strong class="name"><bdi>{a.name}</bdi></strong>
-                <span class="muted meta">{a.mimeType.split('/')[1]?.toUpperCase()} · {bytes(a.sizeBytes)}{a.language ? ` · ${t(`lang.${a.language}`)}` : ''}</span>
+                <span class="muted meta">{a.mime_type.split('/')[1]?.toUpperCase()} · {bytes(a.size_bytes)}{a.language ? ` · ${t(`lang.${a.language}`)}` : ''}</span>
                 {#if refs.length}
-                  <p class="used">{t('library.usedBy')}</p>
+                  <p class="used">{t('library.used_by')}</p>
                   <ul class="refs" data-testid="asset-refs">
                     {#each refs as r, i (i)}<li>{describe(r)}</li>{/each}
                   </ul>
@@ -168,12 +168,12 @@
                   <p class="muted unused" data-testid="asset-unused">{t('library.unused')}</p>
                 {/if}
               </div>
-              {#if mayEdit}
+              {#if may_edit}
                 <div class="actions">
                   {#if refs.length}
-                    <span class="muted small" data-testid="asset-in-use">{t('library.inUse')}</span>
+                    <span class="muted small" data-testid="asset-in-use">{t('library.in_use')}</span>
                   {:else}
-                    <Button variant="danger" data-testid="asset-delete" aria-label={t('setup.deleteNamed', { name: a.name })} onclick={() => askDelete(a)}>{t('common.delete')}</Button>
+                    <Button variant="danger" data-testid="asset-delete" aria-label={t('setup.delete_named', { name: a.name })} onclick={() => ask_delete(a)}>{t('common.delete')}</Button>
                   {/if}
                 </div>
               {/if}
@@ -186,15 +186,15 @@
 {/if}
 
 <ConfirmDialog
-  bind:open={confirmOpen}
-  title={t('library.deleteTitle')}
-  message={t('library.deleteMessage')}
+  bind:open={confirm_open}
+  title={t('library.delete_title')}
+  message={t('library.delete_message')}
   affected={deleting ? [deleting.name] : []}
-  confirmLabel={t('common.delete')}
+  confirm_label={t('common.delete')}
   danger
   irreversible
-  onconfirm={confirmDelete}
-  describeError={deleteError}
+  onconfirm={confirm_delete}
+  describe_error={delete_error}
 />
 
 <style>

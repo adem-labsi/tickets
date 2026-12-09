@@ -1,11 +1,11 @@
 <script lang="ts">
-  // `ticket.qrContent` (US7, data-model `QrContent`, CR-5): the text the QR code holds, with the
+  // `ticket.qr_content` (US7, data-model `QrContent`, CR-5): the text the QR code holds, with the
   // variables the definition allows as buttons that insert them. An unknown `{token}` is checked
   // as it is typed: the row shows the error with the allowed list.
   import { t } from '$lib/i18n/index.svelte';
-  import type { SettingFieldProps } from './types';
+  import type { setting_field_props } from './types';
 
-  let { def, value, set, readonly, id, describedby, invalid }: SettingFieldProps = $props();
+  let { def, value, set, readonly, id, describedby, invalid }: setting_field_props = $props();
 
   let input = $state<HTMLInputElement>();
   const text = $derived(typeof value === 'string' ? value : '');

@@ -14,10 +14,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const build = join(root, 'build');
 
 /** Absolute paths of the JS the first page loads, static imports followed. */
-export function initialScripts(buildDir = build) {
-  const html = readFileSync(join(buildDir, 'index.html'), 'utf8');
-  const toFile = (href) => join(buildDir, href.startsWith(BASE) ? href.slice(BASE.length) : href.replace(/^\//, ''));
-  const queue = [...html.matchAll(/(?:href|import\()\s*=?\s*["']([^"']+\.js)["']/g)].map((m) => toFile(m[1]));
+export function initial_scripts(build_dir = build) {
+  const html = readFileSync(join(build_dir, 'index.html'), 'utf8');
+  const to_file = (href) => join(build_dir, href.startsWith(BASE) ? href.slice(BASE.length) : href.replace(/^\//, ''));
+  const queue = [...html.matchAll(/(?:href|import\()\s*=?\s*["']([^"']+\.js)["']/g)].map((m) => to_file(m[1]));
   const seen = new Set();
   while (queue.length) {
     const file = queue.pop();
@@ -30,22 +30,22 @@ export function initialScripts(buildDir = build) {
   return [...seen].sort();
 }
 
-export const gzipSize = (file) => gzipSync(readFileSync(file), { level: 9 }).length;
+export const gzip_size = (file) => gzipSync(readFileSync(file), { level: 9 }).length;
 
-const kB = (n) => `${(n / 1024).toFixed(1)} kB`;
+const format_kb = (n) => `${(n / 1024).toFixed(1)} kB`;
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!existsSync(join(build, 'index.html'))) {
     console.error('admin/build/index.html is missing: run `npm run build` first.');
     process.exit(1);
   }
-  const files = initialScripts().map((f) => ({ name: relative(build, f), raw: readFileSync(f).length, gzip: gzipSize(f) }));
+  const files = initial_scripts().map((f) => ({ name: relative(build, f), raw: readFileSync(f).length, gzip: gzip_size(f) }));
   files.sort((a, b) => b.gzip - a.gzip);
   const total = files.reduce((s, f) => s + f.gzip, 0);
-  for (const f of files) console.log(`${kB(f.gzip).padStart(10)}  ${f.name}`);
-  console.log(`${kB(total).padStart(10)}  initial JS, gzip (${files.length} files; budget ${kB(BUDGET_BYTES)})`);
+  for (const f of files) console.log(`${format_kb(f.gzip).padStart(10)}  ${f.name}`);
+  console.log(`${format_kb(total).padStart(10)}  initial JS, gzip (${files.length} files; budget ${format_kb(BUDGET_BYTES)})`);
   if (total > BUDGET_BYTES) {
-    console.error(`Over budget by ${kB(total - BUDGET_BYTES)}.`);
+    console.error(`Over budget by ${format_kb(total - BUDGET_BYTES)}.`);
     process.exit(1);
   }
 }

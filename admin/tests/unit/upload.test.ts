@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acceptFor, acceptOf, AD_TYPES, MAX_AD_BYTES, MAX_ASSET_BYTES, newAdUpload, newUpload, precheckAd, precheckAsset, sniffType, uploadAd, uploadAsset, type Sender, type SendRequest,
+  accept_for, accept_of, AD_TYPES, MAX_AD_BYTES, MAX_ASSET_BYTES, new_ad_upload, new_upload, precheck_ad, precheck_asset, sniff_type, upload_ad, upload_asset, type sender, type send_request,
 } from '../../src/lib/api/upload';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -14,54 +14,54 @@ const SVG = new TextEncoder().encode('\n<?xml version="1.0"?>\n<svg xmlns="http:
 
 const file = (bytes: Uint8Array, name = 'f.bin') => new File([bytes as BlobPart], name);
 
-describe('sniffType', () => {
+describe('sniff_type', () => {
   it('reads the type from the content', () => {
-    expect(sniffType(PNG)).toBe('image/png');
-    expect(sniffType(JPEG)).toBe('image/jpeg');
-    expect(sniffType(TTF)).toBe('font/ttf');
-    expect(sniffType(new TextEncoder().encode('true'))).toBe('font/ttf');
-    expect(sniffType(OTF)).toBe('font/otf');
-    expect(sniffType(ZIP)).toBe('application/zip');
-    expect(sniffType(SVG)).toBe('image/svg+xml');
-    expect(sniffType(MP4)).toBe('video/mp4');
-    expect(sniffType(new TextEncoder().encode('<html></html>'))).toBeNull();
-    expect(sniffType(new Uint8Array())).toBeNull();
+    expect(sniff_type(PNG)).toBe('image/png');
+    expect(sniff_type(JPEG)).toBe('image/jpeg');
+    expect(sniff_type(TTF)).toBe('font/ttf');
+    expect(sniff_type(new TextEncoder().encode('true'))).toBe('font/ttf');
+    expect(sniff_type(OTF)).toBe('font/otf');
+    expect(sniff_type(ZIP)).toBe('application/zip');
+    expect(sniff_type(SVG)).toBe('image/svg+xml');
+    expect(sniff_type(MP4)).toBe('video/mp4');
+    expect(sniff_type(new TextEncoder().encode('<html></html>'))).toBeNull();
+    expect(sniff_type(new Uint8Array())).toBeNull();
   });
 });
 
-describe('precheckAsset', () => {
+describe('precheck_asset', () => {
   it('accepts the types of each kind', async () => {
-    expect(await precheckAsset(file(PNG), 'logo')).toBeNull();
-    expect(await precheckAsset(file(SVG), 'icon')).toBeNull();
-    expect(await precheckAsset(file(JPEG), 'background')).toBeNull();
-    expect(await precheckAsset(file(OTF), 'font')).toBeNull();
-    expect(await precheckAsset(file(ZIP), 'voicePack', 'ar')).toBeNull();
+    expect(await precheck_asset(file(PNG), 'logo')).toBeNull();
+    expect(await precheck_asset(file(SVG), 'icon')).toBeNull();
+    expect(await precheck_asset(file(JPEG), 'background')).toBeNull();
+    expect(await precheck_asset(file(OTF), 'font')).toBeNull();
+    expect(await precheck_asset(file(ZIP), 'voicePack', 'ar')).toBeNull();
   });
 
   it('refuses a font as a logo and says what is allowed, whatever the file name', async () => {
-    expect(await precheckAsset(file(TTF, 'logo.png'), 'logo')).toEqual({ key: 'upload.wrongType', params: { allowed: 'PNG, SVG' } });
-    expect(await precheckAsset(file(SVG), 'ticketLogo')).toEqual({ key: 'upload.wrongType', params: { allowed: 'PNG' } });
+    expect(await precheck_asset(file(TTF, 'logo.png'), 'logo')).toEqual({ key: 'upload.wrong_type', params: { allowed: 'PNG, SVG' } });
+    expect(await precheck_asset(file(SVG), 'ticketLogo')).toEqual({ key: 'upload.wrong_type', params: { allowed: 'PNG' } });
   });
 
   it('refuses files over 20 MB and empty files before reading them', async () => {
     const big = { size: MAX_ASSET_BYTES + 1 } as Blob;
-    expect(await precheckAsset(big, 'logo')).toEqual({ key: 'upload.tooLarge', params: { max: '20 MB' } });
-    expect(await precheckAsset(file(new Uint8Array()), 'logo')).toEqual({ key: 'upload.empty' });
+    expect(await precheck_asset(big, 'logo')).toEqual({ key: 'upload.too_large', params: { max: '20 MB' } });
+    expect(await precheck_asset(file(new Uint8Array()), 'logo')).toEqual({ key: 'upload.empty' });
   });
 
   it('needs a language for a voice pack', async () => {
-    expect(await precheckAsset(file(ZIP), 'voicePack')).toEqual({ key: 'upload.languageRequired' });
+    expect(await precheck_asset(file(ZIP), 'voicePack')).toEqual({ key: 'upload.language_required' });
   });
 
   it('gives the file input an accept list', () => {
-    expect(acceptFor('font')).toBe('.ttf,font/ttf,.otf,font/otf');
+    expect(accept_for('font')).toBe('.ttf,font/ttf,.otf,font/otf');
   });
 });
 
 /** A sender the test drives by hand. */
-function fakeSender() {
-  const calls: { req: SendRequest; resolve: (r: { status: number; body: unknown }) => void; reject: (e: unknown) => void; aborted: boolean }[] = [];
-  const sender: Sender = (req) => {
+function fake_sender() {
+  const calls: { req: send_request; resolve: (r: { status: number; body: unknown }) => void; reject: (e: unknown) => void; aborted: boolean }[] = [];
+  const sender: sender = (req) => {
     let resolve!: (r: { status: number; body: unknown }) => void;
     let reject!: (e: unknown) => void;
     const promise = new Promise<{ status: number; body: unknown }>((a, b) => ((resolve = a), (reject = b)));
@@ -82,11 +82,11 @@ const until = async (cond: () => boolean) => {
   for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 1));
 };
 
-describe('uploadAsset', () => {
+describe('upload_asset', () => {
   it('sends kind, name, language and file, reports progress, and gives the asset', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(new File([ZIP as BlobPart], 'pack-ar.zip'), 'voicePack', 'ar');
-    const { done } = uploadAsset(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_upload(new File([ZIP as BlobPart], 'pack-ar.zip'), 'voicePack', 'ar');
+    const { done } = upload_asset(u, sender);
     await until(() => calls.length > 0);
     expect(u.state).toBe('sending');
     const body = calls[0]!.req.body;
@@ -95,9 +95,9 @@ describe('uploadAsset', () => {
     expect(body.get('language')).toBe('ar');
     expect(body.get('name')).toBe('pack-ar.zip');
     expect((body.get('file') as File).name).toBe('pack-ar.zip');
-    calls[0]!.req.onProgress(25, 100);
+    calls[0]!.req.on_progress(25, 100);
     expect(u.progress).toBe(0.25);
-    calls[0]!.req.onProgress(10, 0); // unknown total: progress unchanged
+    calls[0]!.req.on_progress(10, 0); // unknown total: progress unchanged
     expect(u.progress).toBe(0.25);
     const asset = { id: 'ast_1', kind: 'voicePack' };
     calls[0]!.resolve({ status: 201, body: asset });
@@ -106,21 +106,21 @@ describe('uploadAsset', () => {
   });
 
   it('never sends a refused file', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(file(TTF), 'logo');
-    expect(await uploadAsset(u, sender).done).toBeNull();
+    const { sender, calls } = fake_sender();
+    const u = new_upload(file(TTF), 'logo');
+    expect(await upload_asset(u, sender).done).toBeNull();
     expect(calls).toHaveLength(0);
-    expect(u).toMatchObject({ state: 'failed', error: { key: 'upload.wrongType' } });
+    expect(u).toMatchObject({ state: 'failed', error: { key: 'upload.wrong_type' } });
   });
 
   it('drops the language of kinds that have none', () => {
-    expect(newUpload(file(PNG), 'logo', 'fr').language).toBeNull();
+    expect(new_upload(file(PNG), 'logo', 'fr').language).toBeNull();
   });
 
   it('cancels: the request is aborted and nothing is kept', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(file(PNG), 'logo');
-    const up = uploadAsset(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_upload(file(PNG), 'logo');
+    const up = upload_asset(u, sender);
     await until(() => calls.length > 0);
     up.cancel();
     expect(await up.done).toBeNull();
@@ -129,9 +129,9 @@ describe('uploadAsset', () => {
   });
 
   it('cancels before sending while the file is checked', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(file(PNG), 'logo');
-    const up = uploadAsset(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_upload(file(PNG), 'logo');
+    const up = upload_asset(u, sender);
     up.cancel();
     expect(await up.done).toBeNull();
     expect(calls).toHaveLength(0);
@@ -146,9 +146,9 @@ describe('uploadAsset', () => {
       [400, { error: { code: 'validation_failed', message: 'x', details: [{ path: 'file', code: 'voice_clip_missing', message: 'x', params: { clip: 'a.wav' } }] } }, 'issue.voice_clip_missing'],
       [502, undefined, 'error.unreachable'],
     ] as const) {
-      const { sender, calls } = fakeSender();
-      const u = newUpload(file(PNG), 'logo');
-      const { done } = uploadAsset(u, sender);
+      const { sender, calls } = fake_sender();
+      const u = new_upload(file(PNG), 'logo');
+      const { done } = upload_asset(u, sender);
       await until(() => calls.length > 0);
       calls[0]!.resolve({ status, body });
       expect(await done).toBeNull();
@@ -158,10 +158,10 @@ describe('uploadAsset', () => {
   });
 
   it('keeps every invalid field of a refused voice pack (US9 AS1)', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(new File([ZIP as BlobPart], 'pack.zip'), 'voicePack', 'fr');
+    const { sender, calls } = fake_sender();
+    const u = new_upload(new File([ZIP as BlobPart], 'pack.zip'), 'voicePack', 'fr');
     expect(u.issues).toEqual([]);
-    const { done } = uploadAsset(u, sender);
+    const { done } = upload_asset(u, sender);
     await until(() => calls.length > 0);
     const details = ['guichet.wav', '45.wav'].map((clip) => ({ path: clip, code: 'voice_clip_missing', message: 'x', params: { clip } }));
     calls[0]!.resolve({ status: 400, body: { error: { code: 'validation_failed', message: 'x', details } } });
@@ -172,9 +172,9 @@ describe('uploadAsset', () => {
   });
 
   it('says the server is unreachable on a network error', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newUpload(file(PNG), 'logo');
-    const { done } = uploadAsset(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_upload(file(PNG), 'logo');
+    const { done } = upload_asset(u, sender);
     await until(() => calls.length > 0);
     calls[0]!.reject(new TypeError('network'));
     expect(await done).toBeNull();
@@ -184,24 +184,24 @@ describe('uploadAsset', () => {
 
 describe('ads (US8)', () => {
   it('accepts PNG, JPEG and MP4 up to 500 MB', async () => {
-    for (const bytes of [PNG, JPEG, MP4]) expect(await precheckAd(file(bytes))).toBeNull();
-    expect(await precheckAd(file(SVG, 'ad.png'))).toEqual({ key: 'upload.wrongType', params: { allowed: 'PNG, JPG, MP4' } });
+    for (const bytes of [PNG, JPEG, MP4]) expect(await precheck_ad(file(bytes))).toBeNull();
+    expect(await precheck_ad(file(SVG, 'ad.png'))).toEqual({ key: 'upload.wrong_type', params: { allowed: 'PNG, JPG, MP4' } });
     const big = { size: MAX_AD_BYTES + 1, slice: () => { throw new Error('read'); } } as unknown as Blob;
-    expect(await precheckAd(big)).toEqual({ key: 'upload.tooLarge', params: { max: '500 MB' } });
-    expect(await precheckAd(file(new Uint8Array()))).toEqual({ key: 'upload.empty' });
-    expect(acceptOf(AD_TYPES)).toBe('.png,image/png,.jpg,.jpeg,image/jpeg,.mp4,video/mp4');
+    expect(await precheck_ad(big)).toEqual({ key: 'upload.too_large', params: { max: '500 MB' } });
+    expect(await precheck_ad(file(new Uint8Array()))).toEqual({ key: 'upload.empty' });
+    expect(accept_of(AD_TYPES)).toBe('.png,image/png,.jpg,.jpeg,image/jpeg,.mp4,video/mp4');
   });
 
   it('sends branch, title, duration and file, and gives the ad', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newAdUpload(new File([MP4 as BlobPart], 'promo été.mp4'), 'br_central', 15);
-    const { done } = uploadAd(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_ad_upload(new File([MP4 as BlobPart], 'promo été.mp4'), 'br_central', 15);
+    const { done } = upload_ad(u, sender);
     await until(() => calls.length > 0);
     const body = calls[0]!.req.body;
     expect(calls[0]!.req.url).toBe('/ads');
-    expect(body.get('branchId')).toBe('br_central');
+    expect(body.get('branch_id')).toBe('br_central');
     expect(body.get('title')).toBe('promo été');
-    expect(body.get('durationSec')).toBe('15');
+    expect(body.get('duration_sec')).toBe('15');
     expect((body.get('file') as File).name).toBe('promo été.mp4');
     const ad = { id: 'ad_1', kind: 'video' };
     calls[0]!.resolve({ status: 201, body: ad });
@@ -210,11 +210,11 @@ describe('ads (US8)', () => {
   });
 
   it('an image has no duration; cancel aborts', async () => {
-    const { sender, calls } = fakeSender();
-    const u = newAdUpload(new File([PNG as BlobPart], 'a.png'), 'br_central');
-    const { done, cancel } = uploadAd(u, sender);
+    const { sender, calls } = fake_sender();
+    const u = new_ad_upload(new File([PNG as BlobPart], 'a.png'), 'br_central');
+    const { done, cancel } = upload_ad(u, sender);
     await until(() => calls.length > 0);
-    expect(calls[0]!.req.body.has('durationSec')).toBe(false);
+    expect(calls[0]!.req.body.has('duration_sec')).toBe(false);
     cancel();
     expect(await done).toBeNull();
     expect(calls[0]!.aborted).toBe(true);

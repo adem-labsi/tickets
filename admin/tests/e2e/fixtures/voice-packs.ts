@@ -3,10 +3,10 @@
 // of the zip reader, so it has no Playwright import.
 import { crc32, deflateRawSync } from 'node:zlib';
 
-export type ZipMethod = 'stored' | 'deflate';
+export type zip_method = 'stored' | 'deflate';
 
 /** A zip archive of `files` (name → content), every entry stored or deflated. */
-export function zip(files: [string, string | Uint8Array][], method: ZipMethod = 'deflate'): Buffer {
+export function zip(files: [string, string | Uint8Array][], method: zip_method = 'deflate'): Buffer {
   const parts: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
@@ -14,7 +14,7 @@ export function zip(files: [string, string | Uint8Array][], method: ZipMethod = 
     const data = typeof content === 'string' ? Buffer.from(content, 'utf8') : Buffer.from(content);
     const packed = method === 'deflate' ? deflateRawSync(data) : data;
     const code = method === 'deflate' ? 8 : 0;
-    const nameBuf = Buffer.from(name, 'utf8');
+    const name_buf = Buffer.from(name, 'utf8');
     const crc = crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -24,7 +24,7 @@ export function zip(files: [string, string | Uint8Array][], method: ZipMethod = 
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(packed.length, 18);
     local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(name_buf.length, 26);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(20, 4);
@@ -34,11 +34,11 @@ export function zip(files: [string, string | Uint8Array][], method: ZipMethod = 
     central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(packed.length, 20);
     central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(name_buf.length, 28);
     central.writeUInt32LE(offset, 42);
-    parts.push(local, nameBuf, packed);
-    centrals.push(central, nameBuf);
-    offset += local.length + nameBuf.length + packed.length;
+    parts.push(local, name_buf, packed);
+    centrals.push(central, name_buf);
+    offset += local.length + name_buf.length + packed.length;
   }
   const cd = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
@@ -51,7 +51,7 @@ export function zip(files: [string, string | Uint8Array][], method: ZipMethod = 
 }
 
 /** A silent WAV: PCM 16-bit mono, 22.05 kHz (the contract's lowest rate), `ms` long. */
-export function silentWav(ms = 20): Buffer {
+export function silent_wav(ms = 20): Buffer {
   const rate = 22050;
   const bytes = Math.round((rate * ms) / 1000) * 2;
   const h = Buffer.alloc(44);
@@ -71,7 +71,7 @@ export function silentWav(ms = 20): Buffer {
   return Buffer.concat([h, Buffer.alloc(bytes)]);
 }
 
-export interface PackJson {
+export interface pack_json {
   lang: string;
   clips: {
     ticket: string;
@@ -80,7 +80,7 @@ export interface PackJson {
     number: Record<string, string>;
     joiner?: string;
   };
-  numbers: { useJoiner: 'always' | 'never'; hundredsFirst: boolean };
+  numbers: { use_joiner: 'always' | 'never'; hundreds_first: boolean };
 }
 
 /** Letters of the seeded services (contracts/mock-server/src/seed.mjs) and a few more. */
@@ -89,7 +89,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 export const NUMBERS = [...Array.from({ length: 100 }, (_, i) => i), ...Array.from({ length: 9 }, (_, i) => (i + 1) * 100)];
 
 /** pack.json of a full pack, with the contract's sample file names (`guichet.wav` for French). */
-export function packJson(lang: 'fr' | 'en' | 'ar'): PackJson {
+export function pack_json(lang: 'fr' | 'en' | 'ar'): pack_json {
   return {
     lang,
     clips: {
@@ -99,28 +99,28 @@ export function packJson(lang: 'fr' | 'en' | 'ar'): PackJson {
       number: Object.fromEntries(NUMBERS.map((n) => [String(n), `${n}.wav`])),
       ...(lang === 'ar' && { joiner: 'joiner.wav' }),
     },
-    numbers: { useJoiner: lang === 'ar' ? 'always' : 'never', hundredsFirst: true },
+    numbers: { use_joiner: lang === 'ar' ? 'always' : 'never', hundreds_first: true },
   };
 }
 
-function clipNames(pack: PackJson): string[] {
+function clip_names(pack: pack_json): string[] {
   const c = pack.clips;
   return [c.ticket, c.counter, ...(c.joiner ? [c.joiner] : []), ...Object.values(c.letter), ...Object.values(c.number)];
 }
 
 /** The zip of a pack; `without` names the clips left out of the archive (still in pack.json). */
-export function voicePack(pack: PackJson, { without = [] as string[], method = 'deflate' as ZipMethod } = {}): Buffer {
-  const wav = silentWav();
-  const clips = clipNames(pack).filter((f) => !without.includes(f));
+export function voice_pack(pack: pack_json, { without = [] as string[], method = 'deflate' as zip_method } = {}): Buffer {
+  const wav = silent_wav();
+  const clips = clip_names(pack).filter((f) => !without.includes(f));
   return zip([['pack.json', JSON.stringify(pack, null, 2)], ...clips.map((f): [string, Buffer] => [f, wav])], method);
 }
 
 /** The three packs of the US9 test. */
 export const VOICE_PACKS = {
   /** A full French pack. */
-  validFr: () => voicePack(packJson('fr')),
+  valid_fr: () => voice_pack(pack_json('fr')),
   /** French, two recordings missing from the zip. */
-  frMissingClips: () => voicePack(packJson('fr'), { without: ['guichet.wav', '45.wav'] }),
+  fr_missing_clips: () => voice_pack(pack_json('fr'), { without: ['guichet.wav', '45.wav'] }),
   /** A full French pack, meant to be uploaded as Arabic (refused). */
-  frAsAr: () => voicePack(packJson('fr')),
+  fr_as_ar: () => voice_pack(pack_json('fr')),
 };

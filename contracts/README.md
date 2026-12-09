@@ -25,7 +25,7 @@ Some banks run **a server in each branch**; others run **one central server** th
 ## 2. Core rules
 
 1. **REST changes state; `/events` only says what changed.** Paths have no prefix (`/auth/login`, `/tickets`, …), as in the Go API.
-2. **Events name a table.** `GET /events` is a Server-Sent Events stream. Each event is named after the table that changed (`tickets`, `counters`, `settings`, … see `events.schema.json#/$defs/EventName`) and carries no data. A `: keep-alive` comment comes every 25 s. Events are not filtered by branch.
+2. **Events name a table.** `GET /events` is a Server-Sent Events stream. Each event is named after the table that changed (`tickets`, `counters`, `settings`, … see `events.schema.json#/$defs/event_name`) and carries no data. A `: keep-alive` comment comes every 25 s. Events are not filtered by branch.
 3. **Read again, never apply.**
    - On connect, on every reconnect and after each event, a client reads `GET /live?client=…&branch_id=…` and replaces its state with the answer. Pages that show a list (users, ads, …) read that list again when its table is named.
    - Several events in a row may be answered by one read (wait ~100 ms, then read once).
@@ -35,7 +35,7 @@ Some banks run **a server in each branch**; others run **one central server** th
 5. **Bank-wide changes** (settings and texts at global scope, assets, services) are named once; every branch reads again.
 6. **No envelope:** `event: tickets` then an empty `data:` line.
 7. **Errors:** `{ "error": { "code": "queue_empty", "message": "...", "details": … } }`. UIs translate by `code`; `message` is English, meant for logs.
-   - `400 validation_failed`: `details` is a list of `ValidationIssue` (`path`, `code`, `params`), one per invalid field, all at once. UIs point at the field by `path` and translate by issue `code` (with `params` such as `min`/`max`, `allowed`, `maxLength`). Unknown issue codes get a generic "invalid value" message.
+   - `400 validation_failed`: `details` is a list of `validation_issue` (`path`, `code`, `params`), one per invalid field, all at once. UIs point at the field by `path` and translate by issue `code` (with `params` such as `min`/`max`, `allowed`, `max_length`). Unknown issue codes get a generic "invalid value" message.
 8. **Time: there is no NTP** (timesyncd is disabled). The server clock is the only reference.
    - Every timestamp is set by the server.
    - Clients use `server_time` of each `/live` answer (and `GET /health`) to correct their clock for the on-screen time and for ad schedules.
@@ -104,18 +104,18 @@ Each bank chooses one, and can override it per service:
 One installation serves one bank, and the same build serves every bank. Nothing client-specific is in code: it is all data the admin sets.
 
 - **Assets** (`/assets`) are the bank's files: `logo`, `logoMono`, `ticketLogo`, `icon`, `background`, `font`, `voicePack`.
-  - The server detects the file type from the content and checks it against the kind (see `AssetKind`). Max 20 MB.
+  - The server detects the file type from the content and checks it against the kind (see `asset_kind`). Max 20 MB.
   - A voice pack is a zip with `pack.json` at its root, in the same format as `tv-display/voice/<lang>/pack.json`. The server rejects it if `lang` differs from the upload's `language` or if a listed clip is missing.
-  - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`, `details` lists each `AssetReference`: a setting at a scope, or a service icon). Likewise `ad_in_use` gives `details.playlist_ids` and `playlist_in_use` gives `details.display_ids`.
+  - Settings of type `asset` and `Service.icon` point to assets by id. An asset still in use cannot be deleted (`409 asset_in_use`, `details` lists each `asset_reference`: a setting at a scope, or a service icon). Likewise `ad_in_use` gives `details.playlist_ids` and `playlist_in_use` gives `details.display_ids`.
   - Every `/live` answer carries `assets`; `assets` is named on `/events` when the list changes.
 - **Settings** hold the rest: `brand.*`, `theme.*`, `kiosk.*`, the `ticket.*` template and `announcement.voice_pack.*` (see section 5). Apps take every colour, font, logo and layout choice from them.
 - **Texts:** every fixed text a customer sees is in `strings.json` with its default. The admin overrides any of them per language, bank-wide or per branch (`GET/PATCH /texts`).
   - Resolution per language: branch override → global override → catalog default. `null` removes an override.
-  - Checks: length ≤ `maxLength` (so layouts hold), the same `{placeholders}` as the default, and no Arabic for `ticket.*` (printed).
+  - Checks: length ≤ `max_length` (so layouts hold), the same `{placeholders}` as the default, and no Arabic for `ticket.*` (printed).
   - Apps embed `strings.json` as defaults, read `texts` of `/live` (filtered by audience) and read it again when `texts` is named.
   - Staff UIs (dashboard, guichet, wizard) are not in the catalog: they keep their own translations.
 - **Layout templates** are built into the apps once and picked by a setting: `display.layout` for the TV, `kiosk.template` for the kiosk.
-- **Client profile:** `GET /client-profile/export` downloads the bank's whole configuration as one zip: global settings, global text overrides, services and assets (`ClientProfile`). `POST /client-profile/import` loads it on another installation, offline.
+- **Client profile:** `GET /client-profile/export` downloads the bank's whole configuration as one zip: global settings, global text overrides, services and assets (`client_profile`). `POST /client-profile/import` loads it on another installation, offline.
   - Use `?dry_run=true` first: it returns the list of changes without applying anything.
   - Everything is validated before anything is applied. Identical assets are reused, services are matched by code, and global values missing from the profile go back to their defaults.
   - Branches, counters, users, displays, ads and branch-level values are not part of a profile.
@@ -146,7 +146,7 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 
 **Qt TV display:**
 - Keep the last `/live` answer as the local model; read it again after each event and after a reconnect.
-- **Announcements:** each `recent_calls` entry not seen yet (by `ticket_id` + `called_at`) is a call; put them into a FIFO, oldest first, and play them one at a time, never overlapping. The first read after start only marks entries as seen.
+- **Announcements:** each `recent_calls` entry not seen yet (by `ticket_id` + `called_at`) is a call; put them into a FIFO, oldest first, and play them one at a time, never overlapping. The first read after start only marks entries as seen. Test with `npm run burst`.
 - **Layout:** read `display.layout`. For `display.recent_calls_mode = perService`, show `queues[].last_call` (one row per service).
 - **Ads:**
   - Download each `ad.url` to disk, keyed by `ad.sha256`, and verify the hash. Downloads support `ETag`/`304` and `Range`.
@@ -164,20 +164,19 @@ One installation serves one bank, and the same build serves every bank. Nothing 
 
 ## 8. What the Go backend must match
 
-- [x] Every endpoint in `openapi.yaml`, with the same error `code`s (2026-12-09)
-- [x] Live updates: `/events` names every table a call changed; `/live` with audience filtering, display auto-registration and commands delivered once; displays online while their `?monitor=` stream is open; keep-alive every 25 s
-- [x] Policy behaviour from sections 3–5
-- [ ] `dev/go-api-check.py` reports every route (78/78) and behaviour; its behaviour checks still expect camelCase and string ids
-- What remains different is in `go-api-mismatches.md`
+- [ ] Every endpoint in `openapi.yaml`, with the same error `code`s
+- [ ] Live updates: `/events` names every table a call changed; `/live` with audience filtering, display auto-registration and commands delivered once; displays online while their `?monitor=` stream is open; keep-alive every 25 s
+- [ ] What `go-api-mismatches.md` lists as still different
+- [ ] Policy behaviour from sections 3–5
+- [ ] `dev/go-api-check.py` reports every route and behaviour (the mock server and its tests were removed; the Go API is the reference now)
 
 ## 9. Decisions recorded (2026-12-08)
 
 - **Counter (guichet) UI:** a web page in the SvelteKit SPA, built by the coworker.
 - **Database:** PostgreSQL.
 - **Deployments:** per-branch servers *or* one central server, depending on the bank. Some banks won't share their architecture, so both must work.
-- **API:** REST + Server-Sent Events, JSON. The contract is owned by rania018; the Go API (jiro) implements it. No versioning scheme was decided.
+- **API:** REST + Server-Sent Events, JSON. The mock and contract are owned by me. No versioning scheme was decided.
 - **Changed 2026-12-08, to match the Go API:** no `/api/v1` prefix; Bearer token instead of the `bq_session` cookie; `GET /events` naming the changed table plus `GET /live` instead of the WebSocket (snapshot and event ids). The rest is listed in `go-api-mismatches.md`.
-- **Changed 2026-12-09, to match the Go API:** snake_case for every key, parameter and setting/text key (enum values stay as written); integer ids; the Node mock server removed (the Go API is the reference); `GET /status` and `/status/stream` added.
 - **TV:** connected by HDMI, no auth.
 - **Ticket printing:** never in Arabic.
 - **Clocks:** NTP is disabled.

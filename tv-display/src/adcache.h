@@ -15,60 +15,60 @@ class QFile;
 class QCryptographicHash;
 class QTimer;
 
-struct AdRef
+struct ad_ref
 {
     QString sha256;
     QString url; // server-relative
 };
 
-class AdCache : public QObject
+class ad_cache : public QObject
 {
     Q_OBJECT
 public:
-    using Resolver = std::function<QUrl(const QString &relative)>;
+    using resolver = std::function<QUrl(const QString &relative)>;
 
-    AdCache(const QString &dir, Resolver resolve, QObject *parent = nullptr);
-    ~AdCache() override;
+    ad_cache(const QString &dir, resolver resolve, QObject *parent = nullptr);
+    ~ad_cache() override;
 
-    static bool isValidSha(const QString &sha);
+    static bool is_valid_sha(const QString &sha);
 
     // The files the active and pending playlists need. Missing ones are downloaded.
-    void want(const QList<AdRef> &ads);
+    void want(const QList<ad_ref> &ads);
     bool has(const QString &sha) const;
-    QString pathFor(const QString &sha) const;
+    QString path_for(const QString &sha) const;
     // Deletes cached files not in keep (after a playlist switch).
     void retain(const QSet<QString> &keep);
     // display.command clearCache: delete everything and download again.
     void clear();
 
-    void setMaxParallel(int n) { m_maxParallel = n; }
-    void setRetryDelays(int firstMs, int maxMs) { m_retryFirst = firstMs; m_retryMax = maxMs; }
+    void set_max_parallel(int n) { m_max_parallel = n; }
+    void set_retry_delays(int first_ms, int max_ms) { m_retry_first = first_ms; m_retry_max = max_ms; }
 
 signals:
     void ready(const QString &sha);
 
 private:
-    struct Job {
-        AdRef ad;
+    struct job_t {
+        ad_ref ad;
         QNetworkReply *reply = nullptr;
         QFile *file = nullptr;
         bool appending = false;
     };
     void pump();
-    void startJob(const AdRef &ad);
-    void onFinished(const QString &sha);
-    void scheduleRetry(const QString &sha, const QString &why);
-    bool verify(const QString &partPath, const QString &sha) const;
-    QString partPath(const QString &sha) const { return pathFor(sha) + QStringLiteral(".part"); }
+    void start_job(const ad_ref &ad);
+    void on_finished(const QString &sha);
+    void schedule_retry(const QString &sha, const QString &why);
+    bool verify(const QString &part_path, const QString &sha) const;
+    QString part_path(const QString &sha) const { return path_for(sha) + QStringLiteral(".part"); }
 
     QDir m_dir;
-    Resolver m_resolve;
+    resolver m_resolve;
     QNetworkAccessManager *m_nam;
-    QHash<QString, AdRef> m_wanted;
-    QHash<QString, Job> m_jobs;
-    QHash<QString, int> m_retryDelay;   // sha → next delay
-    QHash<QString, QTimer *> m_retryTimers;
-    int m_maxParallel = 2;
-    int m_retryFirst = 10000;
-    int m_retryMax = 600000;
+    QHash<QString, ad_ref> m_wanted;
+    QHash<QString, job_t> m_jobs;
+    QHash<QString, int> m_retry_delay;   // sha → next delay
+    QHash<QString, QTimer *> m_retry_timers;
+    int m_max_parallel = 2;
+    int m_retry_first = 10000;
+    int m_retry_max = 600000;
 };

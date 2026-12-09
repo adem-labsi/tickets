@@ -3,17 +3,17 @@
   // share of the largest value; the row is laid out with logical properties, so bars grow
   // from the inline start and mirror in Arabic without extra code. A missing value shows a
   // dash, not an empty bar. The caller shows the full numbers as a table next to it.
-  interface Row {
+  interface row {
     key: string;
     label: string;
     value: number | null;
   }
-  interface Props {
-    rows: Row[];
+  interface props {
+    rows: row[];
     label: string;
     format: (v: number) => string;
   }
-  let { rows, label, format }: Props = $props();
+  let { rows, label, format }: props = $props();
 
   const max = $derived(Math.max(0, ...rows.map((r) => r.value ?? 0)));
   const share = (v: number | null) => (v && max > 0 ? v / max : 0);

@@ -1,34 +1,34 @@
 <script lang="ts">
   // Printed ticket preview (research R11, US7): the blocks of `ticket.fields` in order, on paper
-  // of `ticket.paperWidthMm` drawn at its real size (mm × 96 / 25.4 px), in black on white like a
+  // of `ticket.paper_width_mm` drawn at its real size (mm × 96 / 25.4 px), in black on white like a
   // thermal printer, in French and/or English only (tickets are never Arabic). The QR block
   // shows a placeholder code and what it would hold for the sample ticket.
-  import { fontStack } from '$lib/branding/fonts';
+  import { font_stack } from '$lib/branding/fonts';
   import { t } from '$lib/i18n/index.svelte';
-  import { assetUrl, catalogText, inLang, paperMm, paperPx, sampleCall, type PreviewData } from './model';
-  import { fillTokens, previewLanguages, QR_SAMPLE } from './ticket';
+  import { asset_url, catalog_text, in_lang, paper_mm, paper_px, sample_call, type preview_data } from './model';
+  import { fill_tokens, preview_languages, QR_SAMPLE } from './ticket';
 
-  let { data }: { data: PreviewData } = $props();
+  let { data }: { data: preview_data } = $props();
 
   const v = (k: string) => data.value(k);
-  const mm = $derived(paperMm(v('ticket.paperWidthMm')));
-  const width = $derived(paperPx(mm));
-  const langs = $derived(previewLanguages(v('ticket.languages')));
+  const mm = $derived(paper_mm(v('ticket.paper_width_mm')));
+  const width = $derived(paper_px(mm));
+  const langs = $derived(preview_languages(v('ticket.languages')));
   const fields = $derived(Array.isArray(v('ticket.fields')) ? (v('ticket.fields') as string[]) : []);
-  const logo = $derived(assetUrl(data.assets, v('ticket.logo')));
-  const call = $derived(sampleCall(data.services, data.counters));
-  const qrText = $derived(
-    fillTokens(typeof v('ticket.qrContent') === 'string' ? (v('ticket.qrContent') as string) : '', {
+  const logo = $derived(asset_url(data.assets, v('ticket.logo')));
+  const call = $derived(sample_call(data.services, data.counters));
+  const qr_text = $derived(
+    fill_tokens(typeof v('ticket.qr_content') === 'string' ? (v('ticket.qr_content') as string) : '', {
       ...QR_SAMPLE,
       number: call.number,
       ...(call.service && { serviceCode: call.service.code }),
-      ...(data.branchCode && { branchCode: data.branchCode }),
+      ...(data.branch_code && { branchCode: data.branch_code }),
     }),
   );
   const now = new Date();
   const date = now.toLocaleDateString('fr-FR');
   const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const tx = (key: string, lang: (typeof langs)[number], params: Record<string, string | number> = {}) => catalogText(data.texts, key, lang, params);
+  const tx = (key: string, lang: (typeof langs)[number], params: Record<string, string | number> = {}) => catalog_text(data.texts, key, lang, params);
   // A fixed pattern that reads as a QR code.
   const qr = Array.from({ length: 21 * 21 }, (_, i) => {
     const x = i % 21;
@@ -48,37 +48,37 @@
 {/snippet}
 
 <figure class="frame" aria-label={t('preview.ticket')}>
-  <div class="paper" style:inline-size="{width}px" style:--p-font={fontStack(data.fonts.latin)} data-testid="ticket-preview" data-width-mm={mm} dir="ltr">
+  <div class="paper" style:inline-size="{width}px" style:--p-font={font_stack(data.fonts.latin)} data-testid="ticket-preview" data-width-mm={mm} dir="ltr">
     {#each fields as f (f)}
       <div class="block" data-block={f}>
         {#if f === 'logo'}
           {#if logo}<img class="logo" src={logo} alt="" data-testid="ticket-logo" />{/if}
         {:else if f === 'bankName'}
-          {@render lines((l) => inLang(v('brand.name'), l), 'bank')}
+          {@render lines((l) => in_lang(v('brand.name'), l), 'bank')}
         {:else if f === 'branchName'}
-          {@render lines((l) => inLang(data.branchName, l))}
+          {@render lines((l) => in_lang(data.branch_name, l))}
         {:else if f === 'header'}
-          {@render lines((l) => inLang(v('ticket.headerText'), l), 'header')}
+          {@render lines((l) => in_lang(v('ticket.header_text'), l), 'header')}
         {:else if f === 'number'}
           {@render lines((l) => tx('ticket.number', l), 'small')}
           <div class="number">{call.number}</div>
         {:else if f === 'service'}
-          {@render lines((l) => (call.service ? `${tx('ticket.service', l)} : ${inLang(call.service.name, l)}` : ''))}
+          {@render lines((l) => (call.service ? `${tx('ticket.service', l)} : ${in_lang(call.service.name, l)}` : ''))}
         {:else if f === 'dateTime'}
-          {@render lines((l) => tx('ticket.issuedAt', l, { date, time }), 'small')}
+          {@render lines((l) => tx('ticket.issued_at', l, { date, time }), 'small')}
         {:else if f === 'queueInfo'}
-          {#if v('ticket.showPosition') !== false}{@render lines((l) => tx('ticket.peopleAhead', l, { count: 4 }))}{/if}
-          {#if v('ticket.showEstimatedWait') !== false}{@render lines((l) => tx('ticket.estimatedWait', l, { minutes: 12 }))}{/if}
+          {#if v('ticket.show_position') !== false}{@render lines((l) => tx('ticket.people_ahead', l, { count: 4 }))}{/if}
+          {#if v('ticket.show_estimated_wait') !== false}{@render lines((l) => tx('ticket.estimated_wait', l, { minutes: 12 }))}{/if}
         {:else if f === 'footer'}
-          {@render lines((l) => inLang(v('ticket.footerText'), l), 'small')}
+          {@render lines((l) => in_lang(v('ticket.footer_text'), l), 'small')}
         {:else if f === 'qr'}
           <div class="qr" aria-hidden="true">{#each qr as on, i (i)}<span class:on></span>{/each}</div>
-          {#if qrText}<div class="qr-text" data-testid="ticket-qr-text">{qrText}</div>{/if}
+          {#if qr_text}<div class="qr-text" data-testid="ticket-qr-text">{qr_text}</div>{/if}
         {/if}
       </div>
     {/each}
   </div>
-  <figcaption class="muted" data-testid="ticket-width">{t('preview.paperWidth', { mm })}</figcaption>
+  <figcaption class="muted" data-testid="ticket-width">{t('preview.paper_width', { mm })}</figcaption>
 </figure>
 
 <style>

@@ -1,11 +1,11 @@
 <script lang="ts" module>
   import type { Snippet } from 'svelte';
 
-  export interface Column<R> {
+  export interface column<R> {
     key: string;
     label: string;
     /** Value used to sort; no value = not sortable. */
-    sortValue?: (row: R) => string | number | null | undefined;
+    sort_value?: (row: R) => string | number | null | undefined;
     cell: Snippet<[R]>;
     align?: 'start' | 'end' | 'center';
   }
@@ -15,29 +15,29 @@
   // Table with client-side sort and an optional row filter (research R18).
   import { t, i18n } from '$lib/i18n/index.svelte';
 
-  interface Props {
+  interface props {
     rows: T[];
-    columns: Column<T>[];
-    rowKey: (row: T) => string;
+    columns: column<T>[];
+    row_key: (row: T) => string;
     filter?: (row: T) => boolean;
     empty?: string;
     caption?: string;
-    initialSort?: { key: string; dir: 1 | -1 };
+    initial_sort?: { key: string; dir: 1 | -1 };
   }
-  let { rows, columns, rowKey, filter, empty, caption, initialSort }: Props = $props();
+  let { rows, columns, row_key, filter, empty, caption, initial_sort }: props = $props();
 
   let sort = $state<{ key: string; dir: 1 | -1 } | null>(null);
   $effect.pre(() => {
-    if (sort === null && initialSort) sort = { ...initialSort };
+    if (sort === null && initial_sort) sort = { ...initial_sort };
   });
 
   const collator = $derived(new Intl.Collator(i18n.lang, { numeric: true, sensitivity: 'base' }));
   const shown = $derived.by(() => {
     const list = filter ? rows.filter(filter) : [...rows];
     const col = sort && columns.find((c) => c.key === sort!.key);
-    if (!sort || !col?.sortValue) return list;
+    if (!sort || !col?.sort_value) return list;
     const { dir } = sort;
-    const val = col.sortValue;
+    const val = col.sort_value;
     return list.sort((a, b) => {
       const x = val(a);
       const y = val(b);
@@ -63,8 +63,8 @@
           style:text-align={c.align ?? 'start'}
           aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
         >
-          {#if c.sortValue}
-            <button type="button" class="sort" onclick={() => toggle(c.key)} title={sort?.key === c.key && sort.dir === 1 ? t('common.sortDesc') : t('common.sortAsc')}>
+          {#if c.sort_value}
+            <button type="button" class="sort" onclick={() => toggle(c.key)} title={sort?.key === c.key && sort.dir === 1 ? t('common.sort_desc') : t('common.sort_asc')}>
               {c.label}<span aria-hidden="true">{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</span>
             </button>
           {:else}
@@ -75,12 +75,12 @@
     </tr>
   </thead>
   <tbody>
-    {#each shown as row (rowKey(row))}
-      <tr data-key={rowKey(row)}>
+    {#each shown as row (row_key(row))}
+      <tr data-key={row_key(row)}>
         {#each columns as c (c.key)}<td style:text-align={c.align ?? 'start'}>{@render c.cell(row)}</td>{/each}
       </tr>
     {:else}
-      <tr><td colspan={columns.length} class="empty muted">{empty ?? t('common.noResults')}</td></tr>
+      <tr><td colspan={columns.length} class="empty muted">{empty ?? t('common.no_results')}</td></tr>
     {/each}
   </tbody>
 </table>

@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Role, SettingDefinition } from '../../src/lib/api/types';
-import { ACTIONS, can, canEditAssetKind, canEditSetting, canOpen, menuFor, type Action } from '../../src/lib/auth/permissions';
+import type { role, setting_definition } from '../../src/lib/api/types';
+import { ACTIONS, can, can_edit_asset_kind, can_edit_setting, can_open, menu_for, type action } from '../../src/lib/auth/permissions';
 
-const roles: Role[] = ['viewer', 'branch_manager', 'bank_admin', 'superadmin'];
+const roles: role[] = ['viewer', 'branch_manager', 'bank_admin', 'superadmin'];
 
 // The "Pages" table of routes-and-roles.md: route → [viewer, branch_manager, bank_admin, superadmin].
 const PAGES: Record<string, [boolean, boolean, boolean, boolean]> = {
@@ -14,7 +14,7 @@ const PAGES: Record<string, [boolean, boolean, boolean, boolean]> = {
   '/setup/priorities': [false, false, true, true],
   '/setup/counters': [false, false, true, true],
   '/setup/users': [false, false, true, true],
-  '/settings/missedCall': [true, true, true, true],
+  '/settings/missed_call': [true, true, true, true],
   '/branding': [false, false, true, true],
   '/branding/library': [false, false, true, true],
   '/texts': [true, true, true, true],
@@ -32,7 +32,7 @@ const PAGES: Record<string, [boolean, boolean, boolean, boolean]> = {
 };
 
 // The "Actions inside pages" table.
-const ACTION_TABLE: Record<Action, [boolean, boolean, boolean, boolean]> = {
+const ACTION_TABLE: Record<action, [boolean, boolean, boolean, boolean]> = {
   'live.view': [true, true, true, true],
   'ticket.cancel': [false, true, true, true],
   'queue.reset': [false, true, true, true],
@@ -57,18 +57,18 @@ const ACTION_TABLE: Record<Action, [boolean, boolean, boolean, boolean]> = {
 describe('pages', () => {
   for (const [path, allowed] of Object.entries(PAGES))
     it(path, () => {
-      expect(roles.map((r) => canOpen(r, path))).toEqual(allowed);
+      expect(roles.map((r) => can_open(r, path))).toEqual(allowed);
     });
 
   it('agents open only /agent', () => {
-    expect(canOpen('agent', '/agent')).toBe(true);
-    for (const p of Object.keys(PAGES).filter((p) => p !== '/agent')) expect(canOpen('agent', p), p).toBe(false);
-    expect(canOpen('agent', '/unknown')).toBe(false);
-    expect(menuFor('agent')).toEqual([]);
+    expect(can_open('agent', '/agent')).toBe(true);
+    for (const p of Object.keys(PAGES).filter((p) => p !== '/agent')) expect(can_open('agent', p), p).toBe(false);
+    expect(can_open('agent', '/unknown')).toBe(false);
+    expect(menu_for('agent')).toEqual([]);
   });
 
   it('nobody signed in opens nothing', () => {
-    expect(canOpen(null, '/live')).toBe(false);
+    expect(can_open(null, '/live')).toBe(false);
   });
 
   it('every route of routes-and-roles.md is in the table', () => {
@@ -76,13 +76,13 @@ describe('pages', () => {
     const routes = [...md.matchAll(/^\| `(\/[a-z\-/[\]]+)`/gm)].map((m) => m[1]!).filter((r) => r !== '/login');
     expect(routes.length).toBeGreaterThan(15);
     for (const r of routes) {
-      const probe = r.replace('[group]', 'missedCall').replace(/^\/setup\/ branches.*/, '/setup/branches');
+      const probe = r.replace('[group]', 'missed_call').replace(/^\/setup\/ branches.*/, '/setup/branches');
       expect(Object.keys(PAGES), r).toContain(probe);
     }
   });
 
   it('a viewer menu has no editing section', () => {
-    expect(menuFor('viewer').map((r) => r.path)).toEqual(['/live', '/settings', '/texts', '/stats']);
+    expect(menu_for('viewer').map((r) => r.path)).toEqual(['/live', '/settings', '/texts', '/stats']);
   });
 });
 
@@ -92,38 +92,38 @@ describe('actions', () => {
   });
   for (const [action, allowed] of Object.entries(ACTION_TABLE))
     it(action, () => {
-      expect(roles.map((r) => can(r, action as Action))).toEqual(allowed);
-      expect(can('agent', action as Action)).toBe(false);
+      expect(roles.map((r) => can(r, action as action))).toEqual(allowed);
+      expect(can('agent', action as action)).toBe(false);
     });
 });
 
 describe('field-level rights (CR-6)', () => {
   const settings = JSON.parse(readFileSync(resolve(__dirname, '../../../contracts/settings.json'), 'utf8')) as {
-    settings: SettingDefinition[];
+    settings: setting_definition[];
   };
   const defs = settings.settings;
   const def = (key: string) => defs.find((d) => d.key === key)!;
 
   it('the bank look is superadmin only', () => {
     for (const key of ['brand.name', 'theme.primary', 'ticket.logo']) {
-      expect(canEditSetting('superadmin', def(key)), key).toBe(true);
-      expect(canEditSetting('bank_admin', def(key)), key).toBe(false);
+      expect(can_edit_setting('superadmin', def(key)), key).toBe(true);
+      expect(can_edit_setting('bank_admin', def(key)), key).toBe(false);
     }
   });
 
   it('other settings are bank_admin and above', () => {
-    expect(canEditSetting('bank_admin', def('ticket.headerText'))).toBe(true);
-    expect(canEditSetting('bank_admin', def('kiosk.template'))).toBe(true);
-    expect(canEditSetting('branch_manager', def('kiosk.template'))).toBe(false);
-    expect(canEditSetting('viewer', def('missedCall.graceMinutes'))).toBe(false);
+    expect(can_edit_setting('bank_admin', def('ticket.header_text'))).toBe(true);
+    expect(can_edit_setting('bank_admin', def('kiosk.template'))).toBe(true);
+    expect(can_edit_setting('branch_manager', def('kiosk.template'))).toBe(false);
+    expect(can_edit_setting('viewer', def('missed_call.grace_minutes'))).toBe(false);
   });
 
   it('asset kinds follow the settings that use them', () => {
     for (const kind of ['logo', 'logoMono', 'background', 'font', 'ticketLogo'] as const) {
-      expect(canEditAssetKind('bank_admin', kind, defs), kind).toBe(false);
-      expect(canEditAssetKind('superadmin', kind, defs), kind).toBe(true);
+      expect(can_edit_asset_kind('bank_admin', kind, defs), kind).toBe(false);
+      expect(can_edit_asset_kind('superadmin', kind, defs), kind).toBe(true);
     }
-    for (const kind of ['icon', 'voicePack'] as const) expect(canEditAssetKind('bank_admin', kind, defs), kind).toBe(true);
-    expect(canEditAssetKind('branch_manager', 'icon', defs)).toBe(false);
+    for (const kind of ['icon', 'voicePack'] as const) expect(can_edit_asset_kind('bank_admin', kind, defs), kind).toBe(true);
+    expect(can_edit_asset_kind('branch_manager', 'icon', defs)).toBe(false);
   });
 });

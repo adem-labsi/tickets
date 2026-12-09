@@ -2,20 +2,20 @@
 // breakdown and the export file. Per-agent figures and the agent column are for bank admins.
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { addDays, periodBounds, presetPeriod } from '../../src/lib/stats/query';
-import { expect, loginAs, test, apiOf } from './fixtures';
+import { add_days, period_bounds, preset_period } from '../../src/lib/stats/query';
+import { expect, login_as, test, api_of } from './fixtures';
 
 const TZ = 'Africa/Algiers';
 
-async function serverNow(page: Page): Promise<number> {
-  const h = await (await apiOf(page).get('/health')).json();
-  return Date.parse(h.serverTime);
+async function server_now(page: Page): Promise<number> {
+  const h = await (await api_of(page).get('/health')).json();
+  return Date.parse(h.server_time);
 }
 
 /** The server's own figures for a period, to compare with the page. */
-async function summary(page: Page, period: { from: string; to: string }, branchId?: string) {
-  const params = new URLSearchParams({ ...periodBounds(period, TZ), ...(branchId ? { branchId } : {}) });
-  return (await apiOf(page).get(`/stats/summary?${params}`)).json();
+async function summary(page: Page, period: { from: string; to: string }, branch_id?: string) {
+  const params = new URLSearchParams({ ...period_bounds(period, TZ), ...(branch_id ? { branch_id } : {}) });
+  return (await api_of(page).get(`/stats/summary?${params}`)).json();
 }
 
 async function download(page: Page, format: 'xlsx' | 'csv') {
@@ -26,8 +26,8 @@ async function download(page: Page, format: 'xlsx' | 'csv') {
 }
 
 test('a manager measures their branch, without per-agent figures', async ({ page }) => {
-  await loginAs(page, 'manager');
-  const period = presetPeriod('last7', await serverNow(page), TZ);
+  await login_as(page, 'manager');
+  const period = preset_period('last7', await server_now(page), TZ);
   const expected = await summary(page, period, 'br_central');
   expect(expected.issued).toBeGreaterThan(0);
 
@@ -45,8 +45,8 @@ test('a manager measures their branch, without per-agent figures', async ({ page
   // A chart over time, one point per day, and the same numbers as a table.
   await expect(page.getByTestId('stats-chart').locator('svg')).toBeVisible();
   expect(await page.getByTestId('stats-chart').locator('tbody tr').count()).toBeGreaterThanOrEqual(7);
-  await page.locator('select[name=metric]').selectOption('avgWaitSec');
-  await expect(page.getByTestId('stats-chart')).toHaveAttribute('data-metric', 'avgWaitSec');
+  await page.locator('select[name=metric]').selectOption('avg_wait_sec');
+  await expect(page.getByTestId('stats-chart')).toHaveAttribute('data-metric', 'avg_wait_sec');
 
   // Breakdowns: by service, then by hour of day. No per-agent breakdown (US10 AS3).
   const by = page.locator('select[name=by]');
@@ -69,8 +69,8 @@ test('a manager measures their branch, without per-agent figures', async ({ page
 });
 
 test('a bank admin sees all branches, by branch and by agent', async ({ page }) => {
-  await loginAs(page, 'admin');
-  const period = presetPeriod('last7', await serverNow(page), TZ);
+  await login_as(page, 'admin');
+  const period = preset_period('last7', await server_now(page), TZ);
   const central = await summary(page, period, 'br_central');
   const all = await summary(page, period);
   expect(all.issued).toBeGreaterThan(central.issued);
@@ -94,10 +94,10 @@ test('a bank admin sees all branches, by branch and by agent', async ({ page }) 
 
   // One day with history (the mock has none on Fridays and Saturdays): the chart counts per hour.
   let day = period.to;
-  while ((await summary(page, { from: day, to: day })).issued === 0) day = addDays(day, -1);
+  while ((await summary(page, { from: day, to: day })).issued === 0) day = add_days(day, -1);
   await page.locator('input[name=from]').fill(day);
   await page.locator('input[name=to]').fill(day);
-  await expect(page.locator('select[name=preset]')).toHaveValue(day === period.to ? 'today' : day === addDays(period.to, -1) ? 'yesterday' : 'custom');
+  await expect(page.locator('select[name=preset]')).toHaveValue(day === period.to ? 'today' : day === add_days(period.to, -1) ? 'yesterday' : 'custom');
   await expect(page.getByTestId('stats-chart')).toHaveAttribute('data-interval', 'hour');
   expect(await page.getByTestId('stats-chart').locator('tbody tr').count()).toBe(24);
 
@@ -107,8 +107,8 @@ test('a bank admin sees all branches, by branch and by agent', async ({ page }) 
 });
 
 test('a period without tickets says there is no data', async ({ page }) => {
-  await loginAs(page, 'manager');
-  const day = addDays(presetPeriod('today', await serverNow(page), TZ).from, -60);
+  await login_as(page, 'manager');
+  const day = add_days(preset_period('today', await server_now(page), TZ).from, -60);
   await page.goto('stats?branch=br_central');
   await expect(page.locator('[data-figure=issued]')).toBeVisible();
 
@@ -120,6 +120,6 @@ test('a period without tickets says there is no data', async ({ page }) => {
   await expect(page.getByTestId('stats-breakdown')).toHaveCount(0);
 
   // A period that ends before it starts is refused before any call.
-  await page.locator('input[name=from]').fill(addDays(day, 2));
+  await page.locator('input[name=from]').fill(add_days(day, 2));
   await expect(page.getByTestId('stats-period-error')).toBeVisible();
 });

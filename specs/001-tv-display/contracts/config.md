@@ -1,7 +1,7 @@
 # Contract: bq-tv configuration and process interface
 
 The server protocol is **not** redefined here: bq-tv conforms to `contracts/` at the repo root
-(`GET /events?monitor=<displayKey>`, `GET /live?client=display`, `GET /ads/{id}/file`). This file covers what bq-tv exposes
+(`GET /events?monitor=<display_key>`, `GET /live?client=display`, `GET /ads/{id}/file`). This file covers what bq-tv exposes
 to the system: its config file, command line, environment, exit codes and log lines.
 
 ## Config file `/etc/bank-queue/tv.conf` (INI, all keys optional)
@@ -11,21 +11,21 @@ to the system: its config file, command line, environment, exit codes and log li
 ; Base URL of the API (nginx on the same machine by default)
 url=http://127.0.0.1
 ; Branch to show. Required only if the server hosts several branches.
-branchId=
+branch_id=
 ; Sent as X-Device-Name on first registration
 name=
 
 [display]
 ; Overrides the computed key (<machine-id>-<output>)
-displayKey=
+display_key=
 ; Output name used in the key when BQ_OUTPUT is not set
 output=
 
 [paths]
 ; Defaults: ~/.cache/bank-queue/bq-tv and ~/.local/share/bank-queue/bq-tv
-cacheDir=
-dataDir=
-voiceDir=/usr/share/bank-queue/tv/voice
+cache_dir=
+data_dir=
+voice_dir=/usr/share/bank-queue/tv/voice
 ```
 
 (Section is not called `[general]`: Qt treats `[General]` specially, as in screen-manager.)
@@ -33,7 +33,7 @@ voiceDir=/usr/share/bank-queue/tv/voice
 ## Command line
 
 ```
-bq-tv [--config <file>] [--server <url>] [--branch <id>] [--key <displayKey>]
+bq-tv [--config <file>] [--server <url>] [--branch <id>] [--key <display_key>]
 ```
 
 Command-line values override the file. `--config` defaults to `/etc/bank-queue/tv.conf`.
@@ -69,7 +69,7 @@ bq.tv.voice: announce start <number> counter <n>
 bq.tv.voice: announce end <number>
 bq.tv.voice: announce skipped <number> (stale)
 bq.tv.ads:   download <sha256-prefix> ok|mismatch|error <detail>
-bq.tv.ads:   play <adId> <sha256-prefix>
-bq.tv.ads:   playlist switch <playlistId>
+bq.tv.ads:   play <ad_id> <sha256-prefix>
+bq.tv.ads:   playlist switch <playlist_id>
 bq.tv.cmd:   <command>
 ```

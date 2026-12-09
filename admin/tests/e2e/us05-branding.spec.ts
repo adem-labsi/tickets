@@ -5,7 +5,7 @@
 // used, a used file cannot be deleted, a branch-level background changes only that branch, and
 // bank admins may upload only service icons and voice packs (AS8).
 import type { Page } from '@playwright/test';
-import { expect, loginAs, openLive, test, apiOf } from './fixtures';
+import { expect, login_as, open_live, test, api_of } from './fixtures';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
@@ -14,29 +14,29 @@ const TTF = Buffer.concat([Buffer.from([0x00, 0x01, 0x00, 0x00]), Buffer.alloc(6
 
 const asset = (page: Page, name: string) => page.locator('[data-testid=asset]', { hasText: name });
 
-async function upload(page: Page, kind: string, name: string, buffer: Buffer, mimeType = 'application/octet-stream'): Promise<void> {
+async function upload(page: Page, kind: string, name: string, buffer: Buffer, mime_type = 'application/octet-stream'): Promise<void> {
   await page.locator('select[name=upload-kind]').selectOption(kind);
-  await page.locator('input[name=upload-file]').setInputFiles({ name, mimeType, buffer });
+  await page.locator('input[name=upload-file]').setInputFiles({ name, mimeType: mime_type, buffer });
 }
 
-async function assetId(page: Page, name: string): Promise<string> {
-  const r = await apiOf(page).get('/assets');
+async function asset_id(page: Page, name: string): Promise<string> {
+  const r = await api_of(page).get('/assets');
   const { items } = (await r.json()) as { items: { id: string; name: string }[] };
   const a = items.find((x) => x.name === name);
   expect(a, name).toBeTruthy();
   return a!.id;
 }
 
-async function effective(page: Page, branchId: string): Promise<Record<string, unknown>> {
-  const r = await apiOf(page).get(`/settings?scope=branch&scopeId=${branchId}`);
+async function effective(page: Page, branch_id: string): Promise<Record<string, unknown>> {
+  const r = await api_of(page).get(`/settings?scope=branch&scope_id=${branch_id}`);
   return ((await r.json()) as { effective: Record<string, unknown> }).effective;
 }
 
 test.describe('US5 branding', () => {
   test('super sets the look; previews follow edits; a TV gets it within 2 s', async ({ page }) => {
-    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us05-central' });
+    const tv = await open_live('display', 'br_central', { display_key: 'tv-us05-central' });
     try {
-      await loginAs(page, 'super', 'branding?branch=br_central');
+      await login_as(page, 'super', 'branding?branch=br_central');
       await expect(page.getByTestId('settings-form')).toBeVisible();
       await expect(page.getByTestId('branding-readonly')).toHaveCount(0);
 
@@ -47,12 +47,12 @@ test.describe('US5 branding', () => {
       await upload(page, 'logo', 'logo.png', PNG, 'image/png');
       await expect(page.locator('[data-testid=upload][data-state=done]')).toBeVisible();
       await tv.until((l) => l.assets.some((a) => a.name === 'logo.png'), 2000);
-      const logoId = await assetId(page, 'logo.png');
+      const logo_id = await asset_id(page, 'logo.png');
 
       // Choose it: the previews show it before saving.
       await page.locator('select[name="brand.logo"]').selectOption({ label: 'logo.png' });
-      await expect(page.getByTestId('tv-logo')).toHaveAttribute('src', new RegExp(logoId));
-      await expect(page.getByTestId('kiosk-logo')).toHaveAttribute('src', new RegExp(logoId));
+      await expect(page.getByTestId('tv-logo')).toHaveAttribute('src', new RegExp(logo_id));
+      await expect(page.getByTestId('kiosk-logo')).toHaveAttribute('src', new RegExp(logo_id));
 
       // Name and two colours: previews change at once.
       await page.locator('[name="brand.name.fr"]').fill('Banque Exemple');
@@ -68,8 +68,8 @@ test.describe('US5 branding', () => {
 
       // Too little contrast: a warning naming both colours and the screens; saving still works.
       await expect(page.getByTestId('contrast-warning')).toHaveCount(0);
-      await page.locator('[name="theme.textOnPrimary"]').fill('#B00000');
-      const warning = page.locator('[data-testid=contrast-warning][data-pair="theme.textOnPrimary/theme.primary"]');
+      await page.locator('[name="theme.text_on_primary"]').fill('#B00000');
+      const warning = page.locator('[data-testid=contrast-warning][data-pair="theme.text_on_primary/theme.primary"]');
       await expect(warning).toContainText('« Texte sur la couleur principale » sur « Couleur principale »');
       await expect(warning).toContainText('TV, borne, guichet');
 
@@ -77,9 +77,9 @@ test.describe('US5 branding', () => {
       await page.getByTestId('settings-save').click();
       const live = await tv.until((l) => l.settings['theme.primary'] === '#AA0000', 2000);
       expect(Date.now() - t0).toBeLessThan(2000);
-      expect(live.settings).toMatchObject({ 'brand.logo': logoId, 'brand.name': { fr: 'Banque Exemple' }, 'theme.accent': '#00AA00', 'theme.textOnPrimary': '#B00000' });
+      expect(live.settings).toMatchObject({ 'brand.logo': logo_id, 'brand.name': { fr: 'Banque Exemple' }, 'theme.accent': '#00AA00', 'theme.text_on_primary': '#B00000' });
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
-      expect(await effective(page, 'br_central')).toMatchObject({ 'brand.logo': logoId, 'theme.textOnPrimary': '#B00000' });
+      expect(await effective(page, 'br_central')).toMatchObject({ 'brand.logo': logo_id, 'theme.text_on_primary': '#B00000' });
 
       // A font, from the library; it shows in the library with where the logo is used.
       await page.getByRole('link', { name: 'Bibliothèque de fichiers' }).click();
@@ -89,7 +89,7 @@ test.describe('US5 branding', () => {
       await expect(asset(page, 'logo.png').getByTestId('asset-refs')).toHaveText('Logo (Toute la banque)');
       await expect(asset(page, 'Bank Sans.ttf').getByTestId('asset-unused')).toBeVisible();
       await page.getByRole('link', { name: 'Apparence' }).click();
-      await page.locator('select[name="brand.fontLatin"]').selectOption({ label: 'Bank Sans.ttf' });
+      await page.locator('select[name="brand.font_latin"]').selectOption({ label: 'Bank Sans.ttf' });
       await page.getByTestId('settings-save').click();
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
     } finally {
@@ -98,15 +98,15 @@ test.describe('US5 branding', () => {
   });
 
   test('a file in use cannot be deleted; once unused it can', async ({ page }) => {
-    await loginAs(page, 'super', 'branding/library?branch=br_central');
+    await login_as(page, 'super', 'branding/library?branch=br_central');
     await upload(page, 'logo', 'logo.png', PNG, 'image/png');
     await upload(page, 'icon', 'caisse.svg', SVG, 'image/svg+xml');
     await expect(asset(page, 'caisse.svg')).toBeVisible();
-    const logoId = await assetId(page, 'logo.png');
-    const iconId = await assetId(page, 'caisse.svg');
+    const logo_id = await asset_id(page, 'logo.png');
+    const icon_id = await asset_id(page, 'caisse.svg');
 
     // The logo is used by brand.logo: listed, no delete.
-    expect((await apiOf(page).patch('/settings', { data: { scope: 'global', scopeId: null, values: { 'brand.logo': logoId } } })).ok()).toBeTruthy();
+    expect((await api_of(page).patch('/settings', { data: { scope: 'global', scope_id: null, values: { 'brand.logo': logo_id } } })).ok()).toBeTruthy();
     await page.reload();
     await expect(asset(page, 'logo.png').getByTestId('asset-refs')).toHaveText('Logo (Toute la banque)');
     await expect(asset(page, 'logo.png').getByTestId('asset-in-use')).toBeVisible();
@@ -114,7 +114,7 @@ test.describe('US5 branding', () => {
 
     // The icon looks unused, but a service took it meanwhile: the server refuses with its list.
     await expect(asset(page, 'caisse.svg').getByTestId('asset-unused')).toBeVisible();
-    expect((await apiOf(page).patch('/services/svc_cash', { data: { icon: iconId } })).ok()).toBeTruthy();
+    expect((await api_of(page).patch('/services/svc_cash', { data: { icon: icon_id } })).ok()).toBeTruthy();
     await asset(page, 'caisse.svg').getByTestId('asset-delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Icône du service A · Retrait d’espèces');
@@ -122,30 +122,30 @@ test.describe('US5 branding', () => {
     await expect(asset(page, 'caisse.svg').getByTestId('asset-refs')).toHaveText('Icône du service A · Retrait d’espèces');
 
     // Once unused, it goes.
-    expect((await apiOf(page).patch('/services/svc_cash', { data: { icon: null } })).ok()).toBeTruthy();
+    expect((await api_of(page).patch('/services/svc_cash', { data: { icon: null } })).ok()).toBeTruthy();
     await page.reload();
     await asset(page, 'caisse.svg').getByTestId('asset-delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
     await expect(asset(page, 'caisse.svg')).toHaveCount(0);
-    expect((await apiOf(page).get(`/assets/${iconId}`)).status()).toBe(404);
+    expect((await api_of(page).get(`/assets/${icon_id}`)).status()).toBe(404);
   });
 
   test('a background set for one branch changes only that branch', async ({ page }) => {
-    const east = await openLive('display', 'br_east', { displayKey: 'tv-us05-east' });
+    const east = await open_live('display', 'br_east', { display_key: 'tv-us05-east' });
     try {
-      await loginAs(page, 'super', 'branding/library?branch=br_central');
+      await login_as(page, 'super', 'branding/library?branch=br_central');
       await upload(page, 'background', 'fond.png', PNG, 'image/png');
       await expect(asset(page, 'fond.png')).toBeVisible();
-      const bgId = await assetId(page, 'fond.png');
+      const bg_id = await asset_id(page, 'fond.png');
 
       await page.goto('branding?branch=br_central&scope=branch');
       await expect(page.getByTestId('scope-picker').locator('input[value=branch]')).toBeChecked();
       await page.locator('select[name="brand.background"]').selectOption({ label: 'fond.png' });
-      await expect(page.getByTestId('tv-preview')).toHaveAttribute('style', new RegExp(bgId));
+      await expect(page.getByTestId('tv-preview')).toHaveAttribute('style', new RegExp(bg_id));
       await page.getByTestId('settings-save').click();
       await expect(page.getByTestId('setting-edited')).toHaveCount(0);
 
-      expect((await effective(page, 'br_central'))['brand.background']).toBe(bgId);
+      expect((await effective(page, 'br_central'))['brand.background']).toBe(bg_id);
       expect((await effective(page, 'br_east'))['brand.background']).toBeNull();
       await page.waitForTimeout(300);
       expect((await east.live()).settings['brand.background']).toBeNull(); // Est's TV reads its own branch
@@ -153,14 +153,14 @@ test.describe('US5 branding', () => {
       // Est's preview, at its own level, has no background.
       await page.locator('select[name=branch]').selectOption('br_east');
       await expect(page).toHaveURL(/branch=br_east/);
-      await expect(page.getByTestId('tv-preview')).not.toHaveAttribute('style', new RegExp(bgId));
+      await expect(page.getByTestId('tv-preview')).not.toHaveAttribute('style', new RegExp(bg_id));
     } finally {
       east.close();
     }
   });
 
   test('a bank admin sees the look read only and may upload only icons and voice packs', async ({ page }) => {
-    await loginAs(page, 'admin', 'branding?branch=br_central');
+    await login_as(page, 'admin', 'branding?branch=br_central');
     await expect(page.getByTestId('settings-form')).toBeVisible();
     await expect(page.getByTestId('branding-readonly')).toBeVisible();
     const form = page.getByTestId('settings-form');

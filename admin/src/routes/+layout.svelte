@@ -4,11 +4,11 @@
   import '../app.css';
   import { base } from '$app/paths';
   import { page } from '$app/state';
-  import { menuFor } from '$lib/auth/permissions';
-  import { session, signOut } from '$lib/auth/session.svelte';
+  import { menu_for } from '$lib/auth/permissions';
+  import { session, sign_out } from '$lib/auth/session.svelte';
   import { i18n, t } from '$lib/i18n/index.svelte';
-  import { serverClock } from '$lib/time/serverClock';
-  import { formatTime } from '$lib/time/format';
+  import { server_clock } from '$lib/time/server_clock';
+  import { format_time } from '$lib/time/format';
   import BranchSelector from '$lib/ui/BranchSelector.svelte';
   import LanguageSwitch from '$lib/ui/LanguageSwitch.svelte';
   import Toast from '$lib/ui/Toast.svelte';
@@ -18,14 +18,14 @@
   /** Default page of a menu section. */
   const START: Record<string, string> = { '/setup': '/setup/branches' };
 
-  const menu = $derived(menuFor(session.user?.role));
-  const branchQuery = $derived(session.selectedBranchId ? `?branch=${encodeURIComponent(session.selectedBranchId)}` : '');
+  const menu = $derived(menu_for(session.user?.role));
+  const branch_query = $derived(session.selected_branch_id ? `?branch=${encodeURIComponent(session.selected_branch_id)}` : '');
   const path = $derived(page.url.pathname.slice(base.length) || '/');
-  const timeZone = $derived(session.selectedBranch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
+  const time_zone = $derived(session.selected_branch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
 
-  let now = $state(serverClock.now());
+  let now = $state(server_clock.now());
   $effect(() => {
-    const timer = setInterval(() => (now = serverClock.now()), 1000);
+    const timer = setInterval(() => (now = server_clock.now()), 1000);
     return () => clearInterval(timer);
   });
 </script>
@@ -40,17 +40,17 @@
       <div class="spacer"></div>
       <LanguageSwitch />
       {#if session.user}
-        <span class="user" title={t('shell.signedInAs', { name: session.user.displayName })}>
-          <bdi>{session.user.displayName}</bdi> <span class="muted">· {t(`role.${session.user.role}`)}</span>
+        <span class="user" title={t('shell.signed_in_as', { name: session.user.display_name })}>
+          <bdi>{session.user.display_name}</bdi> <span class="muted">· {t(`role.${session.user.role}`)}</span>
         </span>
-        <button type="button" class="signout" onclick={() => signOut()}>{t('shell.signOut')}</button>
+        <button type="button" class="signout" onclick={() => sign_out()}>{t('shell.sign_out')}</button>
       {/if}
     </header>
 
     <nav class="side" aria-label={t('nav.menu')}>
       <ul>
         {#each menu as item (item.path)}
-          {@const href = `${base}${START[item.path] ?? item.path}${item.branchScoped ? branchQuery : ''}`}
+          {@const href = `${base}${START[item.path] ?? item.path}${item.branch_scoped ? branch_query : ''}`}
           {@const active = path === item.path || path.startsWith(item.path + '/')}
           <li><a {href} data-route={item.path} class:active aria-current={active ? 'page' : undefined}>{t(item.label)}</a></li>
         {/each}
@@ -62,15 +62,15 @@
         {@render children()}
       {:else}
         <section class="card blocked" data-testid="not-allowed">
-          <h1>{t('notAllowed.title')}</h1>
-          <p>{t('notAllowed.body')}</p>
-          <a href="{base}/">{t('notAllowed.home')}</a>
+          <h1>{t('not_allowed.title')}</h1>
+          <p>{t('not_allowed.body')}</p>
+          <a href="{base}/">{t('not_allowed.home')}</a>
         </section>
       {/if}
     </main>
 
     <footer class="bottom muted">
-      {t('shell.serverTime')} : <span class="num" data-testid="server-time">{formatTime(now, timeZone, i18n.lang, true)}</span>
+      {t('shell.server_time')} : <span class="num" data-testid="server-time">{format_time(now, time_zone, i18n.lang, true)}</span>
     </footer>
   </div>
 {:else}

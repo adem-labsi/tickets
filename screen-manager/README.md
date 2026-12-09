@@ -31,7 +31,7 @@ start) in their environment. The TV app uses `BQ_OUTPUT` in its display key.
 `/etc/bank-queue/screen-manager.conf`. See the comments in
 [screen-manager.conf](screen-manager.conf).
 
-- `kioskOutput` / `tvOutput`: `auto`, or an output name such as `eDP-1` or `HDMI-A-1`.
+- `kiosk_output` / `tv_output`: `auto`, or an output name such as `eDP-1` or `HDMI-A-1`.
   `auto` puts the kiosk on the built-in panel (eDP/LVDS/DSI, or else the
   leftmost screen) and the TV on the other one.
 - `[kiosk] command` / `[tv] command`: the program to start, for example

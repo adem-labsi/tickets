@@ -93,20 +93,20 @@ def main():
     check("POST /auth/login gives {token, expires_at, user}",
           status == 200 and token and "expires_at" in login and "user" in login, f"{status} {login}")
     status, me = request("GET", "/auth/me", token=token)
-    roles = json.loads((SPEC.parent / "models.schema.json").read_text())["$defs"]["Role"]["enum"]
+    roles = json.loads((SPEC.parent / "models.schema.json").read_text())["$defs"]["role"]["enum"]
     check(f"GET /auth/me gives a user with a contract role ({', '.join(roles)})",
           status == 200 and isinstance(me, dict) and me.get("role") in roles, f"{status} {me}")
     status, health = request("GET", "/health")
-    check("GET /health gives serverTime", status == 200 and isinstance(health, dict) and "serverTime" in health,
+    check("GET /health gives server_time", status == 200 and isinstance(health, dict) and "server_time" in health,
           f"{status} {health}")
     status, branches = request("GET", "/branches", token=token)
     items = branches.get("items") if isinstance(branches, dict) else None
-    branch = f"&branchId={items[0]['id']}" if items else ""  # a server with several branches needs one
+    branch = f"&branch_id={items[0]['id']}" if items else ""  # a server with several branches needs one
     status, live = request("GET", f"/live?client=dashboard{branch}", token=token)
     check("GET /live?client=dashboard", status == 200 and isinstance(live, dict), f"{status} {live}")
     key = "0123456789abcdef0123456789abcdef-HDMI-A-1-" + "x" * 86  # 128, the longest display key
-    status, live = request("GET", f"/live?client=display{branch}&displayKey={key}")
-    check("GET /live?client=display&displayKey=<128 chars>", status == 200 and isinstance(live, dict),
+    status, live = request("GET", f"/live?client=display{branch}&display_key={key}")
+    check("GET /live?client=display&display_key=<128 chars>", status == 200 and isinstance(live, dict),
           f"{status} {live}")
     status, body = request("GET", f"/events?monitor={key}", timeout=3, read=False)
     check("GET /events?monitor=<128 chars> opens the stream", status == 200, f"{status} {body}")
@@ -118,9 +118,9 @@ def main():
           f"{status} {users}")
     status, services = request("GET", "/services", token=token)
     first = services["items"][0] if isinstance(services, dict) and services.get("items") else None
-    check("ids are strings, fields camelCase (first service, if any)",
+    check("ids are strings, fields snake_case (first service, if any)",
           first is None and isinstance(services, dict)
-          or isinstance(first, dict) and isinstance(first.get("id"), str) and "sortOrder" in first,
+          or isinstance(first, dict) and isinstance(first.get("id"), str) and "sort_order" in first,
           f"{status} {services}")
     missing += results.count(False)
 

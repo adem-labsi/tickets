@@ -2,38 +2,38 @@
 
 #include "log.h"
 
-ServerClock::ServerClock(QObject *parent)
-    : QObject(parent), m_localNow([] { return QDateTime::currentMSecsSinceEpoch(); })
+server_clock::server_clock(QObject *parent)
+    : QObject(parent), m_local_now([] { return QDateTime::currentMSecsSinceEpoch(); })
 {
 }
 
-void ServerClock::syncFromServerTime(const QDateTime &serverTime)
+void server_clock::sync_from_server_time(const QDateTime &server_time)
 {
-    if (!serverTime.isValid())
+    if (!server_time.isValid())
         return;
-    setOffsetMs(serverTime.toMSecsSinceEpoch() - m_localNow());
+    set_offset_ms(server_time.toMSecsSinceEpoch() - m_local_now());
 }
 
-void ServerClock::syncFromRoundTrip(const QDateTime &serverTime, qint64 sentAtMs, qint64 receivedAtMs)
+void server_clock::sync_from_round_trip(const QDateTime &server_time, qint64 sent_at_ms, qint64 received_at_ms)
 {
-    const qint64 rtt = receivedAtMs - sentAtMs;
-    if (!serverTime.isValid())
+    const qint64 rtt = received_at_ms - sent_at_ms;
+    if (!server_time.isValid())
         return;
     if (rtt < 0 || rtt >= 1000) {
         if (!m_synced) // better than the raw local clock
-            setOffsetMs(serverTime.toMSecsSinceEpoch() - receivedAtMs);
+            set_offset_ms(server_time.toMSecsSinceEpoch() - received_at_ms);
         return; // otherwise keep the previous estimate
     }
-    setOffsetMs(serverTime.toMSecsSinceEpoch() + rtt / 2 - receivedAtMs);
+    set_offset_ms(server_time.toMSecsSinceEpoch() + rtt / 2 - received_at_ms);
 }
 
-void ServerClock::setOffsetMs(qint64 offset)
+void server_clock::set_offset_ms(qint64 offset)
 {
     const bool changed = !m_synced || qAbs(offset - m_offset) > 500;
     m_offset = offset;
     m_synced = true;
     if (changed) {
-        qCInfo(lcNet).noquote() << "clock offset" << offset << "ms";
+        qCInfo(lc_net).noquote() << "clock offset" << offset << "ms";
         emit offsetChanged(offset);
     }
 }

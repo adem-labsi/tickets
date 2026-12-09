@@ -2,15 +2,15 @@ import QtQuick
 import "Strings.js" as S
 
 // The call being announced: ticket number → counter, flashing in the accent
-// colour for display.callHighlightSec. Afterwards the last call stays, calmer.
+// colour for display.call_highlight_sec. Afterwards the last call stays, calmer.
 Rectangle {
     id: root
 
     property color primary: "#0B3D91"
     property color accent: "#F2A900"
-    readonly property var call: tv.currentCall
-    readonly property bool hasCall: call && call.number !== undefined && call.number !== ""
-    readonly property bool lit: tv.highlight && hasCall
+    readonly property var call: tv.current_call
+    readonly property bool has_call: call && call.number !== undefined && call.number !== ""
+    readonly property bool lit: tv.highlight && has_call
 
     radius: height * 0.06
     color: lit ? accent : Qt.lighter(primary, 1.25)
@@ -30,21 +30,21 @@ Rectangle {
         id: title
         anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: root.height * 0.05 }
         height: root.height * 0.14
-        texts: S.labels.nowServing
+        texts: S.labels.now_serving
         color: root.ink
-        pixelSize: Math.min(root.height * 0.09, root.width * 0.045)
+        pixel_size: Math.min(root.height * 0.09, root.width * 0.045)
     }
 
     Row {
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.height * 0.05
         spacing: root.width * 0.03
-        visible: root.hasCall
+        visible: root.has_call
 
         // Ticket numbers are always shown as printed, to match the paper ticket.
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.hasCall ? root.call.number : ""
+            text: root.has_call ? root.call.number : ""
             color: root.ink
             font.pixelSize: Math.min(root.height * 0.42, root.width * 0.15)
             font.weight: Font.Black
@@ -63,11 +63,11 @@ Rectangle {
                 stacked: true
                 width: root.width * 0.22
                 color: root.ink
-                pixelSize: Math.min(root.height * 0.08, root.width * 0.04)
+                pixel_size: Math.min(root.height * 0.08, root.width * 0.04)
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.hasCall ? root.call.counterNumber : ""
+                text: root.has_call ? root.call.counter_number : ""
                 color: root.ink
                 font.pixelSize: Math.min(root.height * 0.36, root.width * 0.13)
                 font.weight: Font.Black
@@ -77,7 +77,7 @@ Rectangle {
 
     Text {
         anchors.centerIn: parent
-        visible: !root.hasCall
+        visible: !root.has_call
         text: "—"
         color: "white"
         opacity: 0.5

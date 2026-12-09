@@ -8,340 +8,340 @@
       "audience": [
         "display"
       ],
+      "max_length": 16,
       "default": {
         "fr": "Ticket",
         "en": "Ticket",
         "ar": "تذكرة"
-      },
-      "max_length": 16
+      }
     },
     {
       "key": "tv.counter",
       "audience": [
         "display"
       ],
+      "max_length": 16,
       "default": {
         "fr": "Guichet",
         "en": "Counter",
         "ar": "الشباك"
-      },
-      "max_length": 16
+      }
     },
     {
       "key": "tv.waiting",
       "audience": [
         "display"
       ],
+      "max_length": 24,
       "default": {
         "fr": "En attente",
         "en": "Waiting",
         "ar": "في الانتظار"
-      },
-      "max_length": 24
+      }
     },
     {
       "key": "tv.minutes",
       "audience": [
         "display"
       ],
+      "max_length": 8,
       "default": {
         "fr": "min",
         "en": "min",
         "ar": "د"
       },
-      "description": "Unit after an estimated wait",
-      "max_length": 8
+      "description": "Unit after an estimated wait"
     },
     {
       "key": "tv.offline",
       "audience": [
         "display"
       ],
+      "max_length": 24,
       "default": {
         "fr": "Hors ligne",
         "en": "Offline",
         "ar": "غير متصل"
-      },
-      "max_length": 24
+      }
     },
     {
       "key": "tv.connecting",
       "audience": [
         "display"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Connexion au serveur…",
         "en": "Connecting to the server…",
         "ar": "جارٍ الاتصال بالخادم…"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "tv.no_branch",
       "audience": [
         "display"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Agence non configurée",
         "en": "Branch not configured",
         "ar": "لم يتم تحديد الوكالة"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "tv.recent_calls",
       "audience": [
         "display"
       ],
+      "max_length": 32,
       "default": {
         "fr": "Derniers appels",
         "en": "Recent calls",
         "ar": "آخر النداءات"
-      },
-      "max_length": 32
+      }
     },
     {
       "key": "tv.now_serving",
       "audience": [
         "display"
       ],
+      "max_length": 32,
       "default": {
         "fr": "Appel en cours",
         "en": "Now calling",
         "ar": "النداء الحالي"
-      },
-      "max_length": 32
+      }
     },
     {
       "key": "kiosk.choose_language",
       "audience": [
         "kiosk"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Choisissez votre langue",
         "en": "Choose your language",
         "ar": "اختر لغتك"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "kiosk.choose_service",
       "audience": [
         "kiosk"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Choisissez un service",
         "en": "Choose a service",
         "ar": "اختر خدمة"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "kiosk.people_waiting",
       "audience": [
         "kiosk"
       ],
+      "max_length": 32,
       "default": {
         "fr": "{count} en attente",
         "en": "{count} waiting",
         "ar": "{count} في الانتظار"
       },
-      "description": "On a service button. {count} = people waiting",
-      "max_length": 32
+      "description": "On a service button. {count} = people waiting"
     },
     {
       "key": "kiosk.estimated_wait",
       "audience": [
         "kiosk"
       ],
+      "max_length": 32,
       "default": {
         "fr": "≈ {minutes} min",
         "en": "≈ {minutes} min",
         "ar": "≈ {minutes} د"
       },
-      "description": "On a service button. {minutes} = estimated wait",
-      "max_length": 32
+      "description": "On a service button. {minutes} = estimated wait"
     },
     {
       "key": "kiosk.printing",
       "audience": [
         "kiosk"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Impression de votre ticket…",
         "en": "Printing your ticket…",
         "ar": "جارٍ طباعة تذكرتك…"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "kiosk.take_ticket",
       "audience": [
         "kiosk"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Prenez votre ticket",
         "en": "Please take your ticket",
         "ar": "خذ تذكرتك"
-      },
-      "max_length": 48
+      }
     },
     {
       "key": "kiosk.your_number",
       "audience": [
         "kiosk"
       ],
+      "max_length": 32,
       "default": {
         "fr": "Votre numéro",
         "en": "Your number",
         "ar": "رقمك"
-      },
-      "max_length": 32
+      }
     },
     {
       "key": "kiosk.back",
       "audience": [
         "kiosk"
       ],
+      "max_length": 16,
       "default": {
         "fr": "Retour",
         "en": "Back",
         "ar": "رجوع"
-      },
-      "max_length": 16
+      }
     },
     {
       "key": "kiosk.branch_closed",
       "audience": [
         "kiosk"
       ],
+      "max_length": 64,
       "default": {
         "fr": "L'agence est fermée",
         "en": "The branch is closed",
         "ar": "الوكالة مغلقة"
-      },
-      "max_length": 64
+      }
     },
     {
       "key": "kiosk.opens_at",
       "audience": [
         "kiosk"
       ],
+      "max_length": 48,
       "default": {
         "fr": "Ouverture à {time}",
         "en": "Opens at {time}",
         "ar": "تفتح على الساعة {time}"
       },
-      "description": "{time} = next opening time, HH:MM",
-      "max_length": 48
+      "description": "{time} = next opening time, HH:MM"
     },
     {
       "key": "kiosk.service_unavailable",
       "audience": [
         "kiosk"
       ],
+      "max_length": 64,
       "default": {
         "fr": "Service momentanément indisponible",
         "en": "Service temporarily unavailable",
         "ar": "الخدمة غير متاحة مؤقتا"
-      },
-      "max_length": 64
+      }
     },
     {
       "key": "kiosk.daily_limit_reached",
       "audience": [
         "kiosk"
       ],
+      "max_length": 64,
       "default": {
         "fr": "Plus de tickets pour ce service aujourd'hui",
         "en": "No more tickets for this service today",
         "ar": "لا مزيد من التذاكر لهذه الخدمة اليوم"
-      },
-      "max_length": 64
+      }
     },
     {
       "key": "kiosk.printer_error",
       "audience": [
         "kiosk"
       ],
+      "max_length": 80,
       "default": {
         "fr": "Imprimante indisponible, adressez-vous à l'accueil",
         "en": "Printer unavailable, please ask at the front desk",
         "ar": "الطابعة غير متاحة، يرجى التوجه إلى الاستقبال"
-      },
-      "max_length": 80
+      }
     },
     {
       "key": "kiosk.offline",
       "audience": [
         "kiosk"
       ],
+      "max_length": 64,
       "default": {
         "fr": "Connexion perdue, veuillez patienter",
         "en": "Connection lost, please wait",
         "ar": "انقطع الاتصال، يرجى الانتظار"
-      },
-      "max_length": 64
+      }
     },
     {
       "key": "ticket.number",
       "audience": [
         "kiosk"
       ],
+      "max_length": 24,
       "default": {
         "fr": "Votre numéro",
         "en": "Your number"
       },
-      "description": "Printed. French/English only.",
-      "max_length": 24
+      "description": "Printed. French/English only."
     },
     {
       "key": "ticket.service",
       "audience": [
         "kiosk"
       ],
+      "max_length": 24,
       "default": {
         "fr": "Service",
         "en": "Service"
       },
-      "description": "Printed. French/English only.",
-      "max_length": 24
+      "description": "Printed. French/English only."
     },
     {
       "key": "ticket.people_ahead",
       "audience": [
         "kiosk"
       ],
+      "max_length": 40,
       "default": {
         "fr": "Personnes avant vous : {count}",
         "en": "People ahead of you: {count}"
       },
-      "description": "Printed. French/English only.",
-      "max_length": 40
+      "description": "Printed. French/English only."
     },
     {
       "key": "ticket.estimated_wait",
       "audience": [
         "kiosk"
       ],
+      "max_length": 40,
       "default": {
         "fr": "Attente estimée : {minutes} min",
         "en": "Estimated wait: {minutes} min"
       },
-      "description": "Printed. French/English only.",
-      "max_length": 40
+      "description": "Printed. French/English only."
     },
     {
       "key": "ticket.issued_at",
       "audience": [
         "kiosk"
       ],
+      "max_length": 40,
       "default": {
         "fr": "Émis le {date} à {time}",
         "en": "Issued {date} at {time}"
       },
-      "description": "Printed. French/English only.",
-      "max_length": 40
+      "description": "Printed. French/English only."
     }
   ]
 }

@@ -31,12 +31,12 @@ int main(int argc, char *argv[])
     cli.setApplicationDescription(QStringLiteral("Bank Queue TV display"));
     cli.addHelpOption();
     cli.addVersionOption();
-    const QCommandLineOption configOpt(QStringLiteral("config"), QStringLiteral("Config file"), QStringLiteral("path"),
+    const QCommandLineOption config_opt(QStringLiteral("config"), QStringLiteral("Config file"), QStringLiteral("path"),
                                        QStringLiteral("/etc/bank-queue/tv.conf"));
-    const QCommandLineOption serverOpt(QStringLiteral("server"), QStringLiteral("Server base URL"), QStringLiteral("url"));
-    const QCommandLineOption branchOpt(QStringLiteral("branch"), QStringLiteral("Branch id"), QStringLiteral("id"));
-    const QCommandLineOption keyOpt(QStringLiteral("key"), QStringLiteral("Display key"), QStringLiteral("key"));
-    cli.addOptions({ configOpt, serverOpt, branchOpt, keyOpt });
+    const QCommandLineOption server_opt(QStringLiteral("server"), QStringLiteral("Server base URL"), QStringLiteral("url"));
+    const QCommandLineOption branch_opt(QStringLiteral("branch"), QStringLiteral("Branch id"), QStringLiteral("id"));
+    const QCommandLineOption key_opt(QStringLiteral("key"), QStringLiteral("Display key"), QStringLiteral("key"));
+    cli.addOptions({ config_opt, server_opt, branch_opt, key_opt });
     if (!cli.parse(app.arguments())) {
         qCritical().noquote() << cli.errorText();
         return 2;
@@ -46,21 +46,21 @@ int main(int argc, char *argv[])
     if (cli.isSet(QStringLiteral("version")))
         cli.showVersion();
 
-    const Config config = Config::load(cli.value(configOpt),
-                                       { cli.value(serverOpt), cli.value(branchOpt), cli.value(keyOpt) });
+    const config_t config = config_t::load(cli.value(config_opt),
+                                       { cli.value(server_opt), cli.value(branch_opt), cli.value(key_opt) });
 
-    ClipPlayer *player = nullptr;
-    SoundClipPlayer *sound = nullptr;
+    clip_player *player = nullptr;
+    sound_clip_player *sound = nullptr;
     if (qgetenv("BQ_AUDIO") == "null") {
-        player = new TimedClipPlayer(qEnvironmentVariableIsSet("BQ_CLIP_MS") ? qEnvironmentVariableIntValue("BQ_CLIP_MS") : 300, &app);
+        player = new timed_clip_player(qEnvironmentVariableIsSet("BQ_CLIP_MS") ? qEnvironmentVariableIntValue("BQ_CLIP_MS") : 300, &app);
     } else {
-        player = sound = new SoundClipPlayer(&app);
+        player = sound = new sound_clip_player(&app);
     }
 
-    TvApp tv(config, player);
+    tv_app tv(config, player);
     tv.start();
     if (sound)
-        sound->preload(tv.voicePack().allFiles());
+        sound->preload(tv.voice_pack().all_files());
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("tv"), &tv);
@@ -75,9 +75,9 @@ int main(int argc, char *argv[])
         QTimer::singleShot(delay, &app, [&engine, shot] {
             auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
             if (win && win->grabWindow().save(QString::fromLocal8Bit(shot)))
-                qCInfo(lcApp).noquote() << "screenshot saved to" << shot;
+                qCInfo(lc_app).noquote() << "screenshot saved to" << shot;
             else
-                qCWarning(lcApp) << "screenshot failed";
+                qCWarning(lc_app) << "screenshot failed";
             if (qEnvironmentVariableIsSet("BQ_QUIT_AFTER_SCREENSHOT"))
                 QCoreApplication::quit();
         });

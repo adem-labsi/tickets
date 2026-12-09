@@ -1,9 +1,9 @@
 #pragma once
 // Exponential reconnect delay: 1 s, 2 s, 4 s ... capped (30 s by default).
-class Backoff
+class backoff
 {
 public:
-    explicit Backoff(int minMs = 1000, int maxMs = 30000) : m_min(minMs), m_max(maxMs) {}
+    explicit backoff(int min_ms = 1000, int max_ms = 30000) : m_min(min_ms), m_max(max_ms) {}
     int next();
     void reset() { m_attempt = 0; }
     int attempt() const { return m_attempt; }

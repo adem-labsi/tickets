@@ -17,7 +17,7 @@
         "dashboard",
         "counter"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Ticket appelé absent",
         "en": "Missed call policy",
@@ -87,7 +87,7 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Nombre de rappels automatiques",
         "en": "Number of automatic recalls",
@@ -116,7 +116,7 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Intervalle entre rappels",
         "en": "Interval between recalls",
@@ -146,7 +146,7 @@
         "dashboard",
         "counter"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Délai de grâce",
         "en": "Grace period",
@@ -180,7 +180,7 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Réinsérer après N tickets",
         "en": "Reinsert after N tickets",
@@ -209,7 +209,7 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Remises en file maximum",
         "en": "Maximum requeues",
@@ -1324,6 +1324,7 @@
         "kiosk"
       ],
       "group": "ticket",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo imprimé",
         "en": "Printed logo",
@@ -1334,7 +1335,6 @@
         "en": "PNG printed in black. Empty = no logo.",
         "ar": "صورة PNG تُطبع بالأسود. فارغ = بدون شعار."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "ticketLogo"
       ]
@@ -1664,7 +1664,7 @@
         "server",
         "dashboard"
       ],
-      "group": "dayClose",
+      "group": "day_close",
       "label": {
         "fr": "Heure de clôture automatique",
         "en": "Automatic closing time",
@@ -1683,7 +1683,7 @@
         "server",
         "dashboard"
       ],
-      "group": "dayClose",
+      "group": "day_close",
       "label": {
         "fr": "Tickets non servis à la clôture",
         "en": "Unserved tickets at closing",
@@ -1805,6 +1805,7 @@
         "counter"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Nom de la banque",
         "en": "Bank name",
@@ -1814,8 +1815,7 @@
         "fr": "Affiché sur l'écran TV, la borne et le ticket. Vide = non affiché.",
         "en": "Shown on the TV, the kiosk and the ticket. Empty = not shown.",
         "ar": "يظهر على الشاشة وجهاز التذاكر والتذكرة. فارغ = لا يظهر."
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "brand.logo",
@@ -1831,6 +1831,7 @@
         "counter"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo",
         "en": "Logo",
@@ -1841,7 +1842,6 @@
         "en": "Colour logo, for light backgrounds.",
         "ar": "الشعار الملون، للخلفيات الفاتحة."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "logo"
       ]
@@ -1860,6 +1860,7 @@
         "counter"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo monochrome",
         "en": "Single-colour logo",
@@ -1870,7 +1871,6 @@
         "en": "Light version of the logo, for dark backgrounds (TV screen). Empty = the colour logo.",
         "ar": "نسخة فاتحة من الشعار للخلفيات الداكنة (شاشة التلفاز). فارغ = الشعار الملون."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "logoMono"
       ]
@@ -1889,6 +1889,7 @@
         "kiosk"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Image de fond",
         "en": "Background image",
@@ -1899,7 +1900,6 @@
         "en": "Empty = plain background colour.",
         "ar": "فارغ = لون خلفية موحد."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "background"
       ]
@@ -1918,6 +1918,7 @@
         "counter"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Police (français, anglais)",
         "en": "Font (French, English)",
@@ -1928,7 +1929,6 @@
         "en": "Empty = system font.",
         "ar": "فارغ = خط النظام."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "font"
       ]
@@ -1947,6 +1947,7 @@
         "counter"
       ],
       "group": "brand",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Police (arabe)",
         "en": "Font (Arabic)",
@@ -1957,7 +1958,6 @@
         "en": "Must contain Arabic glyphs. Empty = system font.",
         "ar": "يجب أن يحتوي على الحروف العربية. فارغ = خط النظام."
       },
-      "edit_role": "superadmin",
       "asset_kinds": [
         "font"
       ]
@@ -1977,12 +1977,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Couleur principale",
         "en": "Primary colour",
         "ar": "اللون الرئيسي"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.accent",
@@ -1999,6 +1999,7 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Couleur d'accent",
         "en": "Accent colour",
@@ -2008,8 +2009,7 @@
         "fr": "Mise en avant : appel en cours, boutons principaux.",
         "en": "Highlights: current call, main buttons.",
         "ar": "الإبراز: النداء الحالي، الأزرار الرئيسية."
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.background",
@@ -2026,12 +2026,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Fond",
         "en": "Background",
         "ar": "الخلفية"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.surface",
@@ -2048,12 +2048,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Surface (panneaux, cartes)",
         "en": "Surface (panels, cards)",
         "ar": "السطح (اللوحات، البطاقات)"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.text",
@@ -2070,12 +2070,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur le fond",
         "en": "Text on background",
         "ar": "النص على الخلفية"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.text_on_primary",
@@ -2092,12 +2092,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur la couleur principale",
         "en": "Text on primary",
         "ar": "النص على اللون الرئيسي"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.text_on_accent",
@@ -2114,12 +2114,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur la couleur d'accent",
         "en": "Text on accent",
         "ar": "النص على لون التمييز"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.success",
@@ -2136,12 +2136,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Succès",
         "en": "Success",
         "ar": "نجاح"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.warning",
@@ -2158,12 +2158,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Avertissement",
         "en": "Warning",
         "ar": "تنبيه"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "theme.danger",
@@ -2180,12 +2180,12 @@
         "counter"
       ],
       "group": "theme",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Erreur, hors ligne",
         "en": "Error, offline",
         "ar": "خطأ، غير متصل"
-      },
-      "edit_role": "superadmin"
+      }
     },
     {
       "key": "kiosk.template",

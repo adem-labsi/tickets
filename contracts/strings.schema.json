@@ -20,7 +20,7 @@
     "strings": {
       "type": "array",
       "items": {
-        "$ref": "models.schema.json#/$defs/TextDefinition"
+        "$ref": "models.schema.json#/$defs/text_definition"
       }
     }
   },

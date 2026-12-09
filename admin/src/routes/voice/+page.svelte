@@ -2,71 +2,71 @@
   // Voice packs (US9, FR-031, data-model §10): per language, upload the bank's recordings,
   // see every problem the server finds, listen to a sample call built in the browser from the
   // pack (research R14), and choose or remove the pack the TVs use
-  // (`announcement.voicePack.<lang>`; null = the voice shipped with the TV).
+  // (`announcement.voice_pack.<lang>`; null = the voice shipped with the TV).
   import { onDestroy } from 'svelte';
   import { api, call } from '$lib/api/client';
-  import { newUpload, uploadAsset, type Upload } from '$lib/api/upload';
-  import type { Asset, Lang, Service, SettingDefinition } from '$lib/api/types';
-  import { can, canEditAssetKind, canEditSetting } from '$lib/auth/permissions';
+  import { new_upload, upload_asset, type upload } from '$lib/api/upload';
+  import type { asset, lang, service, setting_definition } from '$lib/api/types';
+  import { can, can_edit_asset_kind, can_edit_setting } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
-  import { branchStore } from '$lib/live/branchStore.svelte';
-  import { httpSettingsApi, loadSchema } from '$lib/settings/form.svelte';
-  import { describeError } from '$lib/setup/text';
+  import { branch_store } from '$lib/live/branch_store.svelte';
+  import { http_settings_api, load_schema } from '$lib/settings/form.svelte';
+  import { describe_error } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
   import UploadProgress from '$lib/ui/UploadProgress.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
-  import { playClips, type Playing, type PlayResult } from '$lib/voice/player';
-  import { loadSample, SampleError, type Sample } from '$lib/voice/sample';
-  import { sampleCall } from '$lib/voice/sequence';
+  import { play_clips, type playing_t, type play_result } from '$lib/voice/player';
+  import { load_sample, sample_error, type sample } from '$lib/voice/sample';
+  import { sample_call } from '$lib/voice/sequence';
 
-  const LANGS: Lang[] = ['ar', 'fr', 'en'];
-  const keyOf = (lang: Lang) => `announcement.voicePack.${lang}`;
+  const LANGS: lang[] = ['ar', 'fr', 'en'];
+  const key_of = (lang: lang) => `announcement.voice_pack.${lang}`;
 
   const role = $derived(session.user?.role);
 
-  let defs = $state<SettingDefinition[]>([]);
-  let assets = $state<Asset[]>([]);
-  let services = $state<Service[]>([]);
+  let defs = $state<setting_definition[]>([]);
+  let assets = $state<asset[]>([]);
+  let services = $state<service[]>([]);
   /** Active pack id per language (bank level), null = built-in voice. */
   let active = $state<Record<string, string | null>>({});
   let loaded = $state(false);
-  let loadError = $state('');
-  let saving = $state<Lang | null>(null);
+  let load_error = $state('');
+  let saving = $state<lang | null>(null);
 
-  async function loadAssets() {
+  async function load_assets() {
     assets = (await call(api.GET('/assets'))).items.filter((a) => a.kind === 'voicePack');
   }
-  async function loadActive() {
-    const { effective } = await httpSettingsApi.read('global', null);
-    active = Object.fromEntries(LANGS.map((l) => [l, (effective[keyOf(l)] as string | null | undefined) ?? null]));
+  async function load_active() {
+    const { effective } = await http_settings_api.read('global', null);
+    active = Object.fromEntries(LANGS.map((l) => [l, (effective[key_of(l)] as string | null | undefined) ?? null]));
   }
   async function load() {
     try {
-      const [d, s] = await Promise.all([loadSchema(), call(api.GET('/services')).then((r) => r.items), loadAssets(), loadActive()]);
+      const [d, s] = await Promise.all([load_schema(), call(api.GET('/services')).then((r) => r.items), load_assets(), load_active()]);
       defs = d;
       services = s;
-      loadError = '';
+      load_error = '';
     } catch (e) {
-      loadError = describeError(e);
+      load_error = describe_error(e);
     }
     loaded = true;
   }
   $effect(() => {
     void load();
   });
-  $effect(() => branchStore.on('assets', () => void loadAssets().catch(() => {})));
-  $effect(() => branchStore.on('settings', () => void loadActive().catch(() => {})));
+  $effect(() => branch_store.on('assets', () => void load_assets().catch(() => {})));
+  $effect(() => branch_store.on('settings', () => void load_active().catch(() => {})));
 
-  const defOf = (lang: Lang) => defs.find((d) => d.key === keyOf(lang));
-  const mayUpload = $derived(can(role, 'voice.edit') && canEditAssetKind(role, 'voicePack', defs));
-  const mayChoose = (lang: Lang) => {
-    const d = defOf(lang);
-    return !!d && can(role, 'voice.edit') && canEditSetting(role, d);
+  const def_of = (lang: lang) => defs.find((d) => d.key === key_of(lang));
+  const may_upload = $derived(can(role, 'voice.edit') && can_edit_asset_kind(role, 'voicePack', defs));
+  const may_choose = (lang: lang) => {
+    const d = def_of(lang);
+    return !!d && can(role, 'voice.edit') && can_edit_setting(role, d);
   };
-  const title = (lang: Lang) => localized(defOf(lang)?.label) || t('voice.title', { language: t(`lang.${lang}`) });
-  const packsOf = (lang: Lang) => assets.filter((a) => a.language === lang).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name));
-  const activeName = (lang: Lang) => {
+  const title = (lang: lang) => localized(def_of(lang)?.label) || t('voice.title', { language: t(`lang.${lang}`) });
+  const packs_of = (lang: lang) => assets.filter((a) => a.language === lang).sort((a, b) => b.created_at.localeCompare(a.created_at) || a.name.localeCompare(b.name));
+  const active_name = (lang: lang) => {
     const id = active[lang];
     return id ? (assets.find((a) => a.id === id)?.name ?? id) : null;
   };
@@ -77,17 +77,17 @@
   };
 
   // ------------------------------------------------------------------ uploads
-  let uploads = $state<{ id: number; lang: Lang; upload: Upload; cancel: () => void }[]>([]);
-  let nextUpload = 0;
+  let uploads = $state<{ id: number; lang: lang; upload: upload; cancel: () => void }[]>([]);
+  let next_upload = 0;
 
-  function start(lang: Lang, input: HTMLInputElement) {
+  function start(lang: lang, input: HTMLInputElement) {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
     // One upload line per language: a new file replaces the last message.
-    uploads = [...uploads.filter((u) => u.lang !== lang || u.upload.state === 'checking' || u.upload.state === 'sending'), { id: nextUpload++, lang, upload: newUpload(file, 'voicePack', lang), cancel: () => {} }];
+    uploads = [...uploads.filter((u) => u.lang !== lang || u.upload.state === 'checking' || u.upload.state === 'sending'), { id: next_upload++, lang, upload: new_upload(file, 'voicePack', lang), cancel: () => {} }];
     const live = uploads[uploads.length - 1]!;
-    const run = uploadAsset(live.upload);
+    const run = upload_asset(live.upload);
     live.cancel = run.cancel;
     void run.done.then((asset) => {
       if (!asset) return;
@@ -98,23 +98,23 @@
   }
 
   // ------------------------------------------------------------------ choose / remove
-  async function choose(lang: Lang, asset: Asset | null) {
+  async function choose(lang: lang, asset: asset | null) {
     saving = lang;
     try {
-      const { effective } = await httpSettingsApi.patch('global', null, { [keyOf(lang)]: asset?.id ?? null });
-      active = { ...active, [lang]: (effective[keyOf(lang)] as string | null | undefined) ?? null };
+      const { effective } = await http_settings_api.patch('global', null, { [key_of(lang)]: asset?.id ?? null });
+      active = { ...active, [lang]: (effective[key_of(lang)] as string | null | undefined) ?? null };
       toasts.push('success', asset ? t('voice.used', { name: asset.name, voice: title(lang) }) : t('voice.removed', { voice: title(lang) }));
     } catch (e) {
-      toasts.push('error', describeError(e));
+      toasts.push('error', describe_error(e));
     } finally {
       saving = null;
     }
   }
 
   // ------------------------------------------------------------------ sample
-  type SampleState = { assetId: string; result: 'loading' | PlayResult | 'playing' | 'error'; sample: Sample | null; index: number; error: string };
-  let current = $state<SampleState | null>(null);
-  let playing: Playing | null = null;
+  type sample_state = { asset_id: string; result: 'loading' | play_result | 'playing' | 'error'; sample: sample | null; index: number; error: string };
+  let current = $state<sample_state | null>(null);
+  let playing: playing_t | null = null;
 
   function stop() {
     playing?.stop();
@@ -122,57 +122,57 @@
   }
   onDestroy(stop);
 
-  async function play(asset: Asset) {
+  async function play(asset: asset) {
     stop();
-    const state: SampleState = { assetId: asset.id, result: 'loading', sample: null, index: -1, error: '' };
+    const state: sample_state = { asset_id: asset.id, result: 'loading', sample: null, index: -1, error: '' };
     current = state;
-    const mine = () => current?.assetId === asset.id && current.result !== 'stopped';
+    const mine = () => current?.asset_id === asset.id && current.result !== 'stopped';
     try {
-      const sample = await loadSample(asset.id, sampleCall(services));
+      const sample = await load_sample(asset.id, sample_call(services));
       if (!mine()) return;
       current = { ...current!, sample, result: 'playing' };
-      const p = playClips(sample.files, sample.clips, { onclip: (i) => current?.assetId === asset.id && (current.index = i) });
+      const p = play_clips(sample.files, sample.clips, { onclip: (i) => current?.asset_id === asset.id && (current.index = i) });
       playing = p;
       const result = await p.done;
       if (playing === p) playing = null;
-      if (current?.assetId === asset.id) current = { ...current, result, index: result === 'done' ? sample.clips.length : current.index };
+      if (current?.asset_id === asset.id) current = { ...current, result, index: result === 'done' ? sample.clips.length : current.index };
     } catch (e) {
       if (!mine()) return;
-      const error = e instanceof SampleError ? t(`voice.sample.${e.reason}`) : describeError(e);
+      const error = e instanceof sample_error ? t(`voice.sample.${e.reason}`) : describe_error(e);
       current = { ...current!, result: 'error', error };
     }
   }
-  function stopSample() {
+  function stop_sample() {
     stop();
     if (current) current = { ...current, result: 'stopped' };
   }
 
-  const clipState = (s: SampleState, i: number) => (i < s.index ? 'played' : i === s.index && s.result === 'playing' ? 'playing' : 'waiting');
+  const clip_state = (s: sample_state, i: number) => (i < s.index ? 'played' : i === s.index && s.result === 'playing' ? 'playing' : 'waiting');
 </script>
 
 <h1>{t('nav.voice')}</h1>
 <p class="muted intro">{t('voice.intro')}</p>
 
-{#if loadError}
-  <p class="alert-error" role="alert">{loadError} <Button onclick={load}>{t('common.retry')}</Button></p>
+{#if load_error}
+  <p class="alert-error" role="alert">{load_error} <Button onclick={load}>{t('common.retry')}</Button></p>
 {:else if !loaded}
   <p class="muted">{t('common.loading')}</p>
 {:else}
   <div class="langs">
     {#each LANGS as lang (lang)}
-      {@const packs = packsOf(lang)}
-      {@const name = activeName(lang)}
+      {@const packs = packs_of(lang)}
+      {@const name = active_name(lang)}
       <section class="card lang" data-testid="voice-lang" data-lang={lang} aria-labelledby="voice-{lang}">
         <header>
           <h2 id="voice-{lang}">{title(lang)}</h2>
           <p class="status" data-testid="voice-active">
             {#if name}
-              <span class="chip on">{t('voice.inUse')}</span> <bdi>{name}</bdi>
+              <span class="chip on">{t('voice.in_use')}</span> <bdi>{name}</bdi>
             {:else}
-              <span class="chip">{t('voice.builtIn')}</span>
+              <span class="chip">{t('voice.built_in')}</span>
             {/if}
           </p>
-          {#if name && mayChoose(lang)}
+          {#if name && may_choose(lang)}
             <Button data-testid="voice-remove" busy={saving === lang} onclick={() => choose(lang, null)}>{t('voice.remove')}</Button>
           {/if}
         </header>
@@ -182,22 +182,22 @@
         {:else}
           <ul class="packs">
             {#each packs as a (a.id)}
-              {@const isActive = active[lang] === a.id}
-              {@const s = current?.assetId === a.id ? current : null}
+              {@const is_active = active[lang] === a.id}
+              {@const s = current?.asset_id === a.id ? current : null}
               <li class="pack" data-testid="voice-pack" data-asset={a.id}>
                 <div class="row">
                   <div class="info">
                     <strong><bdi>{a.name}</bdi></strong>
-                    <span class="muted meta">{bytes(a.sizeBytes)}</span>
+                    <span class="muted meta">{bytes(a.size_bytes)}</span>
                   </div>
-                  {#if isActive}<span class="chip on" data-testid="voice-in-use">{t('voice.inUse')}</span>{/if}
+                  {#if is_active}<span class="chip on" data-testid="voice-in-use">{t('voice.in_use')}</span>{/if}
                   <div class="actions">
                     {#if s && (s.result === 'loading' || s.result === 'playing')}
-                      <Button data-testid="voice-stop" onclick={stopSample}>{t('voice.stop')}</Button>
+                      <Button data-testid="voice-stop" onclick={stop_sample}>{t('voice.stop')}</Button>
                     {:else}
-                      <Button data-testid="voice-play" aria-label={t('voice.playNamed', { name: a.name })} onclick={() => play(a)}>{t('voice.play')}</Button>
+                      <Button data-testid="voice-play" aria-label={t('voice.play_named', { name: a.name })} onclick={() => play(a)}>{t('voice.play')}</Button>
                     {/if}
-                    {#if !isActive && mayChoose(lang)}
+                    {#if !is_active && may_choose(lang)}
                       <Button variant="primary" data-testid="voice-use" busy={saving === lang} onclick={() => choose(lang, a)}>{t('voice.use')}</Button>
                     {/if}
                   </div>
@@ -215,7 +215,7 @@
                       </p>
                       <ol class="clips" dir="ltr">
                         {#each s.sample.clips as clip, i (i)}
-                          <li data-testid="voice-clip" data-state={clipState(s, i)}>{clip}</li>
+                          <li data-testid="voice-clip" data-state={clip_state(s, i)}>{clip}</li>
                         {/each}
                       </ol>
                       {#if s.sample.missing.length}
@@ -229,13 +229,13 @@
           </ul>
         {/if}
 
-        {#if mayUpload}
+        {#if may_upload}
           <div class="upload">
             <label class="file">
               <span class="btn">{t('voice.upload')}</span>
-              <input type="file" name="voice-file" accept=".zip,application/zip" aria-label={t('voice.uploadFor', { voice: title(lang) })} onchange={(e) => start(lang, e.currentTarget)} />
+              <input type="file" name="voice-file" accept=".zip,application/zip" aria-label={t('voice.upload_for', { voice: title(lang) })} onchange={(e) => start(lang, e.currentTarget)} />
             </label>
-            <small class="muted">{t('asset.types.voicePack')} · {t('library.maxSize')}</small>
+            <small class="muted">{t('asset.types.voicePack')} · {t('library.max_size')}</small>
           </div>
           {#each uploads.filter((u) => u.lang === lang) as u (u.id)}
             <UploadProgress upload={u.upload} oncancel={() => u.cancel()} ondismiss={() => (uploads = uploads.filter((x) => x.id !== u.id))} />

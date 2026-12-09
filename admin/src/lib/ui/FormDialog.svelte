@@ -7,18 +7,18 @@
   import Button from './Button.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
-  interface Props {
+  interface props {
     open: boolean;
     title: string;
-    submitLabel?: string;
+    submit_label?: string;
     /** Resolve true to close the dialog. */
     onsubmit: () => Promise<boolean> | boolean;
-    formError?: string;
+    form_error?: string;
     wide?: boolean;
     testid?: string;
     children: Snippet;
   }
-  let { open = $bindable(), title, submitLabel, onsubmit, formError = '', wide = false, testid, children }: Props = $props();
+  let { open = $bindable(), title, submit_label, onsubmit, form_error = '', wide = false, testid, children }: props = $props();
   let busy = $state(false);
 
   async function submit(e: SubmitEvent) {
@@ -36,10 +36,10 @@
 <Dialog bind:open {title} {wide}>
   <form novalidate onsubmit={submit} data-testid={testid}>
     {@render children()}
-    {#if formError}<p class="err" role="alert" data-testid="form-error">{formError}</p>{/if}
+    {#if form_error}<p class="err" role="alert" data-testid="form-error">{form_error}</p>{/if}
     <div class="actions">
       <Button onclick={() => (open = false)} disabled={busy}>{t('common.cancel')}</Button>
-      <Button type="submit" variant="primary" {busy} data-testid="form-submit">{submitLabel ?? t('common.save')}</Button>
+      <Button type="submit" variant="primary" {busy} data-testid="form-submit">{submit_label ?? t('common.save')}</Button>
     </div>
   </form>
 </Dialog>

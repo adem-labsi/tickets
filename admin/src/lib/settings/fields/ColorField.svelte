@@ -1,14 +1,14 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
   import { COLOR } from '../validate';
-  import type { SettingFieldProps } from './types';
+  import type { setting_field_props } from './types';
 
-  let { def, value, set, readonly, id, describedby, invalid }: SettingFieldProps = $props();
+  let { def, value, set, readonly, id, describedby, invalid }: setting_field_props = $props();
   const text = $derived(typeof value === 'string' ? value : '');
 </script>
 
 <span class="color">
-  <input type="color" aria-label={t('settings.colorPick')} disabled={readonly} value={COLOR.test(text) ? text.toLowerCase() : '#000000'} oninput={(e) => set(e.currentTarget.value.toUpperCase())} />
+  <input type="color" aria-label={t('settings.color_pick')} disabled={readonly} value={COLOR.test(text) ? text.toLowerCase() : '#000000'} oninput={(e) => set(e.currentTarget.value.toUpperCase())} />
   <input type="text" {id} name={def.key} dir="ltr" placeholder="#RRGGBB" maxlength="7" autocomplete="off" aria-describedby={describedby} aria-invalid={invalid ? 'true' : undefined} disabled={readonly} value={text} oninput={(e) => set(e.currentTarget.value)} />
 </span>
 

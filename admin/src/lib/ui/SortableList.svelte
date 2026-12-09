@@ -5,7 +5,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { move } from '$lib/setup/reorder';
 
-  interface Props {
+  interface props {
     items: T[];
     key: (item: T) => string;
     /** Name of an item for the buttons' labels ("Move up: Cash withdrawal"). */
@@ -15,7 +15,7 @@
     disabled?: boolean;
     label: string;
   }
-  let { items, key, name, item, onreorder, disabled = false, label }: Props = $props();
+  let { items, key, name, item, onreorder, disabled = false, label }: props = $props();
 
   let dragging = $state<number | null>(null);
   let over = $state<number | null>(null);
@@ -59,8 +59,8 @@
       <div class="content">{@render item(it, i)}</div>
       {#if !disabled}
         <span class="moves">
-          <button type="button" class="mv" data-testid="move-up" disabled={i === 0} aria-label={t('common.moveUp', { name: name(it) })} onclick={() => reorder(i, i - 1)}>↑</button>
-          <button type="button" class="mv" data-testid="move-down" disabled={i === items.length - 1} aria-label={t('common.moveDown', { name: name(it) })} onclick={() => reorder(i, i + 1)}>↓</button>
+          <button type="button" class="mv" data-testid="move-up" disabled={i === 0} aria-label={t('common.move_up', { name: name(it) })} onclick={() => reorder(i, i - 1)}>↑</button>
+          <button type="button" class="mv" data-testid="move-down" disabled={i === items.length - 1} aria-label={t('common.move_down', { name: name(it) })} onclick={() => reorder(i, i + 1)}>↓</button>
         </span>
       {/if}
     </li>

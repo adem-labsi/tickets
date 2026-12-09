@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
 import { compile } from 'json-schema-to-typescript';
+import { toSafeString } from 'json-schema-to-typescript/dist/src/utils.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const contracts = resolve(root, '../contracts');
@@ -18,9 +19,10 @@ await mkdir(out, { recursive: true });
 const ast = await openapiTS(pathToFileURL(resolve(contracts, 'openapi.yaml')));
 await writeFile(resolve(out, 'openapi.d.ts'), banner + astToString(ast));
 
-const eventsSchema = JSON.parse(await readFile(resolve(contracts, 'events.schema.json'), 'utf8'));
-// The file has only $defs (EventName, Live, PendingCommand): compile them all.
-const events = await compile(eventsSchema, 'LiveUpdates', {
+const read_json = async (file) => JSON.parse(await readFile(resolve(contracts, file), 'utf8'));
+const events_schema = await read_json('events.schema.json');
+// The file has only $defs (event_name, live, pending_command): compile them all.
+const compiled = await compile(events_schema, 'live_updates', {
   cwd: contracts,
   bannerComment: banner,
   additionalProperties: false,
@@ -28,5 +30,28 @@ const events = await compile(eventsSchema, 'LiveUpdates', {
   strictIndexSignatures: true,
   format: false,
 });
-await writeFile(resolve(out, 'events.d.ts'), events);
+await writeFile(resolve(out, 'events.d.ts'), snake_type_names(compiled, [events_schema, await read_json('models.schema.json')]));
 console.log('types generated in src/lib/api/generated/');
+
+// json-schema-to-typescript always names types in PascalCase (live → Live). Give them back
+// the contract's snake_case $defs names (CLAUDE.md naming rule); a type it inlined twice
+// keeps its number (effective_settings1).
+function snake_type_names(source, schemas) {
+  const contract_name = new Map();
+  for (const schema of schemas) {
+    for (const key of Object.keys(schema.$defs ?? {})) contract_name.set(toSafeString(key), key);
+    if (schema.title) contract_name.set(toSafeString(schema.title), schema.title.toLowerCase().replaceAll(' ', '_'));
+  }
+  const rename = new Map();
+  for (const [, name] of source.matchAll(/^export (?:type|interface) (\w+)/gm)) {
+    const [, base, number] = /^(.*?)(\d*)$/.exec(name);
+    const snake = contract_name.get(name) ?? (contract_name.has(base) ? contract_name.get(base) + number : undefined);
+    if (snake === undefined) throw new Error(`gen-types: no contract name for generated type ${name}`);
+    rename.set(name, snake);
+  }
+  const word = new RegExp(`\\b(${[...rename.keys()].join('|')})\\b`, 'g');
+  return source
+    .split('\n')
+    .map((line) => (/^\s*(\/\*\*|\*)/.test(line) ? line : line.replace(word, (name) => rename.get(name))))
+    .join('\n');
+}

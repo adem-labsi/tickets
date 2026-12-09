@@ -4,10 +4,10 @@
 // "nothing would change", and a damaged file lists its problems and applies nothing.
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { bearer, expect, loginAs, MOCK, openLive, resetMock, test, apiOf } from './fixtures';
+import { bearer, expect, login_as, MOCK, open_live, reset_mock, test, api_of } from './fixtures';
 import { zip } from './fixtures/voice-packs';
 
-type Json = Record<string, unknown>;
+type json = Record<string, unknown>;
 
 /** Act through the API as a user, without touching the browser's session. */
 async function as(username: string) {
@@ -22,20 +22,20 @@ async function as(username: string) {
 /** What a profile carries, read through the API: bank-wide values, services by code, files by content. */
 async function configuration() {
   const get = await as('super');
-  const settings = Object.fromEntries((await get('/settings?scope=global')).values.map((v: Json) => [v.key, v.value]));
-  const texts = Object.fromEntries((await get('/texts?scope=global')).values.map((v: Json) => [v.key, v.value]));
+  const settings = Object.fromEntries((await get('/settings?scope=global')).values.map((v: json) => [v.key, v.value]));
+  const texts = Object.fromEntries((await get('/texts?scope=global')).values.map((v: json) => [v.key, v.value]));
   const services = Object.fromEntries(
-    (await get('/services')).items.map((s: Json) => [s.code, { name: s.name, active: s.active, sortOrder: s.sortOrder, color: s.color ?? null, icon: s.icon ?? null }]),
+    (await get('/services')).items.map((s: json) => [s.code, { name: s.name, active: s.active, sort_order: s.sort_order, color: s.color ?? null, icon: s.icon ?? null }]),
   );
-  const assets = (await get('/assets')).items.map((a: Json) => `${a.kind}|${a.language ?? ''}|${a.name}|${a.sha256}`).sort();
+  const assets = (await get('/assets')).items.map((a: json) => `${a.kind}|${a.language ?? ''}|${a.name}|${a.sha256}`).sort();
   return { settings, texts, services, assets };
 }
 
-const brandName = async () => (await configuration()).settings['brand.name'];
-const importBlock = (page: Page) => page.getByTestId('profile-import');
+const brand_name = async () => (await configuration()).settings['brand.name'];
+const import_block = (page: Page) => page.getByTestId('profile-import');
 
-async function openProfile(page: Page, user: string): Promise<void> {
-  await loginAs(page, user, 'profile');
+async function open_profile(page: Page, user: string): Promise<void> {
+  await login_as(page, user, 'profile');
   await expect(page.locator('h1')).toHaveText('Profil client');
 }
 
@@ -52,7 +52,7 @@ test.describe('US12 client profile', () => {
     expect(source.settings['brand.name']).toMatchObject({ fr: 'Banque Démo A' });
 
     // AS1: one file, named with the date.
-    await openProfile(page, 'super');
+    await open_profile(page, 'super');
     const downloading = page.waitForEvent('download');
     await page.getByTestId('profile-export').click();
     const download = await downloading;
@@ -60,25 +60,25 @@ test.describe('US12 client profile', () => {
     const file = { name: download.suggestedFilename(), buffer: await readFile((await download.path())!) };
 
     // A fresh installation.
-    await resetMock();
-    const fresh = await brandName();
+    await reset_mock();
+    const fresh = await brand_name();
     expect(fresh).not.toEqual(source.settings['brand.name']);
 
     // AS6: a bank admin may not change the look; nothing is applied.
-    await openProfile(page, 'admin');
+    await open_profile(page, 'admin');
     await expect(page.getByTestId('profile-look-note')).toBeVisible();
     await choose(page, file);
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'failed');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'failed');
     await expect(page.getByTestId('profile-error')).toContainText('seul le fournisseur peut l’importer');
     await expect(page.getByTestId('profile-error')).toContainText('Rien n’a été appliqué');
     await expect(page.getByTestId('profile-confirm')).toHaveCount(0);
-    expect(await brandName()).toEqual(fresh);
+    expect(await brand_name()).toEqual(fresh);
 
     // AS2: the vendor sees the changes grouped by kind; nothing has changed yet.
-    await openProfile(page, 'super');
+    await open_profile(page, 'super');
     await expect(page.getByTestId('profile-look-note')).toHaveCount(0);
     await choose(page, file);
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'ready');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'ready');
     const groups = page.getByTestId('profile-group');
     const kinds = await groups.evaluateAll((els) => els.map((e) => e.getAttribute('data-type')));
     expect(kinds).toEqual(['setting', 'text', 'service', 'asset'].filter((k) => kinds.includes(k)));
@@ -88,17 +88,17 @@ test.describe('US12 client profile', () => {
     await expect(page.locator('[data-testid=profile-change][data-key="theme.primary"]')).toContainText('theme.primary');
     await expect(page.locator('[data-testid=profile-group][data-type=asset] [data-action=add]')).toHaveCount(source.assets.length);
     await expect(page.getByTestId('profile-summary')).toBeVisible();
-    expect(await brandName()).toEqual(fresh);
+    expect(await brand_name()).toEqual(fresh);
 
     // AS3: confirm applies it, and connected screens hear about it.
-    const tv = await openLive('display', 'br_central', { displayKey: 'tv-us12-central' });
+    const tv = await open_live('display', 'br_central', { display_key: 'tv-us12-central' });
     try {
       await tv.live();
       tv.mark();
       await page.getByTestId('profile-confirm').click();
-      await expect(importBlock(page)).toHaveAttribute('data-state', 'done');
+      await expect(import_block(page)).toHaveAttribute('data-state', 'done');
       await expect(page.getByTestId('profile-done')).toBeVisible();
-      await tv.waitFor('settings', 2000);
+      await tv.wait_for('settings', 2000);
       expect((await tv.live()).settings['brand.name']).toEqual(source.settings['brand.name']);
     } finally {
       tv.close();
@@ -113,24 +113,24 @@ test.describe('US12 client profile', () => {
 
     // AS5: the same file again changes nothing.
     await choose(page, file);
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'ready');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'ready');
     await expect(page.getByTestId('profile-nothing')).toBeVisible();
     await expect(page.getByTestId('profile-confirm')).toHaveCount(0);
   });
 
   test('a damaged file lists its problems and applies nothing', async ({ page }) => {
     const before = await configuration();
-    await openProfile(page, 'super');
+    await open_profile(page, 'super');
 
     // AS4: not a readable archive.
     await choose(page, { name: 'damaged.zip', buffer: Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(64, 7)]) });
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'failed');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'failed');
     await expect(page.locator('[data-testid=profile-problem][data-path=file]')).toContainText('Fichier de profil illisible');
     await expect(page.getByTestId('profile-error')).toContainText('Rien n’a été appliqué');
 
     // Not a zip at all: refused before it is sent.
     await choose(page, { name: 'profile.json', buffer: Buffer.from('{"format":1}') });
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'failed');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'failed');
     await expect(page.getByTestId('profile-error')).toContainText('ZIP');
 
     expect(await configuration()).toEqual(before);
@@ -140,17 +140,17 @@ test.describe('US12 client profile', () => {
     const before = await configuration();
     const profile = {
       format: 1,
-      exportedAt: new Date().toISOString(),
+      exported_at: new Date().toISOString(),
       settings: { 'theme.primary': 'blue', 'no.such.setting': 1 },
       texts: { 'no.such.text': { fr: 'x' } },
       services: [],
       assets: [
-        { id: 'ast_gone', kind: 'icon', name: 'gone.png', mimeType: 'image/png', sizeBytes: 3, sha256: '0'.repeat(64), language: null, url: '/assets/ast_gone/file', createdAt: new Date().toISOString() },
+        { id: 'ast_gone', kind: 'icon', name: 'gone.png', mime_type: 'image/png', size_bytes: 3, sha256: '0'.repeat(64), language: null, url: '/assets/ast_gone/file', created_at: new Date().toISOString() },
       ],
     };
-    await openProfile(page, 'super');
+    await open_profile(page, 'super');
     await choose(page, { name: 'wrong.zip', buffer: zip([['profile.json', JSON.stringify(profile)]]) });
-    await expect(importBlock(page)).toHaveAttribute('data-state', 'failed');
+    await expect(import_block(page)).toHaveAttribute('data-state', 'failed');
     const paths = await page.getByTestId('profile-problem').evaluateAll((els) => els.map((e) => e.getAttribute('data-path')));
     expect(paths).toEqual(expect.arrayContaining(['settings.theme.primary', 'settings.no.such.setting', 'texts.no.such.text', 'assets.ast_gone']));
     await expect(page.getByTestId('profile-error')).toContainText(`${paths.length} problèmes`);

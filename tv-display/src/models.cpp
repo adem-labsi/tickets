@@ -2,17 +2,17 @@
 
 #include "statestore.h"
 
-VariantListModel::VariantListModel(const QStringList &roles, QObject *parent)
+variant_list_model::variant_list_model(const QStringList &roles, QObject *parent)
     : QAbstractListModel(parent), m_roles(roles)
 {
 }
 
-int VariantListModel::rowCount(const QModelIndex &parent) const
+int variant_list_model::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());
 }
 
-QVariant VariantListModel::data(const QModelIndex &index, int role) const
+QVariant variant_list_model::data(const QModelIndex &index, int role) const
 {
     const int r = role - Qt::UserRole;
     if (!index.isValid() || index.row() >= m_rows.size() || r < 0 || r >= m_roles.size())
@@ -20,7 +20,7 @@ QVariant VariantListModel::data(const QModelIndex &index, int role) const
     return m_rows.at(index.row()).toMap().value(m_roles.at(r));
 }
 
-QHash<int, QByteArray> VariantListModel::roleNames() const
+QHash<int, QByteArray> variant_list_model::roleNames() const
 {
     QHash<int, QByteArray> names;
     for (int i = 0; i < m_roles.size(); ++i)
@@ -28,71 +28,71 @@ QHash<int, QByteArray> VariantListModel::roleNames() const
     return names;
 }
 
-void VariantListModel::setRows(const QVariantList &rows)
+void variant_list_model::set_rows(const QVariantList &rows)
 {
     if (rows == m_rows)
         return;
-    const bool countChange = rows.size() != m_rows.size();
+    const bool count_change = rows.size() != m_rows.size();
     beginResetModel();
     m_rows = rows;
     endResetModel();
-    if (countChange)
+    if (count_change)
         emit countChanged();
 }
 
-static QVariantMap serviceInfo(const QJsonObject &s)
+static QVariantMap service_info(const QJsonObject &s)
 {
-    return { { QStringLiteral("serviceId"), s.value(QLatin1String("id")).toString() },
+    return { { QStringLiteral("service_id"), s.value(QLatin1String("id")).toString() },
              { QStringLiteral("letter"), s.value(QLatin1String("code")).toString() },
-             { QStringLiteral("serviceName"), s.value(QLatin1String("name")).toObject().toVariantMap() },
-             { QStringLiteral("serviceColor"), s.value(QLatin1String("color")).toString() } };
+             { QStringLiteral("service_name"), s.value(QLatin1String("name")).toObject().toVariantMap() },
+             { QStringLiteral("service_color"), s.value(QLatin1String("color")).toString() } };
 }
 
-static void addCall(QVariantMap &row, const Call &c)
+static void add_call(QVariantMap &row, const call_t &c)
 {
     row.insert(QStringLiteral("number"), c.number);
-    row.insert(QStringLiteral("counterNumber"), c.counterNumber);
+    row.insert(QStringLiteral("counter_number"), c.counter_number);
     row.insert(QStringLiteral("recall"), c.recall);
-    row.insert(QStringLiteral("ticketId"), c.ticketId);
+    row.insert(QStringLiteral("ticket_id"), c.ticket_id);
 }
 
-QVariantList Rows::calls(const StateStore &store)
+QVariantList rows::calls(const state_store &store)
 {
     QVariantList rows;
     const QVariantMap s = store.settings();
-    if (s.value(QStringLiteral("display.recentCallsMode")).toString() == QLatin1String("global")) {
-        const int n = qBound(1, s.value(QStringLiteral("display.recentCallsCount"), 5).toInt(), 10);
-        for (const Call &c : store.recentCalls()) {
+    if (s.value(QStringLiteral("display.recent_calls_mode")).toString() == QLatin1String("global")) {
+        const int n = qBound(1, s.value(QStringLiteral("display.recent_calls_count"), 5).toInt(), 10);
+        for (const call_t &c : store.recent_calls()) {
             if (rows.size() >= n)
                 break;
-            QVariantMap row = serviceInfo(store.service(c.serviceId));
-            row.insert(QStringLiteral("serviceId"), c.serviceId);
-            addCall(row, c);
+            QVariantMap row = service_info(store.service(c.service_id));
+            row.insert(QStringLiteral("service_id"), c.service_id);
+            add_call(row, c);
             rows.append(row);
         }
         return rows;
     }
     for (const QJsonObject &svc : store.services()) {
-        QVariantMap row = serviceInfo(svc);
-        const QJsonValue last = store.queue(svc.value(QLatin1String("id")).toString()).value(QLatin1String("lastCall"));
+        QVariantMap row = service_info(svc);
+        const QJsonValue last = store.queue(svc.value(QLatin1String("id")).toString()).value(QLatin1String("last_call"));
         if (last.isObject())
-            addCall(row, Call::fromRecentCall(last.toObject()));
+            add_call(row, call_t::from_recent_call(last.toObject()));
         else
-            addCall(row, Call{});
+            add_call(row, call_t{});
         rows.append(row);
     }
     return rows;
 }
 
-QVariantList Rows::queues(const StateStore &store)
+QVariantList rows::queues(const state_store &store)
 {
     QVariantList rows;
     for (const QJsonObject &svc : store.services()) {
-        QVariantMap row = serviceInfo(svc);
+        QVariantMap row = service_info(svc);
         const QJsonObject q = store.queue(svc.value(QLatin1String("id")).toString());
-        row.insert(QStringLiteral("waitingCount"), q.value(QLatin1String("waitingCount")).toInt());
-        const QJsonValue est = q.value(QLatin1String("estimatedWaitSec"));
-        row.insert(QStringLiteral("estimatedWaitMin"), est.isDouble() ? qMax(1, int(est.toDouble() / 60.0 + 0.5)) : -1);
+        row.insert(QStringLiteral("waiting_count"), q.value(QLatin1String("waiting_count")).toInt());
+        const QJsonValue est = q.value(QLatin1String("estimated_wait_sec"));
+        row.insert(QStringLiteral("estimated_wait_min"), est.isDouble() ? qMax(1, int(est.toDouble() / 60.0 + 0.5)) : -1);
         rows.append(row);
     }
     return rows;

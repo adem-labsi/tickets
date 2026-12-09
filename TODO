@@ -42,7 +42,8 @@ TODO:
 [] TV display (tv-display/, specs/001-tv-display)
     [x] Calls, announcements, ads, settings, offline, remote commands
     [x] Tests: unit (QtTest); the integration test against the mock left with the mock
-    [] Read snake_case keys from the Go API (/live, settings, texts) and rebuild the integration test on it
+    [x] Read snake_case keys from the Go API (/live, settings, texts); code in snake_case
+    [] Rebuild the integration test on the Go API
     [] Final voice recordings (ar/fr/en)
     [] Check on the real hardware (HDMI sound, video ads, 7-day soak)
 
@@ -52,8 +53,9 @@ TODO:
         client profile)
     [x] Tests: Vitest unit + Playwright e2e per story, role matrix
     [x] Offline build check, bundle budget, nginx snippet, ISO build and install
-    [] Against the Go API: snake_case JSON, integer ids, two roles; the e2e specs
-        still use the removed mock's seed data
+    [x] snake_case JSON and code (CLAUDE.md naming rule)
+    [] Against the Go API: integer ids, two roles; the e2e specs still use the
+        removed mock's seed data
     [x] nginx site that proxies the API and includes the admin snippet (backend)
     [] Manual checks on the real hardware (see admin/README.md)
 

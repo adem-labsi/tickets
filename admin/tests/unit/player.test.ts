@@ -1,15 +1,15 @@
 // Sample player: clips in order, missing ones skipped, stop, failure, object URLs freed.
 import { describe, expect, it } from 'vitest';
-import { playClips, type AudioLike } from '../../src/lib/voice/player';
+import { play_clips, type audio_like } from '../../src/lib/voice/player';
 
-class FakeAudio implements AudioLike {
+class fake_audio implements audio_like {
   src = '';
   played: string[] = [];
   paused = 0;
   fail = false;
   auto = true;
-  onended: AudioLike['onended'] = null;
-  onerror: AudioLike['onerror'] = null;
+  onended: audio_like['onended'] = null;
+  onerror: audio_like['onerror'] = null;
   play() {
     this.played.push(this.src);
     if (this.fail) return Promise.reject(new Error('NotAllowedError'));
@@ -22,7 +22,7 @@ class FakeAudio implements AudioLike {
 }
 
 function setup() {
-  const audio = new FakeAudio();
+  const audio = new fake_audio();
   const live = new Set<string>();
   let n = 0;
   const urls = {
@@ -37,11 +37,11 @@ function setup() {
   return { audio, live, urls, files };
 }
 
-describe('playClips', () => {
+describe('play_clips', () => {
   it('plays in order, reuses the URL of a repeated clip, skips missing files, frees URLs', async () => {
     const { audio, live, urls, files } = setup();
     const seen: number[] = [];
-    const r = await playClips(files, ['a.wav', 'x.wav', 'b.wav', 'a.wav'], { createAudio: () => audio, urls, onclip: (i) => seen.push(i) }).done;
+    const r = await play_clips(files, ['a.wav', 'x.wav', 'b.wav', 'a.wav'], { create_audio: () => audio, urls, onclip: (i) => seen.push(i) }).done;
     expect(r).toBe('done');
     expect(audio.played).toEqual(['blob:0', 'blob:1', 'blob:0']);
     expect(seen).toEqual([0, 2, 3]);
@@ -51,7 +51,7 @@ describe('playClips', () => {
   it('stop ends at once', async () => {
     const { audio, live, urls, files } = setup();
     audio.auto = false;
-    const p = playClips(files, ['a.wav', 'b.wav'], { createAudio: () => audio, urls });
+    const p = play_clips(files, ['a.wav', 'b.wav'], { create_audio: () => audio, urls });
     p.stop();
     expect(await p.done).toBe('stopped');
     expect(audio.played).toEqual(['blob:0']);
@@ -62,11 +62,11 @@ describe('playClips', () => {
   it('a clip that cannot play fails the sample', async () => {
     const { audio, urls, files } = setup();
     audio.fail = true;
-    expect(await playClips(files, ['a.wav', 'b.wav'], { createAudio: () => audio, urls }).done).toBe('failed');
+    expect(await play_clips(files, ['a.wav', 'b.wav'], { create_audio: () => audio, urls }).done).toBe('failed');
   });
 
   it('nothing to play is done at once', async () => {
     const { audio, urls, files } = setup();
-    expect(await playClips(files, [], { createAudio: () => audio, urls }).done).toBe('done');
+    expect(await play_clips(files, [], { create_audio: () => audio, urls }).done).toBe('done');
   });
 });

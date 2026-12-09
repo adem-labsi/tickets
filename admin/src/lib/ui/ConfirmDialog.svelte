@@ -4,32 +4,32 @@
   import Button from './Button.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
-  interface Props {
+  interface props {
     open: boolean;
     title: string;
     message: string;
     /** What the action touches, shown as a list (names are isolated with <bdi>). */
     affected?: string[];
-    confirmLabel?: string;
+    confirm_label?: string;
     danger?: boolean;
     irreversible?: boolean;
     /** May throw: the error text is shown and the dialog stays open. */
     onconfirm: () => unknown | Promise<unknown>;
     oncancel?: () => void;
-    describeError?: (e: unknown) => string;
+    describe_error?: (e: unknown) => string;
   }
   let {
     open = $bindable(),
     title,
     message,
     affected = [],
-    confirmLabel,
+    confirm_label,
     danger = false,
     irreversible = false,
     onconfirm,
     oncancel,
-    describeError = () => t('error.generic'),
-  }: Props = $props();
+    describe_error = () => t('error.generic'),
+  }: props = $props();
 
   let busy = $state(false);
   let error = $state('');
@@ -45,7 +45,7 @@
       await onconfirm();
       open = false;
     } catch (e) {
-      error = describeError(e);
+      error = describe_error(e);
     } finally {
       busy = false;
     }
@@ -63,7 +63,7 @@
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#snippet footer()}
     <Button onclick={() => (open = false)} disabled={busy}>{t('common.cancel')}</Button>
-    <Button variant={danger ? 'danger' : 'primary'} {busy} onclick={confirm}>{confirmLabel ?? t('common.confirm')}</Button>
+    <Button variant={danger ? 'danger' : 'primary'} {busy} onclick={confirm}>{confirm_label ?? t('common.confirm')}</Button>
   {/snippet}
 </Dialog>
 
