@@ -4,16 +4,16 @@
 #include <QVariantMap>
 #include <functional>
 
-class Commands
+class commands
 {
 public:
-    struct Handlers {
-        std::function<void()> identify, reload, restartApp, clearCache;
+    struct handlers {
+        std::function<void()> identify, reload, restart_app, clear_cache;
     };
-    explicit Commands(Handlers h) : m_h(std::move(h)) {}
+    explicit commands(handlers h) : m_h(std::move(h)) {}
     // Returns false for an unknown command.
     bool run(const QString &command, const QVariantMap &args);
 
 private:
-    Handlers m_h;
+    handlers m_h;
 };

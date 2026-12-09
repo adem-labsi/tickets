@@ -1,7 +1,7 @@
 import QtQuick
 import "Strings.js" as S
 
-// Scrolling band with display.tickerText, in the screen languages.
+// Scrolling band with display.ticker_text, in the screen languages.
 // Hidden when every text is empty.
 Rectangle {
     id: root
@@ -9,7 +9,7 @@ Rectangle {
     property color accent: "#F2A900"
     property color primary: "#0B3D91"
     readonly property var s: tv.settings
-    readonly property var texts: s["display.tickerText"] || ({})
+    readonly property var texts: s["display.ticker_text"] || ({})
     readonly property var languages: s["display.languages"] && s["display.languages"].length ? s["display.languages"] : ["ar", "fr"]
     readonly property bool eastern: s["display.digits"] === "eastern"
     readonly property string message: {
@@ -21,7 +21,7 @@ Rectangle {
         }
         return parts.join("     •     ");
     }
-    readonly property bool hasText: message.length > 0
+    readonly property bool has_text: message.length > 0
 
     color: accent
     clip: true
@@ -36,7 +36,7 @@ Rectangle {
 
         NumberAnimation on x {
             id: scroll
-            running: root.hasText && root.visible && label.implicitWidth > 0
+            running: root.has_text && root.visible && label.implicitWidth > 0
             from: root.width
             to: -label.implicitWidth
             duration: Math.max(8000, (root.width + label.implicitWidth) / 0.12) // ~120 px/s

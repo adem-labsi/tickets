@@ -1,4 +1,4 @@
-// AdCache: download, sha256 check, resume with Range, cleanup (spec US3, research R8).
+// ad_cache: download, sha256 check, resume with Range, cleanup (spec US3, research R8).
 #include <QCryptographicHash>
 #include <QDir>
 #include <QSignalSpy>
@@ -13,7 +13,7 @@
 //   ok      serves the body (honours Range)
 //   cut     first request: sends half the body, then closes; later: ok
 //   corrupt serves other bytes than the published hash
-class FileServer : public QTcpServer
+class file_server : public QTcpServer
 {
     Q_OBJECT
 public:
@@ -21,18 +21,18 @@ public:
     QString mode = QStringLiteral("ok");
     QList<QByteArray> ranges; // Range header of each request ("" if none)
 
-    FileServer()
+    file_server()
     {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = nextPendingConnection()) {
-                connect(s, &QTcpSocket::readyRead, this, [this, s] { onRequest(s); });
+                connect(s, &QTcpSocket::readyRead, this, [this, s] { on_request(s); });
                 connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
             }
         });
     }
 
 private:
-    void onRequest(QTcpSocket *s)
+    void on_request(QTcpSocket *s)
     {
         QByteArray &buf = pending[s];
         buf += s->readAll();
@@ -75,19 +75,19 @@ private:
     QHash<QTcpSocket *, QByteArray> pending;
 };
 
-class TestAdCache : public QObject
+class test_ad_cache : public QObject
 {
     Q_OBJECT
     QByteArray body;
     QString hash;
 
-    std::unique_ptr<AdCache> make(const QString &dir, FileServer &srv)
+    std::unique_ptr<ad_cache> make(const QString &dir, file_server &srv)
     {
         const quint16 port = srv.serverPort();
-        auto c = std::make_unique<AdCache>(dir, [port](const QString &rel) {
+        auto c = std::make_unique<ad_cache>(dir, [port](const QString &rel) {
             return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(port)).resolved(QUrl(rel));
         });
-        c->setRetryDelays(50, 200);
+        c->set_retry_delays(50, 200);
         return c;
     }
 
@@ -99,18 +99,18 @@ private slots:
         hash = QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
     }
 
-    void downloadsAndVerifies()
+    void downloads_and_verifies()
     {
         QTemporaryDir dir;
-        FileServer srv;
+        file_server srv;
         srv.body = body;
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
-        QSignalSpy ready(c.get(), &AdCache::ready);
+        QSignalSpy ready(c.get(), &ad_cache::ready);
         c->want({ { hash, QStringLiteral("/ads/a/file") } });
         QVERIFY(ready.wait(5000));
         QVERIFY(c->has(hash));
-        QFile f(c->pathFor(hash));
+        QFile f(c->path_for(hash));
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), body);
         // Already verified: never downloaded again.
@@ -119,15 +119,15 @@ private slots:
         QCOMPARE(srv.ranges.size(), 1);
     }
 
-    void mismatchDiscarded()
+    void mismatch_discarded()
     {
         QTemporaryDir dir;
-        FileServer srv;
+        file_server srv;
         srv.body = body;
         srv.mode = QStringLiteral("corrupt");
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
-        QSignalSpy ready(c.get(), &AdCache::ready);
+        QSignalSpy ready(c.get(), &ad_cache::ready);
         c->want({ { hash, QStringLiteral("/f") } });
         QTRY_VERIFY_WITH_TIMEOUT(srv.ranges.size() >= 2, 5000); // retried
         QCOMPARE(ready.size(), 0);
@@ -137,33 +137,33 @@ private slots:
         QVERIFY(c->has(hash));
     }
 
-    void resumesWithRange()
+    void resumes_with_range()
     {
         QTemporaryDir dir;
-        FileServer srv;
+        file_server srv;
         srv.body = body;
         srv.mode = QStringLiteral("cut");
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
-        QSignalSpy ready(c.get(), &AdCache::ready);
+        QSignalSpy ready(c.get(), &ad_cache::ready);
         c->want({ { hash, QStringLiteral("/f") } });
         QVERIFY(ready.wait(5000));
         QCOMPARE(srv.ranges.size(), 2);
         QVERIFY(srv.ranges.at(0).isEmpty());
         QVERIFY2(srv.ranges.at(1).startsWith("bytes="), srv.ranges.at(1).constData());
         QVERIFY(srv.ranges.at(1).mid(6).chopped(1).toLongLong() > 0); // "bytes=N-"
-        QFile f(c->pathFor(hash));
+        QFile f(c->path_for(hash));
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), body);
     }
 
-    void rejectsBadHashNames()
+    void rejects_bad_hash_names()
     {
-        QVERIFY(AdCache::isValidSha(hash));
-        QVERIFY(!AdCache::isValidSha(QStringLiteral("../../etc/passwd")));
-        QVERIFY(!AdCache::isValidSha(hash.toUpper()));
+        QVERIFY(ad_cache::is_valid_sha(hash));
+        QVERIFY(!ad_cache::is_valid_sha(QStringLiteral("../../etc/passwd")));
+        QVERIFY(!ad_cache::is_valid_sha(hash.toUpper()));
         QTemporaryDir dir;
-        FileServer srv;
+        file_server srv;
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
         c->want({ { QStringLiteral("../evil"), QStringLiteral("/f") } });
@@ -171,10 +171,10 @@ private slots:
         QVERIFY(srv.ranges.isEmpty());
     }
 
-    void retainAndClear()
+    void retain_and_clear()
     {
         QTemporaryDir dir;
-        FileServer srv;
+        file_server srv;
         srv.body = body;
         QVERIFY(srv.listen(QHostAddress::LocalHost));
         auto c = make(dir.path(), srv);
@@ -182,7 +182,7 @@ private slots:
         QFile stale(QDir(dir.path()).filePath(other));
         QVERIFY(stale.open(QIODevice::WriteOnly));
         stale.close();
-        QSignalSpy ready(c.get(), &AdCache::ready);
+        QSignalSpy ready(c.get(), &ad_cache::ready);
         c->want({ { hash, QStringLiteral("/f") } });
         QVERIFY(ready.wait(5000));
         c->retain({ hash });
@@ -197,5 +197,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestAdCache)
+QTEST_GUILESS_MAIN(test_ad_cache)
 #include "tst_adcache.moc"

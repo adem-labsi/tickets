@@ -27,7 +27,7 @@ branch server ──GET /events?monitor=<key> (SSE)──▶ bq-tv ──▶ cal
 - **Offline.** Keeps the last state (also across restarts), shows a red "offline" dot,
   and reconnects after 1 s, 2 s, 4 s … at most 30 s. 45 s without a byte on the stream
   (the server sends a keep-alive every 25 s) counts as a lost connection. The clock comes
-  from `serverTime` in `/live`, corrected by half the round trip.
+  from `server_time` in `/live`, corrected by half the round trip.
 - **Settings.** All `display.*` and `announcement.*` settings apply live, including
   per-TV overrides set in the dashboard.
 - **Remote commands** from the dashboard, delivered once in `/live`: `identify`, `reload`,
@@ -36,11 +36,11 @@ branch server ──GET /events?monitor=<key> (SSE)──▶ bq-tv ──▶ cal
 ## Configuration
 
 `/etc/bank-queue/tv.conf`, see the comments in [tv.conf](tv.conf) and
-[config.md](../specs/001-tv-display/contracts/config.md). Usually only `branchId`
+[config.md](../specs/001-tv-display/contracts/config.md). Usually only `branch_id`
 is needed, and only when the server hosts several branches.
 
 The display key is `<machine-id>-<output>`, with the output name from `BQ_OUTPUT`
-(set by the screen manager). The first key is saved in `dataDir/display-key`, so the
+(set by the screen manager). The first key is saved in `data_dir/display-key`, so the
 TV keeps its identity even when it starts with the screen unplugged.
 
 ## Build
@@ -92,7 +92,7 @@ dashboard or with `POST /counters/{id}/call-next`):
 tv-display/build/bq-tv --server http://localhost:8080 --key dev-display-hall --config tv.conf
 ```
 
-Put `voiceDir=` in that `tv.conf` to point at your placeholder voice pack. Diagnostic
+Put `voice_dir=` in that `tv.conf` to point at your placeholder voice pack. Diagnostic
 variables: `BQ_AUDIO=null` (no sound card), `BQ_MIN_HOLD_MS` (minimum highlight per
 call), `BQ_SCREENSHOT=file.png` with `BQ_SCREENSHOT_DELAY_MS` and `BQ_QUIT_AFTER_SCREENSHOT=1`.
 Logs use the categories `bq.tv.*` (in the journal under Cage:

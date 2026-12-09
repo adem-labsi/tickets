@@ -5,30 +5,30 @@
 #include <QString>
 #include <QUrl>
 
-struct Config
+struct config_t
 {
-    QUrl serverUrl;        // e.g. http://127.0.0.1
-    QString branchId;      // empty: the server hosts one branch
-    QString deviceName;    // X-Device-Name on registration
-    QString displayKey;
-    QString cacheDir;
-    QString dataDir;
-    QString voiceDir;
+    QUrl server_url;        // e.g. http://127.0.0.1
+    QString branch_id;      // empty: the server hosts one branch
+    QString device_name;    // X-Device-Name on registration
+    QString display_key;
+    QString cache_dir;
+    QString data_dir;
+    QString voice_dir;
 
-    struct Overrides {
+    struct overrides_t {
         QString server, branch, key;
     };
 
     // Reads the INI file (missing file = defaults), then applies overrides and
-    // the environment (BQ_OUTPUT). machineIdFile is a parameter for the tests.
-    static Config load(const QString &path, const Overrides &cli,
+    // the environment (BQ_OUTPUT). machine_id_file is a parameter for the tests.
+    static config_t load(const QString &path, const overrides_t &cli,
                        const QProcessEnvironment &env = QProcessEnvironment::systemEnvironment(),
-                       const QString &machineIdFile = QStringLiteral("/etc/machine-id"));
+                       const QString &machine_id_file = QStringLiteral("/etc/machine-id"));
 
-    // GET /events?monitor=<displayKey>: the table names, and this display online while open.
-    QUrl eventsUrl() const;
-    // GET /live?client=display&branchId=…&displayKey=…: what the TV shows.
-    QUrl liveUrl() const;
+    // GET /events?monitor=<display_key>: the table names, and this display online while open.
+    QUrl events_url() const;
+    // GET /live?client=display&branch_id=…&display_key=…: what the TV shows.
+    QUrl live_url() const;
     // Resolves a server-relative URL such as /ads/x/file.
     QUrl resolve(const QString &relative) const;
 };

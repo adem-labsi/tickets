@@ -2,48 +2,48 @@
 
 #include "log.h"
 
-TimedClipPlayer::TimedClipPlayer(int clipMs, QObject *parent) : ClipPlayer(parent), m_clipMs(clipMs)
+timed_clip_player::timed_clip_player(int clip_ms, QObject *parent) : clip_player(parent), m_clip_ms(clip_ms)
 {
     m_timer.setSingleShot(true);
-    connect(&m_timer, &QTimer::timeout, this, &ClipPlayer::finished);
+    connect(&m_timer, &QTimer::timeout, this, &clip_player::finished);
 }
 
-void TimedClipPlayer::play(const QStringList &files, int)
+void timed_clip_player::play(const QStringList &files, int)
 {
-    m_timer.start(int(files.size()) * m_clipMs);
+    m_timer.start(int(files.size()) * m_clip_ms);
 }
 
-Announcer::Announcer(ClipPlayer *player, const VoicePack *pack, ServerNow serverNowMs, QObject *parent)
-    : QObject(parent), m_player(player), m_pack(pack), m_serverNow(std::move(serverNowMs))
+announcer::announcer(clip_player *player, const voice_pack_t *pack, server_now_t server_now_ms, QObject *parent)
+    : QObject(parent), m_player(player), m_pack(pack), m_server_now(std::move(server_now_ms))
 {
     m_hold.setSingleShot(true);
-    connect(&m_hold, &QTimer::timeout, this, &Announcer::maybeFinish);
+    connect(&m_hold, &QTimer::timeout, this, &announcer::maybe_finish);
     // A clip that never ends (broken file, audio device gone) must not block the queue.
     m_watchdog.setSingleShot(true);
     m_watchdog.setInterval(60000);
     connect(&m_watchdog, &QTimer::timeout, this, [this] {
-        qCWarning(lcVoice) << "announcement did not finish in time, skipping";
+        qCWarning(lc_voice) << "announcement did not finish in time, skipping";
         m_player->stop();
         m_playing = false;
-        maybeFinish();
+        maybe_finish();
     });
-    connect(m_player, &ClipPlayer::finished, this, [this] {
+    connect(m_player, &clip_player::finished, this, [this] {
         if (!m_playing)
             return;
         m_playing = false;
         m_watchdog.stop();
-        maybeFinish();
+        maybe_finish();
     });
 }
 
-void Announcer::enqueue(const Call &call)
+void announcer::enqueue(const call_t &call)
 {
     m_queue.enqueue(call);
     if (!m_active)
-        startNext();
+        start_next();
 }
 
-void Announcer::clear()
+void announcer::clear()
 {
     m_queue.clear();
     m_player->stop();
@@ -51,25 +51,25 @@ void Announcer::clear()
     m_watchdog.stop();
     m_playing = false;
     m_current = {};
-    setActive(false);
+    set_active(false);
 }
 
-void Announcer::startNext()
+void announcer::start_next()
 {
     while (!m_queue.isEmpty()) {
-        const Call c = m_queue.dequeue();
-        const qint64 age = c.calledAt.isValid() ? m_serverNow() - c.calledAt.toMSecsSinceEpoch() : 0;
-        if (age > m_staleMs) {
-            qCInfo(lcVoice).noquote() << QStringLiteral("announce skipped %1 (stale)").arg(c.number);
+        const call_t c = m_queue.dequeue();
+        const qint64 age = c.called_at.isValid() ? m_server_now() - c.called_at.toMSecsSinceEpoch() : 0;
+        if (age > m_stale_ms) {
+            qCInfo(lc_voice).noquote() << QStringLiteral("announce skipped %1 (stale)").arg(c.number);
             emit skipped(c);
             continue;
         }
         m_current = c;
-        setActive(true);
-        qCInfo(lcVoice).noquote() << QStringLiteral("announce start %1 counter %2").arg(c.number).arg(c.counterNumber);
+        set_active(true);
+        qCInfo(lc_voice).noquote() << QStringLiteral("announce start %1 counter %2").arg(c.number).arg(c.counter_number);
         emit started(c);
-        const QStringList files = m_pack ? m_pack->sequenceFor(c.number, c.counterNumber, m_settings) : QStringList();
-        m_hold.start(m_minHoldMs);
+        const QStringList files = m_pack ? m_pack->sequence_for(c.number, c.counter_number, m_settings) : QStringList();
+        m_hold.start(m_min_hold_ms);
         m_playing = !files.isEmpty();
         if (m_playing) {
             m_watchdog.start();
@@ -77,19 +77,19 @@ void Announcer::startNext()
         }
         return;
     }
-    setActive(false);
+    set_active(false);
 }
 
-void Announcer::maybeFinish()
+void announcer::maybe_finish()
 {
     if (!m_active || m_playing || m_hold.isActive())
         return;
-    qCInfo(lcVoice).noquote() << QStringLiteral("announce end %1").arg(m_current.number);
+    qCInfo(lc_voice).noquote() << QStringLiteral("announce end %1").arg(m_current.number);
     emit finished(m_current);
-    startNext();
+    start_next();
 }
 
-void Announcer::setActive(bool a)
+void announcer::set_active(bool a)
 {
     if (m_active == a)
         return;

@@ -9,11 +9,11 @@
 #include "announcer.h"
 
 // Plays nothing; the test decides when a sequence ends. Records overlaps.
-class FakePlayer : public ClipPlayer
+class fake_player : public clip_player
 {
     Q_OBJECT
 public:
-    using ClipPlayer::ClipPlayer;
+    using clip_player::clip_player;
     void play(const QStringList &files, int) override
     {
         if (playing)
@@ -33,30 +33,30 @@ public:
     QList<QStringList> played;
 };
 
-static Call call(const QString &number, qint64 calledAtMs, bool recall = false)
+static call_t call(const QString &number, qint64 called_at_ms, bool recall = false)
 {
-    Call c;
+    call_t c;
     c.number = number;
-    c.counterNumber = 1;
-    c.calledAt = QDateTime::fromMSecsSinceEpoch(calledAtMs);
+    c.counter_number = 1;
+    c.called_at = QDateTime::fromMSecsSinceEpoch(called_at_ms);
     c.recall = recall;
     return c;
 }
 
-class TestAnnouncer : public QObject
+class test_announcer : public QObject
 {
     Q_OBJECT
     QTemporaryDir tmp;
-    VoicePack pack;
+    voice_pack_t pack;
     qint64 now = 1'000'000'000'000;
 
-    std::unique_ptr<Announcer> make(FakePlayer &p)
+    std::unique_ptr<announcer> make(fake_player &p)
     {
-        auto a = std::make_unique<Announcer>(&p, &pack, [this] { return now; });
-        VoiceSettings s;
+        auto a = std::make_unique<announcer>(&p, &pack, [this] { return now; });
+        voice_settings s;
         s.mode = QStringLiteral("chime"); // one clip per call is enough here
-        a->setVoiceSettings(s);
-        a->setMinHoldMs(0);
+        a->set_voice_settings(s);
+        a->set_min_hold_ms(0);
         return a;
     }
 
@@ -69,16 +69,16 @@ private slots:
         pack.load(tmp.path());
     }
 
-    void fifoWithoutOverlap()
+    void fifo_without_overlap()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        QSignalSpy started(a.get(), &Announcer::started);
-        QSignalSpy finished(a.get(), &Announcer::finished);
+        QSignalSpy started(a.get(), &announcer::started);
+        QSignalSpy finished(a.get(), &announcer::finished);
         for (const char *n : { "A1", "B2", "A3", "C4", "D5" })
             a->enqueue(call(QLatin1String(n), now));
         QCOMPARE(started.size(), 1);       // only one at a time
-        QVERIFY(a->isActive());
+        QVERIFY(a->is_active());
         QCOMPARE(a->current().number, QStringLiteral("A1"));
         QCOMPARE(a->pending(), 4);
         for (int i = 0; i < 5; ++i) {
@@ -87,18 +87,18 @@ private slots:
         }
         QStringList order;
         for (const auto &args : started)
-            order << args.first().value<Call>().number;
+            order << args.first().value<call_t>().number;
         QCOMPARE(order, (QStringList{ "A1", "B2", "A3", "C4", "D5" }));
         QCOMPARE(p.overlaps, 0);
-        QVERIFY(!a->isActive());
+        QVERIFY(!a->is_active());
     }
 
-    void staleCallsAreNotSpoken()
+    void stale_calls_are_not_spoken()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        QSignalSpy started(a.get(), &Announcer::started);
-        QSignalSpy skipped(a.get(), &Announcer::skipped);
+        QSignalSpy started(a.get(), &announcer::started);
+        QSignalSpy skipped(a.get(), &announcer::skipped);
         a->enqueue(call(QStringLiteral("A1"), now - 121'000));
         a->enqueue(call(QStringLiteral("A2"), now - 119'000));
         QCOMPARE(skipped.size(), 1);
@@ -106,11 +106,11 @@ private slots:
         QCOMPARE(a->current().number, QStringLiteral("A2"));
     }
 
-    void recallOfQueuedTicketPlaysTwice()
+    void recall_of_queued_ticket_plays_twice()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        QSignalSpy started(a.get(), &Announcer::started);
+        QSignalSpy started(a.get(), &announcer::started);
         a->enqueue(call(QStringLiteral("A1"), now));
         a->enqueue(call(QStringLiteral("B1"), now));
         a->enqueue(call(QStringLiteral("A1"), now, true));
@@ -118,15 +118,15 @@ private slots:
         QTRY_COMPARE(started.size(), 2);
         p.end();
         QTRY_COMPARE(started.size(), 3);
-        QVERIFY(started.last().first().value<Call>().recall);
+        QVERIFY(started.last().first().value<call_t>().recall);
     }
 
-    void minimumHold()
+    void minimum_hold()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        a->setMinHoldMs(300);
-        QSignalSpy finished(a.get(), &Announcer::finished);
+        a->set_min_hold_ms(300);
+        QSignalSpy finished(a.get(), &announcer::finished);
         QElapsedTimer t;
         t.start();
         a->enqueue(call(QStringLiteral("A1"), now));
@@ -136,15 +136,15 @@ private slots:
         QVERIFY(t.elapsed() >= 280);
     }
 
-    void modeNoneStillHighlights()
+    void mode_none_still_highlights()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        VoiceSettings s;
+        voice_settings s;
         s.mode = QStringLiteral("none");
-        a->setVoiceSettings(s);
-        QSignalSpy started(a.get(), &Announcer::started);
-        QSignalSpy finished(a.get(), &Announcer::finished);
+        a->set_voice_settings(s);
+        QSignalSpy started(a.get(), &announcer::started);
+        QSignalSpy finished(a.get(), &announcer::finished);
         a->enqueue(call(QStringLiteral("A1"), now));
         a->enqueue(call(QStringLiteral("A2"), now));
         QCOMPARE(started.size(), 1);
@@ -152,12 +152,12 @@ private slots:
         QTRY_COMPARE(finished.size(), 2);
     }
 
-    void watchdogUnblocksQueue()
+    void watchdog_unblocks_queue()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
-        a->setWatchdogMs(100);
-        QSignalSpy finished(a.get(), &Announcer::finished);
+        a->set_watchdog_ms(100);
+        QSignalSpy finished(a.get(), &announcer::finished);
         a->enqueue(call(QStringLiteral("A1"), now));
         a->enqueue(call(QStringLiteral("A2"), now));
         // The player never ends A1.
@@ -165,18 +165,18 @@ private slots:
         QCOMPARE(a->current().number, QStringLiteral("A2"));
     }
 
-    void clearEmptiesQueue()
+    void clear_empties_queue()
     {
-        FakePlayer p;
+        fake_player p;
         auto a = make(p);
         a->enqueue(call(QStringLiteral("A1"), now));
         a->enqueue(call(QStringLiteral("A2"), now));
         a->clear();
-        QVERIFY(!a->isActive());
+        QVERIFY(!a->is_active());
         QCOMPARE(a->pending(), 0);
         QVERIFY(!p.playing);
     }
 };
 
-QTEST_GUILESS_MAIN(TestAnnouncer)
+QTEST_GUILESS_MAIN(test_announcer)
 #include "tst_announcer.moc"

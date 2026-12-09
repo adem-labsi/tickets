@@ -11,45 +11,45 @@
 // Starts the kiosk and TV apps as Wayland clients of our compositor socket,
 // restarts them when they exit (with backoff), and tells QML which app a new
 // window belongs to.
-class Supervisor : public QObject
+class supervisor_t : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString socketName READ socketName CONSTANT)
-    Q_PROPERTY(bool showLabels READ showLabels CONSTANT)
+    Q_PROPERTY(QString socket_name READ socket_name CONSTANT)
+    Q_PROPERTY(bool show_labels READ show_labels CONSTANT)
 
 public:
-    struct App {
+    struct app_t {
         QString role;
         QStringList command;
-        QString appId;
+        QString app_id;
         QProcess *process = nullptr;
         QElapsedTimer uptime;
         int failures = 0;
     };
 
-    Supervisor(QString socketName, bool showLabels, QObject *parent = nullptr);
-    ~Supervisor() override;
+    supervisor_t(QString socket_name, bool show_labels, QObject *parent = nullptr);
+    ~supervisor_t() override;
 
-    void addApp(const QString &role, const QString &commandLine, const QString &appId);
+    void add_app(const QString &role, const QString &command_line, const QString &app_id);
     // Output name for a role (e.g. "HDMI-A-1"), passed to the app as BQ_OUTPUT.
-    void setOutputResolver(std::function<QString(const QString &role)> f) { m_outputFor = std::move(f); }
-    void startAll();
-    void stopAll();
+    void set_output_resolver(std::function<QString(const QString &role)> f) { m_output_for = std::move(f); }
+    void start_all();
+    void stop_all();
 
-    QString socketName() const { return m_socket; }
-    bool showLabels() const { return m_showLabels; }
+    QString socket_name() const { return m_socket; }
+    bool show_labels() const { return m_show_labels; }
 
     // "kiosk", "tv" or "" (unknown client: not shown)
-    Q_INVOKABLE QString roleForClient(qint64 pid, const QString &appId) const;
-    Q_INVOKABLE bool isConfigured(const QString &role) const;
+    Q_INVOKABLE QString role_for_client(qint64 pid, const QString &app_id) const;
+    Q_INVOKABLE bool is_configured(const QString &role) const;
 
 private:
-    void start(App &app);
-    void scheduleRestart(App &app);
+    void start(app_t &app);
+    void schedule_restart(app_t &app);
 
     QString m_socket;
-    bool m_showLabels;
-    QHash<QString, App> m_apps;
+    bool m_show_labels;
+    QHash<QString, app_t> m_apps;
     bool m_stopping = false;
-    std::function<QString(const QString &role)> m_outputFor;
+    std::function<QString(const QString &role)> m_output_for;
 };

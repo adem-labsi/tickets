@@ -8,18 +8,18 @@ var labels = {
     minutes:     { ar: "د", fr: "min", en: "min" },
     offline:     { ar: "غير متصل", fr: "Hors ligne", en: "Offline" },
     connecting:  { ar: "جارٍ الاتصال بالخادم…", fr: "Connexion au serveur…", en: "Connecting to the server…" },
-    noBranch:    { ar: "لم يتم تحديد الوكالة", fr: "Agence non configurée", en: "Branch not configured" },
-    recentCalls: { ar: "آخر النداءات", fr: "Derniers appels", en: "Recent calls" },
-    nowServing:  { ar: "النداء الحالي", fr: "Appel en cours", en: "Now calling" }
+    no_branch:    { ar: "لم يتم تحديد الوكالة", fr: "Agence non configurée", en: "Branch not configured" },
+    recent_calls: { ar: "آخر النداءات", fr: "Derniers appels", en: "Recent calls" },
+    now_serving:  { ar: "النداء الحالي", fr: "Appel en cours", en: "Now calling" }
 };
 
-var easternMap = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+var eastern_map = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
 // Eastern Arabic digits, used only inside Arabic text (never for ticket numbers).
 function digits(text, lang, eastern) {
     if (!eastern || lang !== "ar" || text === undefined || text === null)
         return text;
-    return String(text).replace(/[0-9]/g, function (d) { return easternMap[+d]; });
+    return String(text).replace(/[0-9]/g, function (d) { return eastern_map[+d]; });
 }
 
 // Text of an i18n map for one language, falling back to fr, en, then any.
@@ -31,6 +31,6 @@ function pick(map, lang) {
     return map[lang] || map.fr || map.en || map.ar || "";
 }
 
-function isRtl(lang) {
+function is_rtl(lang) {
     return lang === "ar";
 }

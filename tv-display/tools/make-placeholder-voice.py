@@ -84,7 +84,7 @@ def main():
             "number": {str(n): clip(f"n{n}.wav", str(n), 700 + n % 100 * 5) for n in NUMBERS},
         }
         pack = {"lang": lang, "placeholder": True, "clips": clips,
-                "numbers": {"useJoiner": JOINER[lang], "hundredsFirst": True}}
+                "numbers": {"use_joiner": JOINER[lang], "hundreds_first": True}}
         with open(os.path.join(d, "pack.json"), "w", encoding="utf-8") as f:
             json.dump(pack, f, ensure_ascii=False, indent=1)
     print(f"placeholder voice pack in {out} ({'espeak-ng' if use_tts else 'tones'})")
