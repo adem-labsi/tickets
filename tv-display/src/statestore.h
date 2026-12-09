@@ -11,62 +11,63 @@
 #include <QVariantMap>
 
 #include "call.h"
+#include "json_id.h"
 
-class StateStore : public QObject
+class state_store : public QObject
 {
     Q_OBJECT
 public:
-    static constexpr int MaxRecentCalls = 20;
+    static constexpr int max_recent_calls = 20;
 
-    explicit StateStore(QObject *parent = nullptr);
+    explicit state_store(QObject *parent = nullptr);
 
     // A /live answer. announce: emit called() for the calls not in the previous answer
     // (false for the first read after connecting: those calls are not news).
-    void applyLive(const QJsonObject &live, bool announce = true);
+    void apply_live(const QJsonObject &live, bool announce = true);
 
-    bool hasState() const { return m_hasState; }
+    bool has_state() const { return m_has_state; }
     QJsonObject branch() const { return m_branch; }
     QJsonObject display() const { return m_display; }
-    QString displayId() const { return m_display.value(QLatin1String("id")).toString(); }
+    QString display_id() const { return id_text(m_display, QLatin1String("id")); }
     QJsonValue playlist() const { return m_playlist; }
-    QList<Call> recentCalls() const { return m_recentCalls; }
+    QList<call_t> recent_calls() const { return m_recent_calls; }
     // Active services in display order.
     QList<QJsonObject> services() const;
     QJsonObject service(const QString &id) const { return m_services.value(id); }
-    QJsonObject queue(const QString &serviceId) const { return m_queues.value(serviceId); }
+    QJsonObject queue(const QString &service_id) const { return m_queues.value(service_id); }
     // Effective settings: defaults < branch values from the server < this display's overrides.
     QVariantMap settings() const { return m_settings; }
     QVariant setting(const QString &key) const { return m_settings.value(key); }
 
     // Persistence (data-model.md: Persisted state).
-    QJsonObject toJson() const;
-    bool fromJson(const QJsonObject &o); // restores state without emitting called()
+    QJsonObject to_json() const;
+    bool from_json(const QJsonObject &o); // restores state without emitting called()
 
 signals:
-    void liveApplied();
-    void called(const Call &call);   // only for new calls, never for what was already shown
+    void live_applied();
+    void called(const call_t &call);   // only for new calls, never for what was already shown
     void callsChanged();
     void queuesChanged();
     void settingsChanged();
     void branchChanged();
-    void dayClosed();
+    void day_closed();
     void playlistChanged(const QJsonValue &playlist); // object or null
-    void displayCommand(const QString &command, const QVariantMap &args);
+    void display_command(const QString &command, const QVariantMap &args);
     void changed(); // anything worth saving
 
 private:
-    void applyState(const QJsonObject &data, bool live);
-    void recomputeSettings();
+    void apply_state(const QJsonObject &data, bool live);
+    void recompute_settings();
 
-    bool m_hasState = false;
+    bool m_has_state = false;
     QJsonObject m_branch;
     QJsonObject m_display;
     QJsonValue m_playlist;
-    QJsonArray m_servicesRaw;
+    QJsonArray m_services_raw;
     QHash<QString, QJsonObject> m_services;
     QHash<QString, QJsonObject> m_counters;
     QHash<QString, QJsonObject> m_queues;
-    QList<Call> m_recentCalls;
-    QJsonObject m_branchSettings;
+    QList<call_t> m_recent_calls;
+    QJsonObject m_branch_settings;
     QVariantMap m_settings;
 };

@@ -1,25 +1,25 @@
 <script lang="ts">
   // Settings (US4): the groups of settings.json, each with the settings it holds.
   import { base } from '$app/paths';
-  import type { SettingDefinition } from '$lib/api/types';
+  import type { setting_definition } from '$lib/api/types';
   import { session } from '$lib/auth/session.svelte';
   import { localized, t } from '$lib/i18n/index.svelte';
-  import { shownDefinitions } from '$lib/settings/dependsOn';
-  import { loadSchema } from '$lib/settings/form.svelte';
-  import { groupsOf, groupTitle } from '$lib/settings/groups';
-  import { describeError } from '$lib/setup/text';
+  import { shown_definitions } from '$lib/settings/depends_on';
+  import { load_schema } from '$lib/settings/form.svelte';
+  import { groups_of, group_title } from '$lib/settings/groups';
+  import { describe_error } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
 
-  let defs = $state<SettingDefinition[]>([]);
+  let defs = $state<setting_definition[]>([]);
   let loaded = $state(false);
-  let loadError = $state('');
+  let load_error = $state('');
 
   async function load() {
     try {
-      defs = shownDefinitions(await loadSchema());
-      loadError = '';
+      defs = shown_definitions(await load_schema());
+      load_error = '';
     } catch (e) {
-      loadError = describeError(e);
+      load_error = describe_error(e);
     }
     loaded = true;
   }
@@ -27,22 +27,22 @@
     void load();
   });
 
-  const groups = $derived(groupsOf(defs));
-  const query = $derived(session.selectedBranchId ? `?branch=${encodeURIComponent(session.selectedBranchId)}` : '');
+  const groups = $derived(groups_of(defs));
+  const query = $derived(session.selected_branch_id ? `?branch=${encodeURIComponent(session.selected_branch_id)}` : '');
 </script>
 
 <h1>{t('nav.settings')}</h1>
 <p class="muted">{t('settings.intro')}</p>
 
-{#if loadError}
-  <p class="alert-error" role="alert">{loadError} <Button onclick={load}>{t('common.retry')}</Button></p>
+{#if load_error}
+  <p class="alert-error" role="alert">{load_error} <Button onclick={load}>{t('common.retry')}</Button></p>
 {:else if !loaded}
   <p class="muted">{t('common.loading')}</p>
 {:else}
   <ul class="groups">
     {#each groups as g (g.id)}
       <li class="card" data-group={g.id}>
-        <a href="{base}/settings/{encodeURIComponent(g.id)}{query}"><strong>{groupTitle(g.id)}</strong></a>
+        <a href="{base}/settings/{encodeURIComponent(g.id)}{query}"><strong>{group_title(g.id)}</strong></a>
         <p class="muted">{g.definitions.map((d) => localized(d.label)).join(' · ')}</p>
       </li>
     {/each}

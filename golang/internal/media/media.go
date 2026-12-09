@@ -1,6 +1,5 @@
-// Package media stores the ads' videos and the branding assets in
-// MEDIA_DIR. Go writes and deletes them; nginx serves the directory under
-// MEDIA_URL.
+// Package media stores the ad files and the branding assets in MEDIA_DIR
+// and serves them (Range, ETag = sha256).
 package media
 
 import (
@@ -13,80 +12,53 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg" // image.DecodeConfig
+	_ "image/png"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
-	"ticket/internal/db"
 	"ticket/internal/serializers"
 	"ticket/internal/shared"
 )
 
-// Dir holds the media files.
+// Dir holds the files.
 var Dir = shared.Env("MEDIA_DIR", "/var/lib/tickets/media")
 
-// Max_upload_bytes caps one upload request (MAX_UPLOAD_MB, default 1024).
-var Max_upload_bytes = func() int64 {
-	mb, err := strconv.ParseInt(shared.Env("MAX_UPLOAD_MB", "1024"), 10, 64)
-	if err != nil || mb < 1 {
-		log.Fatal("MAX_UPLOAD_MB must be a positive integer")
-	}
-	return mb << 20
-}()
+// Upload limits (contract): ads 500 MB, assets 20 MB.
+const (
+	Max_ad_bytes    = 500 << 20
+	Max_asset_bytes = 20 << 20
+)
 
-// Setup makes sure the media directory exists and fills size, hash and
-// duration of ads uploaded before they were stored.
+// Err_unsupported is a file whose type the kind doesn't accept (415).
+type Err_unsupported struct{ Message string }
+
+func (e *Err_unsupported) Error() string { return e.Message }
+
+// Setup makes sure the media directory exists.
 func Setup() {
 	if err := os.MkdirAll(Dir, 0o755); err != nil {
 		log.Fatal("media dir: ", err)
 	}
-	ads, err := db.Ad.Without_info()
-	if err != nil {
-		log.Fatal("media: ", err)
-	}
-	for _, a := range ads {
-		info, err := file_info(filepath.Join(Dir, a.File_name))
-		if err != nil {
-			log.Printf("media: ad %d (%s): %v", a.ID, a.File_name, err)
-			continue
-		}
-		if err := db.Ad.Set_info(a.ID, info); err != nil {
-			log.Fatal("media: ", err)
-		}
-	}
-}
-
-func file_info(path string) (db.File_info, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return db.File_info{}, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return db.File_info{}, err
-	}
-	m, err := read_mp4(path)
-	if err != nil {
-		return db.File_info{}, err
-	}
-	return db.File_info{Mime_type: "video/mp4", Size_bytes: n, Sha256: hex.EncodeToString(h.Sum(nil)),
-		Duration_sec: m.duration_sec, Width: m.width, Height: m.height}, nil
 }
 
 // Upload is a file being received. It lives under a temporary name until
 // Keep; Discard removes it if it wasn't kept.
 type Upload struct {
-	File_name  string // final name: random hex + extension, so caches never serve a stale file
-	Mime_type  string
-	Size_bytes int64
-	Sha256     string
-	tmp_path   string
+	File_name    string // random hex + extension, never reused
+	Mime_type    string
+	Size_bytes   int64
+	Sha256       string
+	Duration_sec *int // videos
+	Width        int  // videos and images
+	Height       int
+	tmp_path     string
 }
 
 // save streams r to a temp file in Dir, hashing it on the way.
@@ -112,32 +84,71 @@ func save(r io.Reader, ext, mime_type string) (*Upload, error) {
 	return u, nil
 }
 
-// Save_mp4 receives an ad video. name is the client's file name; it must end
-// in .mp4, start with an "ftyp" box and have a readable duration.
-// Validation errors are serializers issues on "file".
-func Save_mp4(name string, r io.Reader) (*Upload, db.File_info, error) {
-	if !strings.EqualFold(filepath.Ext(name), ".mp4") {
-		return nil, db.File_info{}, serializers.Field_error("file", "invalid_format", "only .mp4 files are allowed")
-	}
-	br := bufio.NewReader(r)
-	head, _ := br.Peek(12)
-	if len(head) < 12 || !bytes.Equal(head[4:8], []byte("ftyp")) {
-		return nil, db.File_info{}, serializers.Field_error("file", "invalid_format", "not a valid mp4")
-	}
-	u, err := save(br, ".mp4", "video/mp4")
-	if err != nil {
-		return nil, db.File_info{}, err
-	}
-	m, err := read_mp4(u.tmp_path)
-	if err != nil {
-		u.Discard()
-		return nil, db.File_info{}, serializers.Field_error("file", "invalid_format", "not a valid mp4: "+err.Error())
-	}
-	return u, db.File_info{Mime_type: u.Mime_type, Size_bytes: u.Size_bytes, Sha256: u.Sha256,
-		Duration_sec: m.duration_sec, Width: m.width, Height: m.height}, nil
+var extensions = map[string]string{
+	"image/png": ".png", "image/svg+xml": ".svg", "image/jpeg": ".jpg", "video/mp4": ".mp4",
+	"font/ttf": ".ttf", "font/otf": ".otf", "application/zip": ".zip",
 }
 
-// asset_types are the file types each asset kind accepts.
+// sniff returns the file type from its first bytes, or "".
+func sniff(head []byte) string {
+	switch {
+	case bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}):
+		return "image/jpeg"
+	case len(head) >= 12 && bytes.Equal(head[4:8], []byte("ftyp")):
+		return "video/mp4"
+	case bytes.HasPrefix(head, []byte{0, 1, 0, 0}), bytes.HasPrefix(head, []byte("true")):
+		return "font/ttf"
+	case bytes.HasPrefix(head, []byte("OTTO")):
+		return "font/otf"
+	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
+		return "application/zip"
+	case bytes.Contains(bytes.ToLower(head), []byte("<svg")):
+		return "image/svg+xml"
+	}
+	return ""
+}
+
+// Save_ad receives an ad: an mp4 video (duration and size read from it), or
+// a PNG or JPEG image (size read from it). The type comes from the
+// content. Another type gives *Err_unsupported.
+func Save_ad(r io.Reader) (*Upload, error) {
+	br := bufio.NewReaderSize(r, 1024)
+	head, _ := br.Peek(1024)
+	mime_type := sniff(head)
+	if !slices.Contains([]string{"video/mp4", "image/png", "image/jpeg"}, mime_type) {
+		return nil, &Err_unsupported{"ads must be video/mp4, image/png or image/jpeg"}
+	}
+	u, err := save(br, extensions[mime_type], mime_type)
+	if err != nil {
+		return nil, err
+	}
+	if mime_type == "video/mp4" {
+		m, err := read_mp4(u.tmp_path)
+		if err != nil {
+			u.Discard()
+			return nil, &Err_unsupported{"not a readable mp4: " + err.Error()}
+		}
+		u.Duration_sec, u.Width, u.Height = &m.duration_sec, m.width, m.height
+		return u, nil
+	}
+	f, err := os.Open(u.tmp_path)
+	if err != nil {
+		u.Discard()
+		return nil, err
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		u.Discard()
+		return nil, &Err_unsupported{"not a readable image: " + err.Error()}
+	}
+	u.Width, u.Height = cfg.Width, cfg.Height
+	return u, nil
+}
+
+// asset_types are the file types each asset kind accepts (contract AssetKind).
 var asset_types = map[string][]string{
 	"logo":       {"image/png", "image/svg+xml"},
 	"logoMono":   {"image/png", "image/svg+xml"},
@@ -151,47 +162,26 @@ var asset_types = map[string][]string{
 // Asset_kinds are the asset kinds.
 var Asset_kinds = []string{"logo", "logoMono", "ticketLogo", "icon", "background", "font", "voicePack"}
 
-var extensions = map[string]string{
-	"image/png": ".png", "image/svg+xml": ".svg", "image/jpeg": ".jpg",
-	"font/ttf": ".ttf", "font/otf": ".otf", "application/zip": ".zip",
-}
+// Look_kinds are the kinds only the bank's look uses: superadmin only.
+var Look_kinds = []string{"logo", "logoMono", "background", "font", "ticketLogo"}
 
-// sniff returns the file type from its first bytes, or "".
-func sniff(head []byte) string {
-	switch {
-	case bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")):
-		return "image/png"
-	case bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}):
-		return "image/jpeg"
-	case bytes.HasPrefix(head, []byte{0, 1, 0, 0}), bytes.HasPrefix(head, []byte("true")):
-		return "font/ttf"
-	case bytes.HasPrefix(head, []byte("OTTO")):
-		return "font/otf"
-	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
-		return "application/zip"
-	case bytes.Contains(bytes.ToLower(head), []byte("<svg")):
-		return "image/svg+xml"
-	}
-	return ""
-}
-
-// Save_asset receives a branding file of the given kind. The type is read
-// from the content, not the name. A voice pack must hold pack.json whose
-// "lang" is language.
+// Save_asset receives a branding file of the given kind. The type comes
+// from the content; one the kind doesn't accept gives *Err_unsupported. A
+// voice pack must hold pack.json whose "lang" is language and every clip it
+// lists (validation errors).
 func Save_asset(kind, language string, r io.Reader) (*Upload, error) {
 	br := bufio.NewReaderSize(r, 1024)
 	head, _ := br.Peek(1024)
 	mime_type := sniff(head)
 	if !slices.Contains(asset_types[kind], mime_type) {
-		return nil, serializers.Field_error("file", "asset_kind",
-			fmt.Sprintf("a %s must be %s", kind, strings.Join(asset_types[kind], " or ")))
+		return nil, &Err_unsupported{fmt.Sprintf("a %s must be %s", kind, strings.Join(asset_types[kind], " or "))}
 	}
 	u, err := save(br, extensions[mime_type], mime_type)
 	if err != nil {
 		return nil, err
 	}
 	if kind == "voicePack" {
-		if err := check_voice_pack(u.tmp_path, language); err != nil {
+		if err := Check_voice_pack(u.tmp_path, language); err != nil {
 			u.Discard()
 			return nil, err
 		}
@@ -199,64 +189,67 @@ func Save_asset(kind, language string, r io.Reader) (*Upload, error) {
 	return u, nil
 }
 
-// check_voice_pack checks the zip holds pack.json for language and every
-// clip pack.json lists.
-func check_voice_pack(path, language string) error {
+// Check_voice_pack checks the zip holds pack.json for language and every
+// clip pack.json lists (one voice_clip_missing issue per missing clip).
+func Check_voice_pack(path, language string) error {
 	z, err := zip.OpenReader(path)
 	if err != nil {
 		return serializers.Field_error("file", "voice_pack_invalid", "not a readable zip")
 	}
 	defer z.Close()
-	files := map[string]*zip.File{}
+	files := map[string]bool{}
+	var pack_file *zip.File
 	for _, f := range z.File {
-		files[f.Name] = f
+		files[f.Name] = true
+		if f.Name == "pack.json" {
+			pack_file = f
+		}
 	}
-	pf, ok := files["pack.json"]
-	if !ok {
+	if pack_file == nil {
 		return serializers.Field_error("file", "voice_pack_invalid", "pack.json missing at the root")
 	}
-	rc, err := pf.Open()
+	rc, err := pack_file.Open()
 	if err != nil {
 		return serializers.Field_error("file", "voice_pack_invalid", "pack.json unreadable")
 	}
 	defer rc.Close()
 	var pack struct {
-		Lang  string         `json:"lang"`
-		Clips map[string]any `json:"clips"`
+		Lang  string          `json:"lang"`
+		Clips json.RawMessage `json:"clips"`
 	}
 	if err := json.NewDecoder(io.LimitReader(rc, 1<<20)).Decode(&pack); err != nil {
 		return serializers.Field_error("file", "voice_pack_invalid", "pack.json: "+err.Error())
 	}
 	if pack.Lang != language {
-		return serializers.Field_error("language", "voice_pack_language",
-			fmt.Sprintf("pack.json speaks %q, not %q", pack.Lang, language))
+		return &serializers.Validation_error{Issues: []serializers.Issue{{Path: "language", Code: "voice_pack_language",
+			Message: fmt.Sprintf("pack.json speaks %q, not %q", pack.Lang, language), Params: map[string]any{"expected": language}}}}
 	}
+	// Every audio file name in "clips", in the order pack.json lists them.
 	var missing []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
-			if strings.HasSuffix(x, ".wav") || strings.HasSuffix(x, ".ogg") || strings.HasSuffix(x, ".mp3") || strings.HasSuffix(x, ".opus") {
-				if _, ok := files[x]; !ok {
-					missing = append(missing, x)
-				}
+	if len(pack.Clips) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(pack.Clips))
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
 			}
-		case map[string]any:
-			for _, e := range x {
-				walk(e)
-			}
-		case []any:
-			for _, e := range x {
-				walk(e)
+			x, ok := tok.(string)
+			ext := strings.ToLower(filepath.Ext(x))
+			if ok && slices.Contains([]string{".wav", ".ogg", ".mp3", ".opus", ".flac"}, ext) && !files[x] &&
+				!slices.Contains(missing, x) {
+				missing = append(missing, x)
 			}
 		}
 	}
-	walk(pack.Clips)
-	if len(missing) > 0 {
-		slices.Sort(missing)
-		return serializers.Field_error(missing[0], "voice_clip_missing", "clips missing from the zip: "+strings.Join(missing, ", "))
+	if len(missing) == 0 {
+		return nil
 	}
-	return nil
+	issues := make([]serializers.Issue, len(missing))
+	for i, m := range missing {
+		issues[i] = serializers.Issue{Path: m, Code: "voice_clip_missing", Message: "clip listed in pack.json but not in the zip",
+			Params: map[string]any{"clip": m}}
+	}
+	return &serializers.Validation_error{Issues: issues}
 }
 
 // Keep moves the upload to its final name.
@@ -281,4 +274,41 @@ func Remove(file_name string) {
 	if err := os.Remove(filepath.Join(Dir, file_name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Println("remove media file:", err)
 	}
+}
+
+// Path returns where a kept file is.
+func Path(file_name string) string { return filepath.Join(Dir, file_name) }
+
+// Serve sends a kept file with Range support and an ETag (its sha256), so
+// devices download it once and resume a broken download. It reports false
+// when the file is missing.
+func Serve(w http.ResponseWriter, req *http.Request, file_name, mime_type, sha256 string) bool {
+	f, err := os.Open(Path(file_name))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	w.Header().Set("Content-Type", mime_type)
+	w.Header().Set("ETag", `"`+sha256+`"`)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeContent(w, req, "", st.ModTime(), f)
+	return true
+}
+
+// Copy_in stores a file read from r (client profile import) and returns its
+// upload, kept.
+func Copy_in(r io.Reader, mime_type string) (*Upload, error) {
+	u, err := save(r, extensions[mime_type], mime_type)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.Keep(); err != nil {
+		u.Discard()
+		return nil, err
+	}
+	return u, nil
 }

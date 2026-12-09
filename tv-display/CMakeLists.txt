@@ -23,6 +23,7 @@ qt_add_library(bqtv_core STATIC
     src/serverclock.h src/serverclock.cpp
     src/connection.h src/connection.cpp
     src/call.h
+    src/json_id.h
     src/settingsdefaults.h src/settingsdefaults.cpp
     src/statestore.h src/statestore.cpp
     src/models.h src/models.cpp

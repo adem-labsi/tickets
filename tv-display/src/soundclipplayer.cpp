@@ -6,7 +6,7 @@
 
 #include "log.h"
 
-QSoundEffect *SoundClipPlayer::effect(const QString &file)
+QSoundEffect *sound_clip_player::effect(const QString &file)
 {
     QSoundEffect *&e = m_effects[file];
     if (!e) {
@@ -16,22 +16,22 @@ QSoundEffect *SoundClipPlayer::effect(const QString &file)
     return e;
 }
 
-void SoundClipPlayer::preload(const QStringList &files)
+void sound_clip_player::preload(const QStringList &files)
 {
     for (const QString &f : files)
         effect(f);
 }
 
-void SoundClipPlayer::play(const QStringList &files, int volumePercent)
+void sound_clip_player::play(const QStringList &files, int volume_percent)
 {
     stop();
     m_files = files;
     // Perceived loudness is logarithmic: convert the 0–100 setting.
-    m_volume = QAudio::convertVolume(volumePercent / 100.0, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
-    playIndex(0);
+    m_volume = QAudio::convertVolume(volume_percent / 100.0, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
+    play_index(0);
 }
 
-void SoundClipPlayer::stop()
+void sound_clip_player::stop()
 {
     ++m_run;
     if (m_playing) {
@@ -42,7 +42,7 @@ void SoundClipPlayer::stop()
     m_index = -1;
 }
 
-void SoundClipPlayer::playIndex(int i)
+void sound_clip_player::play_index(int i)
 {
     if (m_playing) {
         m_playing->disconnect(this);
@@ -59,7 +59,7 @@ void SoundClipPlayer::playIndex(int i)
     const quint64 run = m_run;
     auto next = [this, i, run] {
         if (run == m_run)
-            playIndex(i + 1);
+            play_index(i + 1);
     };
     auto go = [this, e, next] {
         connect(e, &QSoundEffect::playingChanged, this, [e, next] {
@@ -74,7 +74,7 @@ void SoundClipPlayer::playIndex(int i)
         go();
         break;
     case QSoundEffect::Error:
-        qCWarning(lcVoice).noquote() << "cannot play" << m_files.at(i);
+        qCWarning(lc_voice).noquote() << "cannot play" << m_files.at(i);
         QMetaObject::invokeMethod(this, next, Qt::QueuedConnection);
         break;
     default: // still loading

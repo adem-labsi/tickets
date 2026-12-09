@@ -4,7 +4,7 @@
   "description": "Registry of runtime settings. The backend seeds/validates values from it; the dashboard renders its settings forms from it (GET /settings/schema returns this list). Adding an option = adding an entry here + implementing it in the backend.",
   "settings": [
     {
-      "key": "missedCall.policy",
+      "key": "missed_call.policy",
       "type": "enum",
       "default": "grace",
       "scopes": [
@@ -17,7 +17,7 @@
         "dashboard",
         "counter"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Ticket appelé absent",
         "en": "Missed call policy",
@@ -72,7 +72,7 @@
       ]
     },
     {
-      "key": "missedCall.autoRecallCount",
+      "key": "missed_call.auto_recall_count",
       "type": "integer",
       "default": 2,
       "min": 1,
@@ -87,21 +87,21 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Nombre de rappels automatiques",
         "en": "Number of automatic recalls",
         "ar": "عدد مرات إعادة النداء التلقائي"
       },
-      "dependsOn": {
-        "key": "missedCall.policy",
+      "depends_on": {
+        "key": "missed_call.policy",
         "values": [
           "autoRecall"
         ]
       }
     },
     {
-      "key": "missedCall.autoRecallIntervalSec",
+      "key": "missed_call.auto_recall_interval_sec",
       "type": "integer",
       "default": 30,
       "min": 10,
@@ -116,21 +116,21 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Intervalle entre rappels",
         "en": "Interval between recalls",
         "ar": "المدة بين النداءات"
       },
-      "dependsOn": {
-        "key": "missedCall.policy",
+      "depends_on": {
+        "key": "missed_call.policy",
         "values": [
           "autoRecall"
         ]
       }
     },
     {
-      "key": "missedCall.graceMinutes",
+      "key": "missed_call.grace_minutes",
       "type": "integer",
       "default": 15,
       "min": 1,
@@ -146,7 +146,7 @@
         "dashboard",
         "counter"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Délai de grâce",
         "en": "Grace period",
@@ -157,15 +157,15 @@
         "en": "During this period an agent can re-call the ticket if the customer comes back.",
         "ar": "خلال هذه المدة يمكن للموظف إعادة نداء التذكرة إذا عاد الزبون."
       },
-      "dependsOn": {
-        "key": "missedCall.policy",
+      "depends_on": {
+        "key": "missed_call.policy",
         "values": [
           "grace"
         ]
       }
     },
     {
-      "key": "missedCall.reinsertAfter",
+      "key": "missed_call.reinsert_after",
       "type": "integer",
       "default": 3,
       "min": 0,
@@ -180,21 +180,21 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Réinsérer après N tickets",
         "en": "Reinsert after N tickets",
         "ar": "إعادة الإدراج بعد N تذاكر"
       },
-      "dependsOn": {
-        "key": "missedCall.policy",
+      "depends_on": {
+        "key": "missed_call.policy",
         "values": [
           "reinsert"
         ]
       }
     },
     {
-      "key": "missedCall.maxRequeues",
+      "key": "missed_call.max_requeues",
       "type": "integer",
       "default": 2,
       "min": 1,
@@ -209,7 +209,7 @@
         "server",
         "dashboard"
       ],
-      "group": "missedCall",
+      "group": "missed_call",
       "label": {
         "fr": "Remises en file maximum",
         "en": "Maximum requeues",
@@ -220,8 +220,8 @@
         "en": "After this the ticket is cancelled.",
         "ar": "بعدها تُلغى التذكرة."
       },
-      "dependsOn": {
-        "key": "missedCall.policy",
+      "depends_on": {
+        "key": "missed_call.policy",
         "values": [
           "reinsert",
           "moveToEnd"
@@ -229,7 +229,7 @@
       }
     },
     {
-      "key": "numbering.startNumber",
+      "key": "numbering.start_number",
       "type": "integer",
       "default": 1,
       "min": 0,
@@ -277,7 +277,7 @@
       }
     },
     {
-      "key": "numbering.dailyReset",
+      "key": "numbering.daily_reset",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -296,7 +296,7 @@
       }
     },
     {
-      "key": "numbering.maxPerDay",
+      "key": "numbering.max_per_day",
       "type": "integer",
       "default": 0,
       "min": 0,
@@ -366,7 +366,7 @@
       ]
     },
     {
-      "key": "priority.ratioNormalPerPriority",
+      "key": "priority.ratio_normal_per_priority",
       "type": "integer",
       "default": 3,
       "min": 1,
@@ -386,7 +386,7 @@
         "en": "Normal tickets between priority ones",
         "ar": "عدد التذاكر العادية بين تذكرتي أولوية"
       },
-      "dependsOn": {
+      "depends_on": {
         "key": "priority.mode",
         "values": [
           "ratio"
@@ -449,7 +449,7 @@
           }
         }
       ],
-      "dependsOn": {
+      "depends_on": {
         "key": "transfer.enabled",
         "values": [
           true
@@ -548,7 +548,7 @@
           }
         }
       ],
-      "dependsOn": {
+      "depends_on": {
         "key": "announcement.mode",
         "values": [
           "voice"
@@ -576,7 +576,7 @@
         "en": "Repeat count",
         "ar": "عدد مرات التكرار"
       },
-      "dependsOn": {
+      "depends_on": {
         "key": "announcement.mode",
         "values": [
           "voice"
@@ -584,7 +584,7 @@
       }
     },
     {
-      "key": "announcement.speakCounter",
+      "key": "announcement.speak_counter",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -606,7 +606,7 @@
         "en": "\"Ticket A045, counter 3\" instead of \"Ticket A045\".",
         "ar": "«التذكرة A045، الشباك 3» بدلًا من «التذكرة A045»."
       },
-      "dependsOn": {
+      "depends_on": {
         "key": "announcement.mode",
         "values": [
           "voice"
@@ -636,7 +636,7 @@
       }
     },
     {
-      "key": "announcement.duckAdsPercent",
+      "key": "announcement.duck_ads_percent",
       "type": "integer",
       "default": 20,
       "min": 0,
@@ -658,7 +658,7 @@
       }
     },
     {
-      "key": "announcement.voicePack.ar",
+      "key": "announcement.voice_pack.ar",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -679,13 +679,13 @@
         "en": "Empty = voice shipped with the app.",
         "ar": "فارغ = الصوت المرفق بالتطبيق."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "voicePack"
       ],
-      "assetLanguage": "ar"
+      "asset_language": "ar"
     },
     {
-      "key": "announcement.voicePack.fr",
+      "key": "announcement.voice_pack.fr",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -706,13 +706,13 @@
         "en": "Empty = voice shipped with the app.",
         "ar": "فارغ = الصوت المرفق بالتطبيق."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "voicePack"
       ],
-      "assetLanguage": "fr"
+      "asset_language": "fr"
     },
     {
-      "key": "announcement.voicePack.en",
+      "key": "announcement.voice_pack.en",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -733,10 +733,10 @@
         "en": "Empty = voice shipped with the app.",
         "ar": "فارغ = الصوت المرفق بالتطبيق."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "voicePack"
       ],
-      "assetLanguage": "en"
+      "asset_language": "en"
     },
     {
       "key": "display.layout",
@@ -805,7 +805,7 @@
       ]
     },
     {
-      "key": "display.adRatioPercent",
+      "key": "display.ad_ratio_percent",
       "type": "integer",
       "default": 60,
       "min": 0,
@@ -825,7 +825,7 @@
         "en": "Screen share for ads",
         "ar": "حصة الإعلانات من الشاشة"
       },
-      "dependsOn": {
+      "depends_on": {
         "key": "display.layout",
         "values": [
           "adsLeft",
@@ -835,7 +835,7 @@
       }
     },
     {
-      "key": "display.recentCallsMode",
+      "key": "display.recent_calls_mode",
       "type": "enum",
       "default": "perService",
       "scopes": [
@@ -872,7 +872,7 @@
       ]
     },
     {
-      "key": "display.recentCallsCount",
+      "key": "display.recent_calls_count",
       "type": "integer",
       "default": 5,
       "min": 1,
@@ -892,15 +892,15 @@
         "en": "Number of recent calls",
         "ar": "عدد النداءات الأخيرة"
       },
-      "dependsOn": {
-        "key": "display.recentCallsMode",
+      "depends_on": {
+        "key": "display.recent_calls_mode",
         "values": [
           "global"
         ]
       }
     },
     {
-      "key": "display.showWaitingCount",
+      "key": "display.show_waiting_count",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -919,7 +919,7 @@
       }
     },
     {
-      "key": "display.showEstimatedWait",
+      "key": "display.show_estimated_wait",
       "type": "boolean",
       "default": false,
       "scopes": [
@@ -986,7 +986,7 @@
       ]
     },
     {
-      "key": "display.languageMode",
+      "key": "display.language_mode",
       "type": "enum",
       "default": "sideBySide",
       "scopes": [
@@ -1023,7 +1023,7 @@
       ]
     },
     {
-      "key": "display.alternateIntervalSec",
+      "key": "display.alternate_interval_sec",
       "type": "integer",
       "default": 8,
       "min": 3,
@@ -1043,8 +1043,8 @@
         "en": "Alternation interval",
         "ar": "مدة التناوب"
       },
-      "dependsOn": {
-        "key": "display.languageMode",
+      "depends_on": {
+        "key": "display.language_mode",
         "values": [
           "alternate"
         ]
@@ -1088,7 +1088,7 @@
       ]
     },
     {
-      "key": "display.callHighlightSec",
+      "key": "display.call_highlight_sec",
       "type": "integer",
       "default": 8,
       "min": 3,
@@ -1110,7 +1110,7 @@
       }
     },
     {
-      "key": "display.showClock",
+      "key": "display.show_clock",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -1129,7 +1129,7 @@
       }
     },
     {
-      "key": "display.tickerText",
+      "key": "display.ticker_text",
       "type": "i18nText",
       "default": {
         "fr": "",
@@ -1152,7 +1152,7 @@
       }
     },
     {
-      "key": "display.primaryColor",
+      "key": "display.primary_color",
       "type": "color",
       "default": "#0B3D91",
       "scopes": [
@@ -1169,10 +1169,10 @@
         "en": "Primary color",
         "ar": "اللون الرئيسي"
       },
-      "replacedBy": "theme.primary"
+      "replaced_by": "theme.primary"
     },
     {
-      "key": "display.accentColor",
+      "key": "display.accent_color",
       "type": "color",
       "default": "#F2A900",
       "scopes": [
@@ -1189,7 +1189,7 @@
         "en": "Accent color",
         "ar": "لون التمييز"
       },
-      "replacedBy": "theme.accent"
+      "replaced_by": "theme.accent"
     },
     {
       "key": "ticket.languages",
@@ -1231,7 +1231,7 @@
       ]
     },
     {
-      "key": "ticket.showPosition",
+      "key": "ticket.show_position",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -1250,7 +1250,7 @@
       }
     },
     {
-      "key": "ticket.showEstimatedWait",
+      "key": "ticket.show_estimated_wait",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -1269,7 +1269,7 @@
       }
     },
     {
-      "key": "ticket.headerText",
+      "key": "ticket.header_text",
       "type": "i18nText",
       "default": {
         "fr": "Bienvenue",
@@ -1291,7 +1291,7 @@
       }
     },
     {
-      "key": "ticket.footerText",
+      "key": "ticket.footer_text",
       "type": "i18nText",
       "default": {
         "fr": "Merci de votre patience",
@@ -1324,7 +1324,7 @@
         "kiosk"
       ],
       "group": "ticket",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo imprimé",
         "en": "Printed logo",
@@ -1335,12 +1335,12 @@
         "en": "PNG printed in black. Empty = no logo.",
         "ar": "صورة PNG تُطبع بالأسود. فارغ = بدون شعار."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "ticketLogo"
       ]
     },
     {
-      "key": "ticket.paperWidthMm",
+      "key": "ticket.paper_width_mm",
       "type": "enum",
       "default": "80",
       "scopes": [
@@ -1493,7 +1493,7 @@
       ]
     },
     {
-      "key": "ticket.qrContent",
+      "key": "ticket.qr_content",
       "type": "string",
       "default": "{ticketId}",
       "scopes": [
@@ -1624,7 +1624,7 @@
       }
     },
     {
-      "key": "hours.lastTicketMinutesBeforeClose",
+      "key": "hours.last_ticket_minutes_before_close",
       "type": "integer",
       "default": 0,
       "min": 0,
@@ -1645,7 +1645,7 @@
         "en": "Stop issuing tickets before closing",
         "ar": "إيقاف التذاكر قبل الإغلاق"
       },
-      "dependsOn": {
+      "depends_on": {
         "key": "hours.enforce",
         "values": [
           true
@@ -1653,7 +1653,7 @@
       }
     },
     {
-      "key": "dayClose.autoCloseTime",
+      "key": "day_close.auto_close_time",
       "type": "time",
       "default": "17:00",
       "scopes": [
@@ -1664,7 +1664,7 @@
         "server",
         "dashboard"
       ],
-      "group": "dayClose",
+      "group": "day_close",
       "label": {
         "fr": "Heure de clôture automatique",
         "en": "Automatic closing time",
@@ -1672,7 +1672,7 @@
       }
     },
     {
-      "key": "dayClose.unservedAction",
+      "key": "day_close.unserved_action",
       "type": "enum",
       "default": "cancel",
       "scopes": [
@@ -1683,7 +1683,7 @@
         "server",
         "dashboard"
       ],
-      "group": "dayClose",
+      "group": "day_close",
       "label": {
         "fr": "Tickets non servis à la clôture",
         "en": "Unserved tickets at closing",
@@ -1709,7 +1709,7 @@
       ]
     },
     {
-      "key": "ui.defaultLanguage",
+      "key": "ui.default_language",
       "type": "enum",
       "default": "fr",
       "scopes": [
@@ -1746,7 +1746,7 @@
       ]
     },
     {
-      "key": "retention.ticketsDays",
+      "key": "retention.tickets_days",
       "type": "integer",
       "default": 730,
       "min": 0,
@@ -1767,7 +1767,7 @@
       }
     },
     {
-      "key": "retention.auditDays",
+      "key": "retention.audit_days",
       "type": "integer",
       "default": 0,
       "min": 0,
@@ -1805,7 +1805,7 @@
         "counter"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Nom de la banque",
         "en": "Bank name",
@@ -1831,7 +1831,7 @@
         "counter"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo",
         "en": "Logo",
@@ -1842,12 +1842,12 @@
         "en": "Colour logo, for light backgrounds.",
         "ar": "الشعار الملون، للخلفيات الفاتحة."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "logo"
       ]
     },
     {
-      "key": "brand.logoMono",
+      "key": "brand.logo_mono",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -1860,7 +1860,7 @@
         "counter"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Logo monochrome",
         "en": "Single-colour logo",
@@ -1871,7 +1871,7 @@
         "en": "Light version of the logo, for dark backgrounds (TV screen). Empty = the colour logo.",
         "ar": "نسخة فاتحة من الشعار للخلفيات الداكنة (شاشة التلفاز). فارغ = الشعار الملون."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "logoMono"
       ]
     },
@@ -1889,7 +1889,7 @@
         "kiosk"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Image de fond",
         "en": "Background image",
@@ -1900,12 +1900,12 @@
         "en": "Empty = plain background colour.",
         "ar": "فارغ = لون خلفية موحد."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "background"
       ]
     },
     {
-      "key": "brand.fontLatin",
+      "key": "brand.font_latin",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -1918,7 +1918,7 @@
         "counter"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Police (français, anglais)",
         "en": "Font (French, English)",
@@ -1929,12 +1929,12 @@
         "en": "Empty = system font.",
         "ar": "فارغ = خط النظام."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "font"
       ]
     },
     {
-      "key": "brand.fontArabic",
+      "key": "brand.font_arabic",
       "type": "asset",
       "default": null,
       "scopes": [
@@ -1947,7 +1947,7 @@
         "counter"
       ],
       "group": "brand",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Police (arabe)",
         "en": "Font (Arabic)",
@@ -1958,7 +1958,7 @@
         "en": "Must contain Arabic glyphs. Empty = system font.",
         "ar": "يجب أن يحتوي على الحروف العربية. فارغ = خط النظام."
       },
-      "assetKinds": [
+      "asset_kinds": [
         "font"
       ]
     },
@@ -1977,7 +1977,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Couleur principale",
         "en": "Primary colour",
@@ -1999,7 +1999,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Couleur d'accent",
         "en": "Accent colour",
@@ -2026,7 +2026,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Fond",
         "en": "Background",
@@ -2048,7 +2048,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Surface (panneaux, cartes)",
         "en": "Surface (panels, cards)",
@@ -2070,7 +2070,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur le fond",
         "en": "Text on background",
@@ -2078,7 +2078,7 @@
       }
     },
     {
-      "key": "theme.textOnPrimary",
+      "key": "theme.text_on_primary",
       "type": "color",
       "default": "#FFFFFF",
       "scopes": [
@@ -2092,7 +2092,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur la couleur principale",
         "en": "Text on primary",
@@ -2100,7 +2100,7 @@
       }
     },
     {
-      "key": "theme.textOnAccent",
+      "key": "theme.text_on_accent",
       "type": "color",
       "default": "#1A1A1A",
       "scopes": [
@@ -2114,7 +2114,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Texte sur la couleur d'accent",
         "en": "Text on accent",
@@ -2136,7 +2136,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Succès",
         "en": "Success",
@@ -2158,7 +2158,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Avertissement",
         "en": "Warning",
@@ -2180,7 +2180,7 @@
         "counter"
       ],
       "group": "theme",
-      "editRole": "superadmin",
+      "edit_role": "superadmin",
       "label": {
         "fr": "Erreur, hors ligne",
         "en": "Error, offline",
@@ -2286,7 +2286,7 @@
       ]
     },
     {
-      "key": "kiosk.defaultLanguage",
+      "key": "kiosk.default_language",
       "type": "enum",
       "default": "fr",
       "scopes": [
@@ -2331,7 +2331,7 @@
       ]
     },
     {
-      "key": "kiosk.welcomeText",
+      "key": "kiosk.welcome_text",
       "type": "i18nText",
       "default": {
         "fr": "Bienvenue",
@@ -2354,7 +2354,7 @@
       }
     },
     {
-      "key": "kiosk.idleTimeoutSec",
+      "key": "kiosk.idle_timeout_sec",
       "type": "integer",
       "default": 30,
       "scopes": [
@@ -2376,7 +2376,7 @@
       "unit": "sec"
     },
     {
-      "key": "kiosk.idleScreen",
+      "key": "kiosk.idle_screen",
       "type": "enum",
       "default": "logo",
       "scopes": [
@@ -2421,7 +2421,7 @@
       ]
     },
     {
-      "key": "kiosk.showWaitingCount",
+      "key": "kiosk.show_waiting_count",
       "type": "boolean",
       "default": true,
       "scopes": [
@@ -2440,7 +2440,7 @@
       }
     },
     {
-      "key": "kiosk.showEstimatedWait",
+      "key": "kiosk.show_estimated_wait",
       "type": "boolean",
       "default": false,
       "scopes": [

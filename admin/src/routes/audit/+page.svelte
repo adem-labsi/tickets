@@ -1,66 +1,66 @@
 <script lang="ts">
   // Audit log (US11, FR-036): admin actions newest first, filtered by period, user, action and
-  // branch, older pages on demand ("load older" follows `nextCursor`), each entry's before and
+  // branch, older pages on demand ("load older" follows `next_cursor`), each entry's before and
   // after side by side. Branch managers get only their branches' entries: the server filters.
   import { api, call } from '$lib/api/client';
-  import type { AuditEntry } from '$lib/api/types';
+  import type { audit_entry } from '$lib/api/types';
   import AuditDetail from '$lib/audit/AuditDetail.svelte';
-  import { actionKey, auditParams, DEFAULT_DAYS, filterProblem, KNOWN_ACTIONS, userOptions, type AuditFilters, type UserOption } from '$lib/audit/query';
+  import { action_key, audit_params, DEFAULT_DAYS, filter_problem, KNOWN_ACTIONS, user_options, type audit_filters, type user_option } from '$lib/audit/query';
   import { can } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
-  import { describeError } from '$lib/setup/text';
-  import { formatDateTime } from '$lib/time/format';
-  import { lastDays } from '$lib/time/period';
-  import { serverClock } from '$lib/time/serverClock';
+  import { describe_error } from '$lib/setup/text';
+  import { format_date_time } from '$lib/time/format';
+  import { last_days } from '$lib/time/period';
+  import { server_clock } from '$lib/time/server_clock';
   import Button from '$lib/ui/Button.svelte';
-  import Table, { type Column } from '$lib/ui/Table.svelte';
+  import Table, { type column } from '$lib/ui/Table.svelte';
   import { untrack } from 'svelte';
 
   const branches = $derived(session.branches);
-  const multiBranch = $derived(branches.length > 1);
+  const multi_branch = $derived(branches.length > 1);
   /** Dates of the filters are days of the selected branch. */
-  const timeZone = $derived(session.selectedBranch?.timezone ?? branches[0]?.timezone ?? 'UTC');
+  const time_zone = $derived(session.selected_branch?.timezone ?? branches[0]?.timezone ?? 'UTC');
   const collator = $derived(new Intl.Collator(i18n.lang, { sensitivity: 'base' }));
 
-  const fresh = (): AuditFilters => ({ period: lastDays(DEFAULT_DAYS, serverClock.now(), timeZone), userId: '', action: '', branchId: '' });
+  const fresh = (): audit_filters => ({ period: last_days(DEFAULT_DAYS, server_clock.now(), time_zone), user_id: '', action: '', branch_id: '' });
 
   /** What the form shows; `applied` is what the list shows. */
-  let draft = $state<AuditFilters>(fresh());
-  let applied = $state<AuditFilters>(fresh());
-  const problem = $derived(filterProblem(draft));
+  let draft = $state<audit_filters>(fresh());
+  let applied = $state<audit_filters>(fresh());
+  const problem = $derived(filter_problem(draft));
 
-  let entries = $state<AuditEntry[]>([]);
-  let nextCursor = $state<string | null>(null);
+  let entries = $state<audit_entry[]>([]);
+  let next_cursor = $state<string | null>(null);
   let loaded = $state(false);
   let loading = $state(false);
-  let loadError = $state('');
+  let load_error = $state('');
   /** Answers of a replaced query are dropped. */
   let generation = 0;
 
   /** Users met in the log so far, for the user filter of managers (they cannot list users). */
-  let seen = $state<{ userId: string | null; username: string }[]>([]);
+  let seen = $state<{ user_id: number | null; username: string }[]>([]);
 
   async function load(more = false) {
     const gen = more ? generation : ++generation;
-    const query = auditParams(applied, timeZone, more ? nextCursor : null);
+    const query = audit_params(applied, time_zone, more ? next_cursor : null);
     loading = true;
     try {
       const res = await call(api.GET('/audit', { params: { query } }));
       if (gen !== generation) return;
       entries = more ? [...entries, ...res.items] : res.items;
-      nextCursor = res.nextCursor;
-      const known = new Set(seen.map((u) => u.userId));
+      next_cursor = res.next_cursor;
+      const known = new Set(seen.map((u) => u.user_id));
       for (const e of res.items)
-        if (e.userId && !known.has(e.userId)) {
-          known.add(e.userId);
-          seen.push({ userId: e.userId, username: e.username });
+        if (e.user_id && !known.has(e.user_id)) {
+          known.add(e.user_id);
+          seen.push({ user_id: e.user_id, username: e.username });
         }
-      loadError = '';
+      load_error = '';
       loaded = true;
     } catch (e) {
       if (gen !== generation) return;
-      loadError = describeError(e);
+      load_error = describe_error(e);
     } finally {
       if (gen === generation) loading = false;
     }
@@ -69,7 +69,7 @@
   // A new query whenever the applied filters (or the branch timezone of their dates) change.
   $effect(() => {
     void applied;
-    void timeZone;
+    void time_zone;
     untrack(() => load());
   });
 
@@ -85,59 +85,64 @@
   }
 
   // Users offered in the filter: the user list for bank admins (GET /users), else `seen`.
-  let listed = $state<UserOption[] | null>(null);
+  let listed = $state<user_option[] | null>(null);
   $effect(() => {
     if (!can(session.user?.role, 'setup.edit')) return;
     call(api.GET('/users'), { quiet: true })
-      .then((r) => (listed = r.items.map((u) => ({ id: u.id, name: u.displayName ? `${u.displayName} (${u.username})` : u.username }))))
+      .then((r) => (listed = r.items.map((u) => ({ id: u.id, name: u.display_name ? `${u.display_name} (${u.username})` : u.username }))))
       .catch(() => (listed = null));
   });
   const users = $derived(
-    userOptions(listed, seen, draft.userId ? { id: draft.userId, name: seen.find((s) => s.userId === draft.userId)?.username ?? draft.userId } : null, collator),
+    user_options(
+      listed,
+      seen,
+      draft.user_id ? { id: Number(draft.user_id), name: seen.find((s) => s.user_id === Number(draft.user_id))?.username ?? draft.user_id } : null,
+      collator,
+    ),
   );
 
   const actions = $derived(
-    [...KNOWN_ACTIONS, ...(draft.action && !KNOWN_ACTIONS.includes(draft.action) ? [draft.action] : [])].map((a) => ({ value: a, label: actionLabel(a) })),
+    [...KNOWN_ACTIONS, ...(draft.action && !KNOWN_ACTIONS.includes(draft.action) ? [draft.action] : [])].map((a) => ({ value: a, label: action_label(a) })),
   );
 
-  function actionLabel(action: string): string {
-    const key = actionKey(action);
+  function action_label(action: string): string {
+    const key = action_key(action);
     return key ? t(key) : action;
   }
-  function branchLabel(id: string | null): string {
-    if (!id) return t('audit.bankWide');
-    return localized(branches.find((b) => b.id === id)?.name) || id;
+  function branch_label(id: number | null): string {
+    if (id === null) return t('audit.bank_wide');
+    return localized(branches.find((b) => b.id === id)?.name) || String(id);
   }
-  const userLabel = (e: AuditEntry) => (e.userId ? e.username : t('audit.system'));
+  const user_label = (e: audit_entry) => (e.user_id ? e.username : t('audit.system'));
   /** An entry's time is read in its branch's timezone; bank-wide ones in the selected branch's. */
-  const entryZone = (e: AuditEntry) => branches.find((b) => b.id === e.branchId)?.timezone ?? timeZone;
-  const when = (e: AuditEntry) => formatDateTime(e.at, entryZone(e), i18n.lang);
+  const entry_zone = (e: audit_entry) => branches.find((b) => b.id === e.branch_id)?.timezone ?? time_zone;
+  const when = (e: audit_entry) => format_date_time(e.at, entry_zone(e), i18n.lang);
 
-  let detailOpen = $state(false);
-  let detail = $state<AuditEntry | null>(null);
-  function openDetail(e: AuditEntry) {
+  let detail_open = $state(false);
+  let detail = $state<audit_entry | null>(null);
+  function open_detail(e: audit_entry) {
     detail = e;
-    detailOpen = true;
+    detail_open = true;
   }
 
   // Newest first as the server sends them: no column sort, so "load older" appends below.
-  const columns: Column<AuditEntry>[] = $derived([
-    { key: 'at', label: t('audit.col.when'), cell: whenCell },
-    { key: 'user', label: t('audit.col.user'), cell: userCell },
-    { key: 'action', label: t('audit.col.action'), cell: actionCell },
-    ...(multiBranch ? [{ key: 'branch', label: t('audit.col.branch'), cell: branchCell }] : []),
-    { key: 'object', label: t('audit.col.object'), cell: objectCell },
-    { key: 'details', label: t('audit.col.details'), cell: detailsCell, align: 'end' as const },
+  const columns: column<audit_entry>[] = $derived([
+    { key: 'at', label: t('audit.col.when'), cell: when_cell },
+    { key: 'user', label: t('audit.col.user'), cell: user_cell },
+    { key: 'action', label: t('audit.col.action'), cell: action_cell },
+    ...(multi_branch ? [{ key: 'branch', label: t('audit.col.branch'), cell: branch_cell }] : []),
+    { key: 'object', label: t('audit.col.object'), cell: object_cell },
+    { key: 'details', label: t('audit.col.details'), cell: details_cell, align: 'end' as const },
   ]);
 </script>
 
-{#snippet whenCell(e: AuditEntry)}<span class="num" data-testid="audit-when">{when(e)}</span>{/snippet}
-{#snippet userCell(e: AuditEntry)}<bdi data-testid="audit-user" class:muted={!e.userId}>{userLabel(e)}</bdi>{/snippet}
-{#snippet actionCell(e: AuditEntry)}<span data-testid="audit-action" data-action={e.action}>{actionLabel(e.action)}</span>{/snippet}
-{#snippet branchCell(e: AuditEntry)}<bdi data-testid="audit-branch" class:muted={!e.branchId}>{branchLabel(e.branchId)}</bdi>{/snippet}
-{#snippet objectCell(e: AuditEntry)}{#if e.entityId}<span dir="ltr" class="code">{e.entityId}</span>{/if}{/snippet}
-{#snippet detailsCell(e: AuditEntry)}
-  <Button variant="ghost" data-testid="audit-open" aria-label={t('audit.openNamed', { action: actionLabel(e.action), user: userLabel(e), when: when(e) })} onclick={() => openDetail(e)}>
+{#snippet when_cell(e: audit_entry)}<span class="num" data-testid="audit-when">{when(e)}</span>{/snippet}
+{#snippet user_cell(e: audit_entry)}<bdi data-testid="audit-user" class:muted={!e.user_id}>{user_label(e)}</bdi>{/snippet}
+{#snippet action_cell(e: audit_entry)}<span data-testid="audit-action" data-action={e.action}>{action_label(e.action)}</span>{/snippet}
+{#snippet branch_cell(e: audit_entry)}<bdi data-testid="audit-branch" class:muted={!e.branch_id}>{branch_label(e.branch_id)}</bdi>{/snippet}
+{#snippet object_cell(e: audit_entry)}{#if e.entity_id}<span dir="ltr" class="code">{e.entity_id}</span>{/if}{/snippet}
+{#snippet details_cell(e: audit_entry)}
+  <Button variant="ghost" data-testid="audit-open" aria-label={t('audit.open_named', { action: action_label(e.action), user: user_label(e), when: when(e) })} onclick={() => open_detail(e)}>
     {t('audit.open')}
   </Button>
 {/snippet}
@@ -156,23 +161,23 @@
   </label>
   <label>
     <span>{t('audit.user')}</span>
-    <select name="user" bind:value={draft.userId}>
-      <option value="">{t('audit.anyUser')}</option>
+    <select name="user" bind:value={draft.user_id}>
+      <option value="">{t('audit.any_user')}</option>
       {#each users as u (u.id)}<option value={u.id}>{u.name}</option>{/each}
     </select>
   </label>
   <label>
     <span>{t('audit.action')}</span>
     <select name="action" bind:value={draft.action}>
-      <option value="">{t('audit.anyAction')}</option>
+      <option value="">{t('audit.any_action')}</option>
       {#each actions as a (a.value)}<option value={a.value}>{a.label}</option>{/each}
     </select>
   </label>
-  {#if multiBranch}
+  {#if multi_branch}
     <label>
       <span>{t('audit.branch')}</span>
-      <select name="branch" bind:value={draft.branchId}>
-        <option value="">{t('audit.allBranches')}</option>
+      <select name="branch" bind:value={draft.branch_id}>
+        <option value="">{t('audit.all_branches')}</option>
         {#each branches as b (b.id)}<option value={b.id}>{localized(b.name)}</option>{/each}
       </select>
     </label>
@@ -184,27 +189,27 @@
   {#if problem}<p class="alert-error problem" role="alert">{t(`audit.problem.${problem}`)}</p>{/if}
 </form>
 
-{#if loadError && !loaded}
-  <p class="alert-error" role="alert">{loadError} <Button onclick={() => load()}>{t('common.retry')}</Button></p>
+{#if load_error && !loaded}
+  <p class="alert-error" role="alert">{load_error} <Button onclick={() => load()}>{t('common.retry')}</Button></p>
 {:else if !loaded}
   <p class="muted">{t('common.loading')}</p>
 {:else}
   <div data-testid="audit-list" aria-busy={loading || undefined}>
-    <Table rows={entries} {columns} rowKey={(e) => e.id} caption={t('audit.caption')} empty={t('audit.empty')} />
+    <Table rows={entries} {columns} row_key={(e) => e.id} caption={t('audit.caption')} empty={t('audit.empty')} />
   </div>
   <div class="more">
     {#if entries.length}<span class="muted" data-testid="audit-count">{t('audit.shown', { count: entries.length })}</span>{/if}
-    {#if loadError}
-      <p class="alert-error" role="alert">{loadError} <Button onclick={() => load(!!nextCursor)}>{t('common.retry')}</Button></p>
-    {:else if nextCursor}
-      <Button data-testid="audit-older" busy={loading} onclick={() => load(true)}>{t('audit.loadOlder')}</Button>
+    {#if load_error}
+      <p class="alert-error" role="alert">{load_error} <Button onclick={() => load(!!next_cursor)}>{t('common.retry')}</Button></p>
+    {:else if next_cursor}
+      <Button data-testid="audit-older" busy={loading} onclick={() => load(true)}>{t('audit.load_older')}</Button>
     {:else if entries.length}
       <span class="muted" data-testid="audit-end">{t('audit.end')}</span>
     {/if}
   </div>
 {/if}
 
-<AuditDetail bind:open={detailOpen} entry={detail} {actionLabel} {branchLabel} {userLabel} timeZone={entryZone} />
+<AuditDetail bind:open={detail_open} entry={detail} {action_label} {branch_label} {user_label} time_zone={entry_zone} />
 
 <style>
   .filters {

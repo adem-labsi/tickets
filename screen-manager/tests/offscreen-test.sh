@@ -29,12 +29,12 @@ screens() { # "name WxH+X+Y" ...
     printf '] }\n'
 }
 
-# run <name> <kioskOutput> <tvOutput> <kiosk cmd> <tv cmd> <screen>...  → log in $OUT/<name>.log
+# run <name> <kiosk_output> <tv_output> <kiosk cmd> <tv cmd> <screen>...  → log in $OUT/<name>.log
 run() {
     local name=$1 ko=$2 to=$3 kc=$4 tc=$5; shift 5
     local dir="$OUT/$name"; mkdir -p "$dir"; chmod 700 "$dir"
     screens "$@" > "$dir/screens.json"
-    printf '[screens]\nsocket=bq-test\nkioskOutput=%s\ntvOutput=%s\nshowLabels=true\n[kiosk]\ncommand=%s\n[tv]\ncommand=%s\n' \
+    printf '[screens]\nsocket=bq-test\nkiosk_output=%s\ntv_output=%s\nshow_labels=true\n[kiosk]\ncommand=%s\n[tv]\ncommand=%s\n' \
         "$ko" "$to" "$kc" "$tc" > "$dir/test.conf"
     XDG_RUNTIME_DIR="$dir" QT_FORCE_STDERR_LOGGING=1 QT_QUICK_BACKEND=software \
     QT_QPA_PLATFORM="offscreen:configfile=$dir/screens.json" \

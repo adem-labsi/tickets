@@ -1,11 +1,11 @@
 // The sample announcement of an uploaded voice pack (data-model §10, research R14): download the
 // zip, read pack.json, and list the clips of the sample call in the pack's language.
 import { api, call } from '$lib/api/client';
-import { callClips, parsePack, type VoicePack } from './sequence';
+import { call_clips, parse_pack, type voice_pack } from './sequence';
 import { unzip } from './unzip';
 
-export interface Sample {
-  pack: VoicePack;
+export interface sample {
+  pack: voice_pack;
   ticket: string;
   counter: number;
   /** Clip file names, in the order they are played. */
@@ -16,15 +16,15 @@ export interface Sample {
 }
 
 /** Why a sample cannot be built: `unreadable` zip or no usable `pack.json`. */
-export class SampleError extends Error {
+export class sample_error extends Error {
   constructor(readonly reason: 'unreadable' | 'no_pack') {
     super(reason);
-    this.name = 'SampleError';
+    this.name = 'sample_error';
   }
 }
 
 /** The sample call built from the files of a pack. */
-export function sampleFrom(files: Map<string, Uint8Array>, sampleCall: { ticket: string; counter: number }): Sample {
+export function sample_from(files: Map<string, Uint8Array>, sample_call: { ticket: string; counter: number }): sample {
   const raw = files.get('pack.json');
   let json: unknown = null;
   try {
@@ -32,20 +32,20 @@ export function sampleFrom(files: Map<string, Uint8Array>, sampleCall: { ticket:
   } catch {
     /* no pack */
   }
-  const pack = parsePack(json);
-  if (!pack) throw new SampleError('no_pack');
-  const { clips, missing } = callClips(pack, sampleCall.ticket, sampleCall.counter, (f) => files.has(f));
-  return { pack, ...sampleCall, clips, missing, files };
+  const pack = parse_pack(json);
+  if (!pack) throw new sample_error('no_pack');
+  const { clips, missing } = call_clips(pack, sample_call.ticket, sample_call.counter, (f) => files.has(f));
+  return { pack, ...sample_call, clips, missing, files };
 }
 
-/** Download a voice pack and build its sample. Throws `ApiError` or `SampleError`. */
-export async function loadSample(assetId: string, sampleCall: { ticket: string; counter: number }): Promise<Sample> {
-  const data = await call(api.GET('/assets/{assetId}/file', { params: { path: { assetId } }, parseAs: 'arrayBuffer' }));
+/** Download a voice pack and build its sample. Throws `api_error` or `sample_error`. */
+export async function load_sample(asset_id: number, sample_call: { ticket: string; counter: number }): Promise<sample> {
+  const data = await call(api.GET('/assets/{asset_id}/file', { params: { path: { asset_id } }, parseAs: 'arrayBuffer' }));
   let files: Map<string, Uint8Array>;
   try {
     files = await unzip(data as ArrayBuffer);
   } catch {
-    throw new SampleError('unreadable');
+    throw new sample_error('unreadable');
   }
-  return sampleFrom(files, sampleCall);
+  return sample_from(files, sample_call);
 }

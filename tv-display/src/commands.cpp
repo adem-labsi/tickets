@@ -2,7 +2,7 @@
 
 #include "log.h"
 
-bool Commands::run(const QString &command, const QVariantMap &)
+bool commands::run(const QString &command, const QVariantMap &)
 {
     const std::function<void()> *h = nullptr;
     if (command == QLatin1String("identify"))
@@ -10,14 +10,14 @@ bool Commands::run(const QString &command, const QVariantMap &)
     else if (command == QLatin1String("reload"))
         h = &m_h.reload;
     else if (command == QLatin1String("restartApp"))
-        h = &m_h.restartApp;
+        h = &m_h.restart_app;
     else if (command == QLatin1String("clearCache"))
-        h = &m_h.clearCache;
+        h = &m_h.clear_cache;
     if (!h || !*h) {
-        qCWarning(lcCmd).noquote() << "unknown command" << command;
+        qCWarning(lc_cmd).noquote() << "unknown command" << command;
         return false;
     }
-    qCInfo(lcCmd).noquote() << command;
+    qCInfo(lc_cmd).noquote() << command;
     (*h)();
     return true;
 }

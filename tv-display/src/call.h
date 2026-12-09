@@ -1,62 +1,63 @@
 #pragma once
 // One call shown/announced on the TV (data-model.md: Call).
 #include <QDateTime>
+#include "json_id.h"
 #include <QJsonObject>
 #include <QString>
 #include <QVariantMap>
 
-struct Call
+struct call_t
 {
-    QString ticketId;
+    QString ticket_id;
     QString number;      // as printed, e.g. "A045"
-    QString serviceId;
-    QString counterId;
-    int counterNumber = 0;
-    QDateTime calledAt;  // server time
+    QString service_id;
+    QString counter_id;
+    int counter_number = 0;
+    QDateTime called_at;  // server time
     bool recall = false;
 
-    bool isValid() const { return !number.isEmpty(); }
+    bool is_valid() const { return !number.isEmpty(); }
 
-    // From a RecentCall (GET /live recentCalls, queue.lastCall)
-    static Call fromRecentCall(const QJsonObject &o)
+    // From a RecentCall (GET /live recent_calls, queue.last_call)
+    static call_t from_recent_call(const QJsonObject &o)
     {
-        Call c;
-        c.ticketId = o.value(QLatin1String("ticketId")).toString();
+        call_t c;
+        c.ticket_id = id_text(o, QLatin1String("ticket_id"));
         c.number = o.value(QLatin1String("number")).toString();
-        c.serviceId = o.value(QLatin1String("serviceId")).toString();
-        c.counterId = o.value(QLatin1String("counterId")).toString();
-        c.counterNumber = o.value(QLatin1String("counterNumber")).toInt();
-        c.calledAt = QDateTime::fromString(o.value(QLatin1String("calledAt")).toString(), Qt::ISODateWithMs);
+        c.service_id = id_text(o, QLatin1String("service_id"));
+        c.counter_id = id_text(o, QLatin1String("counter_id"));
+        c.counter_number = o.value(QLatin1String("counter_number")).toInt();
+        c.called_at = QDateTime::fromString(o.value(QLatin1String("called_at")).toString(), Qt::ISODateWithMs);
         c.recall = o.value(QLatin1String("recall")).toBool();
         return c;
     }
 
     // From the data of ticket.called / ticket.recalled
-    static Call fromEvent(const QJsonObject &data, bool recall)
+    static call_t from_event(const QJsonObject &data, bool recall)
     {
         const QJsonObject t = data.value(QLatin1String("ticket")).toObject();
         const QJsonObject ctr = data.value(QLatin1String("counter")).toObject();
-        Call c;
-        c.ticketId = t.value(QLatin1String("id")).toString();
+        call_t c;
+        c.ticket_id = id_text(t, QLatin1String("id"));
         c.number = t.value(QLatin1String("number")).toString();
-        c.serviceId = t.value(QLatin1String("serviceId")).toString();
-        c.counterId = ctr.value(QLatin1String("id")).toString();
-        c.counterNumber = ctr.value(QLatin1String("number")).toInt();
-        c.calledAt = QDateTime::fromString(t.value(QLatin1String("calledAt")).toString(), Qt::ISODateWithMs);
+        c.service_id = id_text(t, QLatin1String("service_id"));
+        c.counter_id = id_text(ctr, QLatin1String("id"));
+        c.counter_number = ctr.value(QLatin1String("number")).toInt();
+        c.called_at = QDateTime::fromString(t.value(QLatin1String("called_at")).toString(), Qt::ISODateWithMs);
         c.recall = recall;
         return c;
     }
 
-    QJsonObject toRecentCall() const
+    QJsonObject to_recent_call() const
     {
-        return { { QStringLiteral("ticketId"), ticketId },
+        return { { QStringLiteral("ticket_id"), ticket_id },
                  { QStringLiteral("number"), number },
-                 { QStringLiteral("serviceId"), serviceId },
-                 { QStringLiteral("counterId"), counterId },
-                 { QStringLiteral("counterNumber"), counterNumber },
-                 { QStringLiteral("calledAt"), calledAt.toUTC().toString(Qt::ISODateWithMs) },
+                 { QStringLiteral("service_id"), service_id },
+                 { QStringLiteral("counter_id"), counter_id },
+                 { QStringLiteral("counter_number"), counter_number },
+                 { QStringLiteral("called_at"), called_at.toUTC().toString(Qt::ISODateWithMs) },
                  { QStringLiteral("recall"), recall } };
     }
 
-    QVariantMap toVariant() const { return toRecentCall().toVariantMap(); }
+    QVariantMap to_variant() const { return to_recent_call().toVariantMap(); }
 };

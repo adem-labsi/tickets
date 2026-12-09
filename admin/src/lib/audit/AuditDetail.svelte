@@ -1,30 +1,30 @@
 <script lang="ts">
   // One audit entry (US11 AS3): who, when, what, and the values before and after side by side.
   // Changed fields first; unchanged ones on demand.
-  import type { AuditEntry } from '$lib/api/types';
+  import type { audit_entry } from '$lib/api/types';
   import { i18n, t } from '$lib/i18n/index.svelte';
-  import { formatDateTime } from '$lib/time/format';
+  import { format_date_time } from '$lib/time/format';
   import Dialog from '$lib/ui/Dialog.svelte';
-  import { changes, diff, type DiffRow } from './diff';
+  import { changes, diff, type diff_row } from './diff';
 
-  interface Props {
+  interface props {
     open: boolean;
-    entry: AuditEntry | null;
-    actionLabel: (action: string) => string;
-    branchLabel: (branchId: string | null) => string;
-    userLabel: (entry: AuditEntry) => string;
-    timeZone: (entry: AuditEntry) => string;
+    entry: audit_entry | null;
+    action_label: (action: string) => string;
+    branch_label: (branch_id: number | null) => string;
+    user_label: (entry: audit_entry) => string;
+    time_zone: (entry: audit_entry) => string;
   }
-  let { open = $bindable(), entry, actionLabel, branchLabel, userLabel, timeZone }: Props = $props();
+  let { open = $bindable(), entry, action_label, branch_label, user_label, time_zone }: props = $props();
 
-  let showSame = $state(false);
+  let show_same = $state(false);
   $effect(() => {
-    if (entry) showSame = false;
+    if (entry) show_same = false;
   });
 
   const rows = $derived(entry ? diff(entry.before, entry.after) : []);
   const changed = $derived(changes(rows));
-  const shown = $derived(showSame ? rows : changed);
+  const shown = $derived(show_same ? rows : changed);
 
   function show(v: unknown): string {
     if (v === undefined || v === null) return '—';
@@ -33,7 +33,7 @@
     if (typeof v === 'number') return String(v);
     return JSON.stringify(v);
   }
-  const label = (r: DiffRow) => r.path || t('audit.detail.value');
+  const label = (r: diff_row) => r.path || t('audit.detail.value');
 </script>
 
 <Dialog bind:open title={t('audit.detail.title')} wide>
@@ -41,24 +41,24 @@
     <div data-testid="audit-detail">
       <dl class="meta">
         <dt>{t('audit.col.when')}</dt>
-        <dd class="num">{formatDateTime(entry.at, timeZone(entry), i18n.lang)}</dd>
+        <dd class="num">{format_date_time(entry.at, time_zone(entry), i18n.lang)}</dd>
         <dt>{t('audit.col.user')}</dt>
-        <dd><bdi>{userLabel(entry)}</bdi></dd>
+        <dd><bdi>{user_label(entry)}</bdi></dd>
         <dt>{t('audit.col.action')}</dt>
-        <dd>{actionLabel(entry.action)}</dd>
+        <dd>{action_label(entry.action)}</dd>
         <dt>{t('audit.col.branch')}</dt>
-        <dd><bdi>{branchLabel(entry.branchId)}</bdi></dd>
-        {#if entry.entityId}
+        <dd><bdi>{branch_label(entry.branch_id)}</bdi></dd>
+        {#if entry.entity_id}
           <dt>{t('audit.col.object')}</dt>
-          <dd><span dir="ltr" class="code">{entry.entity} · {entry.entityId}</span></dd>
+          <dd><span dir="ltr" class="code">{entry.entity} · {entry.entity_id}</span></dd>
         {/if}
       </dl>
 
       {#if rows.length === 0}
-        <p class="muted" data-testid="audit-no-values">{t('audit.detail.noValues')}</p>
+        <p class="muted" data-testid="audit-no-values">{t('audit.detail.no_values')}</p>
       {:else}
-        {#if changed.length === 0 && !showSame}
-          <p class="muted">{t('audit.detail.noChange')}</p>
+        {#if changed.length === 0 && !show_same}
+          <p class="muted">{t('audit.detail.no_change')}</p>
         {/if}
         {#if shown.length}
           <table class="diff">
@@ -85,7 +85,7 @@
           </table>
         {/if}
         {#if rows.length > changed.length}
-          <label class="check"><input type="checkbox" name="show-same" bind:checked={showSame} /> {t('audit.detail.showSame')}</label>
+          <label class="check"><input type="checkbox" name="show-same" bind:checked={show_same} /> {t('audit.detail.show_same')}</label>
         {/if}
       {/if}
     </div>

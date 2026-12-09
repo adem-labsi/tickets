@@ -4,16 +4,16 @@
 // Arabic on a ticket, Arabic typed right to left, reset to the level above, search, screen
 // filter, "changed only", read only below bank admin, and someone else's change (R9).
 import type { Page } from '@playwright/test';
-import { bearer, expect, loginAs, MOCK, openLive, test, apiOf } from './fixtures';
+import { bearer, expect, login_as, MOCK, open_live, test, api_of } from './fixtures';
 
-type Effective = Record<string, Record<string, string>>;
+type effective = Record<string, Record<string, string>>;
 const text = (page: Page, key: string) => page.locator(`[data-text="${key}"]`);
-const lang = (page: Page, key: string, l: string) => text(page, key).locator(`tr[data-lang=${l}]`);
+const lang = (page: Page, key: string, l: string) => text(page, key).locator(`tr[data-lang="${l}"]`);
 const input = (page: Page, key: string, l: string) => page.locator(`[name="${key}.${l}"]`);
 const source = (page: Page, key: string, l: string) => lang(page, key, l).getByTestId('text-source');
 
-async function open(page: Page, user: string, query = 'branch=br_central'): Promise<void> {
-  await loginAs(page, user, `texts?${query}`);
+async function open(page: Page, user: string, query = 'branch=1'): Promise<void> {
+  await login_as(page, user, `texts?${query}`);
   await expect(page.getByTestId('texts-form')).toBeVisible();
 }
 
@@ -23,23 +23,23 @@ async function save(page: Page): Promise<void> {
   await expect(page.getByTestId('texts-save')).toBeDisabled();
 }
 
-async function effective(page: Page, branchId: string): Promise<Effective> {
-  const r = await apiOf(page).get(`/texts?scope=branch&scopeId=${branchId}`);
+async function effective(page: Page, branch_id: number): Promise<effective> {
+  const r = await api_of(page).get(`/texts?scope=branch&scope_id=${branch_id}`);
   expect(r.ok()).toBeTruthy();
   return (await r.json()).effective;
 }
 
-async function stored(page: Page, scope: string, scopeId?: string): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams({ scope, ...(scopeId && { scopeId }) });
-  const { values } = (await (await apiOf(page).get(`/texts?${q}`)).json()) as { values: { key: string; value: unknown }[] };
+async function stored(page: Page, scope: string, scope_id?: number): Promise<Record<string, unknown>> {
+  const q = new URLSearchParams({ scope, ...(scope_id && { scope_id: String(scope_id) }) });
+  const { values } = (await (await api_of(page).get(`/texts?${q}`)).json()) as { values: { key: string; value: unknown }[] };
   return Object.fromEntries(values.map((v) => [v.key, v.value]));
 }
 
 test.describe('US6 customer texts', () => {
   test('bank wording, Arabic for one branch, both branches compared, TV updated, reset', async ({ page }) => {
-    const KEY = 'tv.nowServing';
-    const central = await openLive('display', 'br_central', { displayKey: 'tv-us06-central' });
-    const east = await openLive('display', 'br_east', { displayKey: 'tv-us06-east' });
+    const KEY = 'tv.now_serving';
+    const central = await open_live('display', 1, { display_key: 'tv-us06-central' });
+    const east = await open_live('display', 2, { display_key: 'tv-us06-east' });
     try {
       await open(page, 'admin');
       await expect(page.locator('h1')).toHaveText('Textes clients');
@@ -56,9 +56,9 @@ test.describe('US6 customer texts', () => {
       const sent = Date.now();
       await save(page);
       await expect(source(page, KEY, 'fr')).toHaveAttribute('data-source', 'global');
-      const tvEast = await east.until((l) => l.texts[KEY]?.fr === 'À vous', 2000);
+      const tv_east = await east.until((l) => l.texts[KEY]?.fr === 'À vous', 2000);
       expect(Date.now() - sent).toBeLessThan(2000);
-      expect(tvEast.texts[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
+      expect(tv_east.texts[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
 
       // Centrale, Arabic, typed right to left.
       await page.getByTestId('scope-picker').locator('input[value=branch]').check();
@@ -74,15 +74,15 @@ test.describe('US6 customer texts', () => {
       await central.until((l) => l.texts[KEY]?.ar === 'دورك', 2000);
 
       // Effective texts of both branches.
-      expect((await effective(page, 'br_central'))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'دورك' });
-      expect((await effective(page, 'br_east'))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
+      expect((await effective(page, 1))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'دورك' });
+      expect((await effective(page, 2))[KEY]).toEqual({ fr: 'À vous', en: 'Now calling', ar: 'النداء الحالي' });
 
       // Reset: the level above applies again.
       await lang(page, KEY, 'ar').getByTestId('text-reset-lang').click();
       await expect(source(page, KEY, 'ar')).toHaveAttribute('data-source', 'default');
       await expect(lang(page, KEY, 'ar').getByTestId('text-current')).toHaveText('النداء الحالي');
       await save(page);
-      expect(await stored(page, 'branch', 'br_central')).toEqual({});
+      expect(await stored(page, 'branch', 1)).toEqual({});
       await page.getByTestId('scope-picker').locator('input[value=global]').check();
       await expect(source(page, KEY, 'fr')).toHaveAttribute('data-source', 'global');
       await text(page, KEY).getByTestId('text-reset').click();
@@ -109,13 +109,13 @@ test.describe('US6 customer texts', () => {
     await text(page, 'tv.ticket').getByTestId('text-revert').click();
 
     // Placeholders: removing or misspelling {count} lists the expected ones.
-    await input(page, 'kiosk.peopleWaiting', 'fr').fill('personnes en attente');
-    await expect(lang(page, 'kiosk.peopleWaiting', 'fr').getByTestId('text-error')).toContainText('{count}');
-    await input(page, 'kiosk.peopleWaiting', 'fr').fill('{cout} personnes');
-    await expect(lang(page, 'kiosk.peopleWaiting', 'fr').getByTestId('text-error')).toContainText('{count}');
+    await input(page, 'kiosk.people_waiting', 'fr').fill('personnes en attente');
+    await expect(lang(page, 'kiosk.people_waiting', 'fr').getByTestId('text-error')).toContainText('{count}');
+    await input(page, 'kiosk.people_waiting', 'fr').fill('{cout} personnes');
+    await expect(lang(page, 'kiosk.people_waiting', 'fr').getByTestId('text-error')).toContainText('{count}');
     await expect(page.getByTestId('texts-save')).toBeDisabled();
-    await input(page, 'kiosk.peopleWaiting', 'fr').fill('{count} personnes');
-    await expect(lang(page, 'kiosk.peopleWaiting', 'fr').getByTestId('text-error')).toHaveCount(0);
+    await input(page, 'kiosk.people_waiting', 'fr').fill('{count} personnes');
+    await expect(lang(page, 'kiosk.people_waiting', 'fr').getByTestId('text-error')).toHaveCount(0);
     // A text with no placeholder may not gain one.
     await input(page, 'tv.waiting', 'en').fill('{count} waiting');
     await expect(lang(page, 'tv.waiting', 'en').getByTestId('text-error')).toBeVisible();
@@ -128,14 +128,14 @@ test.describe('US6 customer texts', () => {
     await expect(text(page, 'ticket.service').getByTestId('text-ticket-note')).toBeVisible();
 
     await save(page);
-    expect(await stored(page, 'global')).toEqual({ 'kiosk.peopleWaiting': { fr: '{count} personnes' } });
+    expect(await stored(page, 'global')).toEqual({ 'kiosk.people_waiting': { fr: '{count} personnes' } });
   });
 
   test('search, filter by screen, changed only', async ({ page }) => {
     const r = await fetch(`${MOCK}/texts`, {
       method: 'PATCH',
       headers: { ...(await bearer('admin')), 'content-type': 'application/json' },
-      body: JSON.stringify({ scope: 'global', scopeId: null, values: { 'kiosk.back': { fr: 'Précédent' } } }),
+      body: JSON.stringify({ scope: 'global', scope_id: null, values: { 'kiosk.back': { fr: 'Précédent' } } }),
     });
     expect(r.ok).toBeTruthy();
     await open(page, 'admin');
@@ -144,7 +144,7 @@ test.describe('US6 customer texts', () => {
 
     await page.locator('[name=text-search]').fill('derniers');
     await expect(page.locator('[data-text]')).toHaveCount(1);
-    await expect(text(page, 'tv.recentCalls')).toBeVisible();
+    await expect(text(page, 'tv.recent_calls')).toBeVisible();
     await page.locator('[name=text-search]').fill('Précédent');
     await expect(page.locator('[data-text]')).toHaveCount(1);
     await expect(text(page, 'kiosk.back')).toBeVisible();
@@ -167,7 +167,7 @@ test.describe('US6 customer texts', () => {
     for (const user of ['manager', 'viewer']) {
       await open(page, user);
       await expect(page.getByTestId('texts-readonly')).toBeVisible();
-      await expect(input(page, 'tv.nowServing', 'fr')).toHaveAttribute('readonly', '');
+      await expect(input(page, 'tv.now_serving', 'fr')).toHaveAttribute('readonly', '');
       await expect(page.getByTestId('texts-save')).toHaveCount(0);
       await expect(page.getByTestId('text-reset-lang')).toHaveCount(0);
     }
@@ -175,14 +175,14 @@ test.describe('US6 customer texts', () => {
 
   test('a change by someone else re-reads the texts and names the one being edited', async ({ page }) => {
     await open(page, 'admin');
-    await input(page, 'tv.nowServing', 'fr').fill('Mine');
-    const patch = (values: Record<string, unknown>) => apiOf(page).patch('/texts', { data: { scope: 'global', scopeId: null, values } });
-    expect((await patch({ 'tv.nowServing': { fr: 'Theirs' }, 'tv.waiting': { fr: 'Patientez' } })).ok()).toBeTruthy();
-    await expect(page.getByTestId('texts-conflict')).toContainText('tv.nowServing');
+    await input(page, 'tv.now_serving', 'fr').fill('Mine');
+    const patch = (values: Record<string, unknown>) => api_of(page).patch('/texts', { data: { scope: 'global', scope_id: null, values } });
+    expect((await patch({ 'tv.now_serving': { fr: 'Theirs' }, 'tv.waiting': { fr: 'Patientez' } })).ok()).toBeTruthy();
+    await expect(page.getByTestId('texts-conflict')).toContainText('tv.now_serving');
     await expect(lang(page, 'tv.waiting', 'fr').getByTestId('text-current')).toHaveText('Patientez');
-    await expect(input(page, 'tv.nowServing', 'fr')).toHaveValue('Mine');
+    await expect(input(page, 'tv.now_serving', 'fr')).toHaveValue('Mine');
     await page.getByTestId('take-theirs').click();
-    await expect(input(page, 'tv.nowServing', 'fr')).toHaveValue('Theirs');
+    await expect(input(page, 'tv.now_serving', 'fr')).toHaveValue('Theirs');
     await expect(page.getByTestId('texts-conflict')).toHaveCount(0);
   });
 });

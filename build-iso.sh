@@ -101,11 +101,15 @@ sudo rm -rf debs-dl debs-base base.txt
 
 
 
-### Adding a Preseed File to the Initrd
+### Adding a Preseed File to the Initrds
+# Both installers: "Install" boots install.amd/, "Graphical install" (the
+# menu's default) boots install.amd/gtk/.
 chmod +w -R isofiles/install.amd/
-gunzip isofiles/install.amd/initrd.gz
-echo ./preseed.cfg | cpio -H newc -o -A -F isofiles/install.amd/initrd
-gzip isofiles/install.amd/initrd
+for initrd in isofiles/install.amd/initrd isofiles/install.amd/gtk/initrd; do
+    gunzip "$initrd.gz" &&
+    echo ./preseed.cfg | cpio -H newc -o -A -F "$initrd" &&
+    gzip "$initrd" || exit 1
+done
 chmod -w -R isofiles/install.amd/
 
 ### Regenerating md5sum.txt

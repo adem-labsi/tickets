@@ -1,8 +1,8 @@
 // Error code → message (research R17, FR-006). Server errors and validation issues are
 // translated by `code`; `message` is English for logs only and is never shown.
-import type { ApiError } from '$lib/api/errors';
-import type { ValidationIssue } from '$lib/api/types';
-import type { Params } from './index.svelte';
+import type { api_error } from '$lib/api/errors';
+import type { validation_issue } from '$lib/api/types';
+import type { params } from './index.svelte';
 
 /** Every error `code` of the contract with its own message. */
 export const ERROR_CODES = [
@@ -11,10 +11,10 @@ export const ERROR_CODES = [
   'cannot_delete_self', 'counter_open', 'counter_not_open', 'current_ticket_active', 'daily_limit_reached',
   'display_key_taken', 'display_offline', 'duplicate_code', 'duplicate_number', 'duplicate_username', 'no_current_ticket',
   'queue_empty', 'service_has_waiting_tickets', 'service_inactive', 'ticket_not_callable',
-  'ticket_not_cancellable', 'too_large', 'unsupported_media', 'unreachable',
+  'ticket_not_cancellable', 'too_large', 'too_many_attempts', 'unsupported_media', 'unreachable',
 ] as const;
 
-/** Every `ValidationIssueCode` of the contract (CR-1). */
+/** Every `validation_issue_code` of the contract (CR-1). */
 export const ISSUE_CODES = [
   'required', 'invalid_type', 'invalid_value', 'invalid_format', 'invalid_body', 'out_of_range', 'too_short',
   'too_long', 'not_in_options', 'duplicate_item', 'unknown_key', 'unknown_reference', 'immutable',
@@ -24,20 +24,20 @@ export const ISSUE_CODES = [
   'profile_unreadable', 'profile_version', 'file_missing', 'checksum_mismatch',
 ] as const;
 
-export interface Message {
+export interface message {
   key: string;
-  params?: Params;
+  params?: params;
 }
 
 const known = new Set<string>(ERROR_CODES);
-const knownIssues = new Set<string>(ISSUE_CODES);
+const known_issues = new Set<string>(ISSUE_CODES);
 
 /** Each content language in its own name (as `lang.*` in every dictionary). */
 const ENDONYMS: Record<string, string> = { fr: 'Français', en: 'English', ar: 'العربية' };
 
 /** Lists become "a, b, c". */
-function flatten(params: unknown): Params {
-  const out: Params = {};
+function flatten(params: unknown): params {
+  const out: params = {};
   if (typeof params !== 'object' || params === null) return out;
   for (const [k, v] of Object.entries(params)) {
     if (Array.isArray(v)) out[k] = v.map(String).join(', ');
@@ -48,7 +48,7 @@ function flatten(params: unknown): Params {
 }
 
 /** Message for an error answer. `extra` fills the parameters the page knows (names of playlists…). */
-export function errorMessage(error: Pick<ApiError, 'status' | 'code'>, extra?: Params): Message {
+export function error_message(error: Pick<api_error, 'status' | 'code'>, extra?: params): message {
   if (error.status === 429) return { key: 'error.too_many_attempts' };
   if (known.has(error.code)) return { key: `error.${error.code}`, params: extra };
   if (error.status >= 500) return { key: 'error.status.server' };
@@ -61,7 +61,7 @@ export function errorMessage(error: Pick<ApiError, 'status' | 'code'>, extra?: P
 }
 
 /** Message for one invalid field (CR-1). Unknown codes say "invalid value". */
-export function issueMessage(issue: Pick<ValidationIssue, 'code' | 'params'>): Message {
+export function issue_message(issue: Pick<validation_issue, 'code' | 'params'>): message {
   const p = flatten(issue.params);
   switch (issue.code) {
     case 'out_of_range':
@@ -81,8 +81,8 @@ export function issueMessage(issue: Pick<ValidationIssue, 'code' | 'params'>): M
       // A file name keeps its own direction inside Arabic text ("45.wav", not "wav.45").
       return { key: 'issue.voice_clip_missing', params: { ...p, clip: `\u2068${p.clip ?? ''}\u2069` } };
     case 'too_long':
-      return { key: 'issue.too_long', params: { ...p, max: p.maxLength ?? p.maxItems ?? '' } };
+      return { key: 'issue.too_long', params: { ...p, max: p.max_length ?? p.maxItems ?? '' } };
     default:
-      return knownIssues.has(issue.code) ? { key: `issue.${issue.code}`, params: p } : { key: 'issue.invalid_value' };
+      return known_issues.has(issue.code) ? { key: `issue.${issue.code}`, params: p } : { key: 'issue.invalid_value' };
   }
 }

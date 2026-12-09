@@ -8,43 +8,43 @@
   import { page } from '$app/state';
   import { session } from '$lib/auth/session.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { SettingsForm as FormState } from '$lib/settings/form.svelte';
-  import type { Scope } from '$lib/settings/resolve';
+  import { settings_form as form_state } from '$lib/settings/form.svelte';
+  import type { scope_t } from '$lib/settings/resolve';
   import ScopePicker from '$lib/settings/ScopePicker.svelte';
   import SettingsForm from '$lib/settings/SettingsForm.svelte';
   import { say } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
-  import type { PreviewData } from './model';
-  import { previewSource } from './source.svelte';
+  import type { preview_data } from './model';
+  import { preview_source } from './source.svelte';
 
-  interface Props {
+  interface props {
     /** Page path, for the level in the URL (`/kiosk`). */
     path: string;
     /** Settings groups shown, in order. */
     groups: string[];
     intro: string;
-    previews: Snippet<[PreviewData]>;
+    previews: Snippet<[preview_data]>;
   }
-  let { path, groups, intro, previews }: Props = $props();
+  let { path, groups, intro, previews }: props = $props();
 
-  const form = new FormState();
-  const source = previewSource(form);
+  const form = new form_state();
+  const source = preview_source(form);
 
-  const scope = $derived<Scope>(page.url.searchParams.get('scope') === 'branch' ? 'branch' : 'global');
-  const branchId = $derived(session.selectedBranchId);
+  const scope = $derived<scope_t>(page.url.searchParams.get('scope') === 'branch' ? 'branch' : 'global');
+  const branch_id = $derived(session.selected_branch_id);
   const definitions = $derived(groups.flatMap((g) => form.definitions.filter((d) => d.group === g)));
-  const scopes = $derived((['global', 'branch'] as Scope[]).filter((s) => definitions.some((d) => d.scopes.includes(s))));
+  const scopes = $derived((['global', 'branch'] as scope_t[]).filter((s) => definitions.some((d) => d.scopes.includes(s))));
 
   const target = $derived.by(() => {
-    if (scope === 'global') return { scope, scopeId: null, branchId };
-    return branchId ? { scope, scopeId: branchId, branchId } : null;
+    if (scope === 'global') return { scope, scope_id: null, branch_id };
+    return branch_id ? { scope, scope_id: branch_id, branch_id } : null;
   });
 
   $effect(() => {
     if (target) void form.load(target);
   });
 
-  function pick(next: Scope) {
+  function pick(next: scope_t) {
     const q = new URLSearchParams(page.url.searchParams);
     if (next === 'global') q.delete('scope');
     else q.set('scope', next);
@@ -55,15 +55,15 @@
 
 <p class="muted">{intro}</p>
 
-{#if form.loadError}
-  <p class="alert-error" role="alert">{say(form.loadError)} <Button onclick={() => target && form.load(target)}>{t('common.retry')}</Button></p>
+{#if form.load_error}
+  <p class="alert-error" role="alert">{say(form.load_error)} <Button onclick={() => target && form.load(target)}>{t('common.retry')}</Button></p>
 {:else if !form.loaded}
   <p class="muted">{t('common.loading')}</p>
 {:else}
   <div class="layout">
     <section class="edit">
-      <ScopePicker {scope} serviceId={null} {scopes} branch={session.selectedBranch} services={[]} disabled={form.dirty || form.saving} onchange={(s) => pick(s)} />
-      {#if target && form.scope === target.scope && form.scopeId === target.scopeId}
+      <ScopePicker {scope} service_id={null} {scopes} branch={session.selected_branch} services={[]} disabled={form.dirty || form.saving} onchange={(s) => pick(s)} />
+      {#if target && form.scope === target.scope && form.scope_id === target.scope_id}
         <SettingsForm {form} {definitions} assets={source.assets} />
       {:else}
         <p class="muted">{t('common.loading')}</p>

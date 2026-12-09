@@ -4,7 +4,7 @@
   import { base } from '$app/paths';
   import { page } from '$app/state';
   import { session } from '$lib/auth/session.svelte';
-  import { routeOf } from '$lib/auth/permissions';
+  import { route_of } from '$lib/auth/permissions';
   import { localized, t } from '$lib/i18n/index.svelte';
 
   /** Isolate a name like <bdi> does, since <option> holds text only (research R6). */
@@ -14,7 +14,7 @@
 
   function change(id: string) {
     const path = page.url.pathname.slice(base.length) || '/';
-    const stay = !!routeOf(path)?.branchScoped;
+    const stay = !!route_of(path)?.branch_scoped;
     // On the same page, keep its other parameters (the settings level, a filter…).
     const query = new URLSearchParams(stay ? page.url.searchParams : undefined);
     query.set('branch', id);
@@ -25,14 +25,14 @@
 {#if session.branches.length > 1}
   <label class="branch">
     <span>{t('shell.branch')}</span>
-    <select name="branch" value={session.selectedBranchId} onchange={(e) => change(e.currentTarget.value)}>
+    <select name="branch" value={session.selected_branch_id} onchange={(e) => change(e.currentTarget.value)}>
       {#each session.branches as b (b.id)}
         <option value={b.id}>{isolate(localized(b.name))}</option>
       {/each}
     </select>
   </label>
-{:else if session.selectedBranch}
-  <span class="branch single"><bdi>{localized(session.selectedBranch.name)}</bdi></span>
+{:else if session.selected_branch}
+  <span class="branch single"><bdi>{localized(session.selected_branch.name)}</bdi></span>
 {/if}
 
 <style>

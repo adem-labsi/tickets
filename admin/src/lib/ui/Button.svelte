@@ -2,12 +2,12 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
 
-  interface Props extends HTMLButtonAttributes {
+  interface props extends HTMLButtonAttributes {
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
     busy?: boolean;
     children: Snippet;
   }
-  let { variant = 'secondary', busy = false, type = 'button', disabled, children, ...rest }: Props = $props();
+  let { variant = 'secondary', busy = false, type = 'button', disabled, children, ...rest }: props = $props();
 </script>
 
 <button {type} class="btn {variant}" disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>

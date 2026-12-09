@@ -1,17 +1,17 @@
 <script lang="ts">
   // Tabs as links (sections with their own URL) or as buttons bound to `value`.
-  interface Tab {
+  interface tab {
     id: string;
     label: string;
     href?: string;
   }
-  interface Props {
-    tabs: Tab[];
+  interface props {
+    tabs: tab[];
     value?: string;
     label: string;
     onchange?: (id: string) => void;
   }
-  let { tabs, value = $bindable(), label, onchange }: Props = $props();
+  let { tabs, value = $bindable(), label, onchange }: props = $props();
 </script>
 
 <nav class="tabs" aria-label={label}>

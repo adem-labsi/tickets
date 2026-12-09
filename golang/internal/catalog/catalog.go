@@ -1,9 +1,7 @@
 // Package catalog holds the setting and text definitions (copied from
 // contracts/settings.json and contracts/strings.json, refresh with
-// go generate) and validates values against them.
-//
-// Keys are served in snake_case: "missedCall.policy" becomes
-// "missed_call.policy". Option values are data and stay as written.
+// go generate) and validates values against them. Option values are data
+// and stay as written.
 package catalog
 
 //go:generate cp ../../../contracts/settings.json ../../../contracts/strings.json .
@@ -17,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"ticket/internal/serializers"
 )
@@ -67,10 +64,23 @@ type Setting struct {
 
 // Text is one UI text definition.
 type Text struct {
-	Key        string            `json:"key"`
-	Audience   []string          `json:"audience"`
-	Max_length int               `json:"max_length"`
-	Default    map[string]string `json:"default"`
+	Key         string            `json:"key"`
+	Audience    []string          `json:"audience"`
+	Max_length  int               `json:"max_length"`
+	Default     map[string]string `json:"default"`
+	Description string            `json:"description,omitempty"`
+}
+
+// Settings_version and Texts_version are the catalogs' "version".
+var Settings_version, Texts_version int
+
+// Edit_role is the lowest role that may change the setting (absent in the
+// catalog = bank_admin).
+func (s *Setting) Edit_role_or_default() string {
+	if s.Edit_role == "" {
+		return "bank_admin"
+	}
+	return s.Edit_role
 }
 
 var (
@@ -81,71 +91,28 @@ var (
 	text_by_key    = map[string]*Text{}
 )
 
-// Snake_key turns a contract key ("missedCall.autoRecallCount") into its
-// snake_case form ("missed_call.auto_recall_count").
-func Snake_key(key string) string {
-	parts := strings.Split(key, ".")
-	for i, p := range parts {
-		var b strings.Builder
-		for j, r := range p {
-			if unicode.IsUpper(r) {
-				if j > 0 {
-					b.WriteByte('_')
-				}
-				r = unicode.ToLower(r)
-			}
-			b.WriteRune(r)
-		}
-		parts[i] = b.String()
-	}
-	return strings.Join(parts, ".")
-}
-
 func init() {
+	// The catalogs use the API's names already (snake_case fields and keys).
 	var raw struct {
-		Settings []struct {
-			Setting
-			Asset_kinds    []string    `json:"assetKinds"`
-			Asset_language string      `json:"assetLanguage"`
-			Depends_on     *Depends_on `json:"dependsOn"`
-			Replaced_by    string      `json:"replacedBy"`
-			Edit_role      string      `json:"editRole"`
-		} `json:"settings"`
+		Version  int       `json:"version"`
+		Settings []Setting `json:"settings"`
 	}
 	if err := json.Unmarshal(settings_json, &raw); err != nil {
 		log.Fatal("catalog settings.json: ", err)
 	}
-	for _, r := range raw.Settings {
-		s := r.Setting
-		s.Key = Snake_key(s.Key)
-		s.Asset_kinds, s.Asset_language, s.Edit_role = r.Asset_kinds, r.Asset_language, r.Edit_role
-		if r.Depends_on != nil {
-			s.Depends_on = &Depends_on{Key: Snake_key(r.Depends_on.Key), Values: r.Depends_on.Values}
-		}
-		if r.Replaced_by != "" {
-			s.Replaced_by = Snake_key(r.Replaced_by)
-		}
-		Settings = append(Settings, s)
-	}
+	Settings, Settings_version = raw.Settings, raw.Version
 	for i := range Settings {
 		setting_by_key[Settings[i].Key] = &Settings[i]
 	}
 
 	var raw_texts struct {
-		Strings []struct {
-			Text
-			Max_length int `json:"maxLength"`
-		} `json:"strings"`
+		Version int    `json:"version"`
+		Strings []Text `json:"strings"`
 	}
 	if err := json.Unmarshal(strings_json, &raw_texts); err != nil {
 		log.Fatal("catalog strings.json: ", err)
 	}
-	for _, r := range raw_texts.Strings {
-		t := r.Text
-		t.Key = Snake_key(t.Key)
-		t.Max_length = r.Max_length
-		Texts = append(Texts, t)
-	}
+	Texts, Texts_version = raw_texts.Strings, raw_texts.Version
 	for i := range Texts {
 		text_by_key[Texts[i].Key] = &Texts[i]
 	}
@@ -198,6 +165,10 @@ func Validate_setting(s *Setting, path string, value any, assets Asset_lookup) [
 			is := issue(path, "out_of_range", "must be between %d and %d", deref(s.Min), deref(s.Max))
 			is.Params = map[string]any{"min": deref(s.Min), "max": deref(s.Max)}
 			return []serializers.Issue{is}
+		}
+	case "number":
+		if _, ok := value.(float64); !ok {
+			return []serializers.Issue{issue(path, "invalid_type", "must be a number")}
 		}
 	case "boolean":
 		if _, ok := value.(bool); !ok {
@@ -389,6 +360,63 @@ func validate_holidays(path string, value any) []serializers.Issue {
 			if k != "date" && k != "label" {
 				issues = append(issues, issue(p+"."+k, "unknown_key", "unknown field"))
 			}
+		}
+	}
+	return issues
+}
+
+var placeholder_re = regexp.MustCompile(`\{(\w+)\}`)
+
+func placeholders(s string) []string {
+	var out []string
+	for _, m := range placeholder_re.FindAllStringSubmatch(s, -1) {
+		out = append(out, m[1])
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Validate_text checks a text override (contract I18nTextPartial): known
+// languages, not empty, at most max_length characters, the same
+// {placeholders} as the default, and no Arabic for printed texts (ticket.*).
+func Validate_text(t *Text, path string, value any) []serializers.Issue {
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return []serializers.Issue{issue(path, "invalid_type", "must be an object {fr?, en?, ar?}")}
+	}
+	var issues []serializers.Issue
+	langs := make([]string, 0, len(obj))
+	for lang := range obj {
+		langs = append(langs, lang)
+	}
+	slices.Sort(langs)
+	want := placeholders(t.Default["fr"])
+	for _, lang := range langs {
+		p := path + "." + lang
+		if !slices.Contains(Languages, lang) || (lang == "ar" && strings.HasPrefix(t.Key, "ticket.")) {
+			issues = append(issues, issue(p, "language_not_allowed", "language not allowed for this text"))
+			continue
+		}
+		str, ok := obj[lang].(string)
+		if !ok {
+			issues = append(issues, issue(p, "invalid_type", "must be a string"))
+			continue
+		}
+		if strings.TrimSpace(str) == "" {
+			is := issue(p, "too_short", "can't be empty")
+			is.Params = map[string]any{"min": 1}
+			issues = append(issues, is)
+			continue
+		}
+		if len([]rune(str)) > t.Max_length {
+			is := issue(p, "too_long", "max length %d", t.Max_length)
+			is.Params = map[string]any{"max": t.Max_length, "max_length": t.Max_length}
+			issues = append(issues, is)
+		}
+		if got := placeholders(str); !slices.Equal(got, want) {
+			is := issue(p, "placeholders_mismatch", "must use the placeholders %v", want)
+			is.Params = map[string]any{"expected": want}
+			issues = append(issues, is)
 		}
 	}
 	return issues

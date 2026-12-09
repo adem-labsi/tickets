@@ -5,55 +5,55 @@
   // problems lists them all; a file that would change the bank's look is the vendor's (CR-6).
   import { onDestroy } from 'svelte';
   import { api, call } from '$lib/api/client';
-  import type { SettingDefinition } from '$lib/api/types';
-  import { can, rankAtLeast } from '$lib/auth/permissions';
+  import type { setting_definition } from '$lib/api/types';
+  import { can, rank_at_least } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
-  import { issueMessage } from '$lib/i18n/errors';
+  import { issue_message } from '$lib/i18n/errors';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
   import {
-    canConfirm,
-    countActions,
-    defaultExportName,
-    fileNameFrom,
-    groupChanges,
-    groupProblems,
+    can_confirm,
+    count_actions,
+    default_export_name,
+    file_name_from,
+    group_changes,
+    group_problems,
     idle,
     next,
-    nothingToChange,
-    precheckProfile,
-    sendProfile,
-    type ChangeAction,
-    type ImportEvent,
-    type ProfileChange,
+    nothing_to_change,
+    precheck_profile,
+    send_profile,
+    type change_action,
+    type import_event,
+    type profile_change,
   } from '$lib/profile/import';
-  import { loadSchema } from '$lib/settings/form.svelte';
-  import { describeError, say } from '$lib/setup/text';
+  import { load_schema } from '$lib/settings/form.svelte';
+  import { describe_error, say } from '$lib/setup/text';
   import Button from '$lib/ui/Button.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
 
   const role = $derived(session.user?.role);
   /** A bank admin may import a file only if it leaves the bank's look as it is. */
-  const lookIsVendors = $derived(!!role && !rankAtLeast(role, 'superadmin'));
+  const look_is_vendors = $derived(!!role && !rank_at_least(role, 'superadmin'));
   const collator = $derived(new Intl.Collator(i18n.lang, { sensitivity: 'base', numeric: true }));
   const count = (n: number) => new Intl.NumberFormat(i18n.lang).format(n);
 
   // Setting names for the preview; the key alone when the schema cannot be read.
-  let definitions = $state<SettingDefinition[]>([]);
-  loadSchema()
+  let definitions = $state<setting_definition[]>([]);
+  load_schema()
     .then((d) => (definitions = d))
     .catch(() => {});
-  const settingLabel = (key: string) => localized(definitions.find((d) => d.key === key)?.label);
+  const setting_label = (key: string) => localized(definitions.find((d) => d.key === key)?.label);
 
   // ------------------------------------------------------------------ export
 
   let exporting = $state(false);
-  async function exportProfile() {
+  async function export_profile() {
     exporting = true;
     try {
       const request = api.GET('/client-profile/export', { parseAs: 'blob' });
       const blob = (await call(request)) as unknown as Blob;
       const { response } = await request;
-      const name = fileNameFrom(response.headers.get('content-disposition'), defaultExportName(new Date()));
+      const name = file_name_from(response.headers.get('content-disposition'), default_export_name(new Date()));
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -64,7 +64,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       toasts.push('success', t('profile.exported', { name }));
     } catch (e) {
-      toasts.push('error', describeError(e));
+      toasts.push('error', describe_error(e));
     } finally {
       exporting = false;
     }
@@ -73,14 +73,14 @@
   // ------------------------------------------------------------------ import
 
   let imp = $state(idle());
-  const send = (e: ImportEvent) => (imp = next(imp, e));
+  const send = (e: import_event) => (imp = next(imp, e));
   let abort: (() => void) | null = null;
   onDestroy(() => abort?.());
 
-  const groups = $derived(imp.preview ? groupChanges(imp.preview, collator.compare) : []);
-  const totals = $derived(imp.preview ? countActions(imp.preview) : null);
-  const nothing = $derived(!!imp.preview && nothingToChange(imp.preview));
-  const problemGroups = $derived(imp.problems ? groupProblems(imp.problems) : []);
+  const groups = $derived(imp.preview ? group_changes(imp.preview, collator.compare) : []);
+  const totals = $derived(imp.preview ? count_actions(imp.preview) : null);
+  const nothing = $derived(!!imp.preview && nothing_to_change(imp.preview));
+  const problem_groups = $derived(imp.problems ? group_problems(imp.problems) : []);
   const busy = $derived(imp.state === 'previewing' || imp.state === 'applying');
 
   async function choose(input: HTMLInputElement) {
@@ -90,21 +90,21 @@
     abort?.();
     send({ type: 'choose', file });
     const mine = imp;
-    const refused = await precheckProfile(file);
+    const refused = await precheck_profile(file);
     if (imp.file !== mine.file) return;
     if (refused) return void send({ type: 'failed', error: refused });
     await run(file, true);
   }
 
   async function confirm() {
-    if (!canConfirm(imp) || !imp.file) return;
+    if (!can_confirm(imp) || !imp.file) return;
     send({ type: 'confirm' });
     await run(imp.file, false);
   }
 
   /** Send the file (dry run or not) and feed the answer to the state machine. */
-  async function run(file: File, dryRun: boolean) {
-    const sending = sendProfile(file, dryRun, (p) => {
+  async function run(file: File, dry_run: boolean) {
+    const sending = send_profile(file, dry_run, (p) => {
       if (imp.file === file) send({ type: 'progress', progress: p });
     });
     abort = sending.abort;
@@ -112,8 +112,8 @@
     if (imp.file !== file) return;
     abort = null;
     if (!outcome.ok) return void send({ type: 'failed', error: outcome.error, problems: outcome.problems });
-    send(dryRun ? { type: 'previewed', result: outcome.result } : { type: 'applied', result: outcome.result });
-    if (!dryRun) toasts.push('success', t('profile.applied'));
+    send(dry_run ? { type: 'previewed', result: outcome.result } : { type: 'applied', result: outcome.result });
+    if (!dry_run) toasts.push('success', t('profile.applied'));
   }
 
   function cancel() {
@@ -124,9 +124,9 @@
 
   // ------------------------------------------------------------------ labels
 
-  const changeName = (c: ProfileChange) => (c.type === 'setting' ? settingLabel(c.key) : '');
-  const actionClass: Record<ChangeAction, string> = { add: 'on', change: 'changed', remove: 'off', reuse: '' };
-  const summary = (n: Record<ChangeAction, number>) =>
+  const change_name = (c: profile_change) => (c.type === 'setting' ? setting_label(c.key) : '');
+  const action_class: Record<change_action, string> = { add: 'on', change: 'changed', remove: 'off', reuse: '' };
+  const summary = (n: Record<change_action, number>) =>
     (['add', 'change', 'remove', 'reuse'] as const)
       .filter((a) => n[a] > 0)
       .map((a) => t(`profile.count.${a}`, { count: n[a], n: count(n[a]) }))
@@ -140,19 +140,19 @@
   <h2 id="export-title">{t('profile.export.title')}</h2>
   <p class="muted">{t('profile.export.body')}</p>
   {#if can(role, 'profile.export')}
-    <Button variant="primary" data-testid="profile-export" busy={exporting} onclick={exportProfile}>{t('profile.export.action')}</Button>
+    <Button variant="primary" data-testid="profile-export" busy={exporting} onclick={export_profile}>{t('profile.export.action')}</Button>
   {/if}
 </section>
 
 <section class="card block" aria-labelledby="import-title" data-testid="profile-import" data-state={imp.state}>
   <h2 id="import-title">{t('profile.import.title')}</h2>
   <p class="muted">{t('profile.import.body')}</p>
-  {#if lookIsVendors}<p class="muted note" data-testid="profile-look-note">{t('profile.import.lookNote')}</p>{/if}
+  {#if look_is_vendors}<p class="muted note" data-testid="profile-look-note">{t('profile.import.look_note')}</p>{/if}
 
   {#if can(role, 'profile.import')}
     <div class="pick">
       <label class="btn-file" class:disabled={busy}>
-        <span>{imp.state === 'idle' ? t('profile.import.choose') : t('profile.import.chooseOther')}</span>
+        <span>{imp.state === 'idle' ? t('profile.import.choose') : t('profile.import.choose_other')}</span>
         <input type="file" name="profile-file" accept=".zip,application/zip" disabled={busy} onchange={(e) => choose(e.currentTarget)} />
       </label>
       <small class="muted">{t('profile.import.types')}</small>
@@ -178,13 +178,13 @@
     <div class="alert-error failed" role="alert" data-testid="profile-error">
       {#if imp.problems}
         <p>{t('profile.problems.title', { count: imp.problems.length, n: count(imp.problems.length) })}</p>
-        {#each problemGroups as g (g.part)}
+        {#each problem_groups as g (g.part)}
           <h3>{t(`profile.part.${g.part}`)}</h3>
           <ul>
             {#each g.problems as p, i (i)}
               <li data-testid="profile-problem" data-path={p.issue.path}>
                 {#if p.where}<span class="code" dir="ltr">{p.where}</span>{/if}
-                <span>{say(issueMessage(p.issue))}</span>
+                <span>{say(issue_message(p.issue))}</span>
               </li>
             {/each}
           </ul>
@@ -192,7 +192,7 @@
       {:else}
         <p>{say(imp.error) || t('error.generic')}</p>
       {/if}
-      <p class="nothing-applied">{t('profile.nothingApplied')}</p>
+      <p class="nothing-applied">{t('profile.nothing_applied')}</p>
     </div>
   {/if}
 
@@ -203,7 +203,7 @@
       <p class="ok" role="status" data-testid="profile-nothing">{t('profile.nothing')}</p>
     {:else}
       <p role="status" data-testid="profile-summary"><strong>{t('profile.preview.title')}</strong> {summary(totals)}</p>
-      <p class="muted">{t('profile.preview.notYet')}</p>
+      <p class="muted">{t('profile.preview.not_yet')}</p>
     {/if}
 
     {#if !nothing}
@@ -214,9 +214,9 @@
             <ul>
               {#each g.changes as c (c.action + c.key)}
                 <li data-testid="profile-change" data-action={c.action} data-key={c.key}>
-                  <span class="chip {actionClass[c.action]}">{t(`profile.action.${c.action}`)}</span>
-                  {#if changeName(c)}
-                    <span>{changeName(c)}</span>
+                  <span class="chip {action_class[c.action]}">{t(`profile.action.${c.action}`)}</span>
+                  {#if change_name(c)}
+                    <span>{change_name(c)}</span>
                     <span class="code muted" dir="ltr">{c.key}</span>
                   {:else}
                     <bdi class:code={c.type !== 'asset'}>{c.key}</bdi>

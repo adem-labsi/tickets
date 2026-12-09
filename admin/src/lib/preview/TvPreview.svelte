@@ -2,20 +2,20 @@
   // TV screen preview (research R11): an approximation of the TV app with the layout of
   // `display.layout`, the bank's colours, logos, fonts and texts, and a sample call taken from
   // the branch's first service and counter. Follows unsaved edits.
-  import { fontStack } from '$lib/branding/fonts';
+  import { font_stack } from '$lib/branding/fonts';
   import { t } from '$lib/i18n/index.svelte';
-  import { assetUrl, catalogText, color, inLang, langList, sampleCall, type PreviewData } from './model';
+  import { asset_url, catalog_text, color, in_lang, lang_list, sample_call, type preview_data } from './model';
 
-  let { data }: { data: PreviewData } = $props();
+  let { data }: { data: preview_data } = $props();
 
   const v = (k: string) => data.value(k);
   const layout = $derived(String(v('display.layout') ?? 'adsLeft'));
-  const langs = $derived(langList(v('display.languages'), ['ar', 'fr']));
-  const shown = $derived(v('display.languageMode') === 'sideBySide' ? langs.slice(0, 2) : langs.slice(0, 1));
-  const call = $derived(sampleCall(data.services, data.counters));
-  const logo = $derived(assetUrl(data.assets, v('brand.logoMono')) ?? assetUrl(data.assets, v('brand.logo')));
-  const background = $derived(assetUrl(data.assets, v('brand.background')));
-  const ticker = $derived(shown.map((l) => inLang(v('display.tickerText'), l)).filter(Boolean).join('  ·  '));
+  const langs = $derived(lang_list(v('display.languages'), ['ar', 'fr']));
+  const shown = $derived(v('display.language_mode') === 'sideBySide' ? langs.slice(0, 2) : langs.slice(0, 1));
+  const call = $derived(sample_call(data.services, data.counters));
+  const logo = $derived(asset_url(data.assets, v('brand.logo_mono')) ?? asset_url(data.assets, v('brand.logo')));
+  const background = $derived(asset_url(data.assets, v('brand.background')));
+  const ticker = $derived(shown.map((l) => in_lang(v('display.ticker_text'), l)).filter(Boolean).join('  ·  '));
   const recent = $derived(
     data.services
       .filter((s) => s.active)
@@ -29,16 +29,16 @@
       `--p-bg:${color(v('theme.background'), '#061E48')}`,
       `--p-surface:${color(v('theme.surface'), '#0E2F66')}`,
       `--p-text:${color(v('theme.text'), '#FFFFFF')}`,
-      `--p-on-primary:${color(v('theme.textOnPrimary'), '#FFFFFF')}`,
-      `--p-on-accent:${color(v('theme.textOnAccent'), '#1A1A1A')}`,
-      `--p-latin:${fontStack(data.fonts.latin)}`,
-      `--p-arabic:${fontStack(data.fonts.arabic, data.fonts.latin)}`,
+      `--p-on-primary:${color(v('theme.text_on_primary'), '#FFFFFF')}`,
+      `--p-on-accent:${color(v('theme.text_on_accent'), '#1A1A1A')}`,
+      `--p-latin:${font_stack(data.fonts.latin)}`,
+      `--p-arabic:${font_stack(data.fonts.arabic, data.fonts.latin)}`,
       background ? `--p-bg-image:url(${JSON.stringify(background)})` : '',
     ]
       .filter(Boolean)
       .join(';'),
   );
-  const tx = (key: string, lang: (typeof langs)[number]) => catalogText(data.texts, key, lang);
+  const tx = (key: string, lang: (typeof langs)[number]) => catalog_text(data.texts, key, lang);
 </script>
 
 {#snippet words(key: string)}
@@ -50,23 +50,23 @@
     <header class="bar">
       {#if logo}<img class="logo" src={logo} alt="" data-testid="tv-logo" />{/if}
       <span class="bank">
-        {#each shown as l (l)}<span class="w" lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>{inLang(v('brand.name'), l)}</span>{/each}
+        {#each shown as l (l)}<span class="w" lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>{in_lang(v('brand.name'), l)}</span>{/each}
       </span>
-      {#if v('display.showClock') !== false}<span class="clock">10:24</span>{/if}
+      {#if v('display.show_clock') !== false}<span class="clock">10:24</span>{/if}
     </header>
     <div class="body">
       {#if layout !== 'callsOnly'}
-        <div class="ads" aria-hidden="true"><span>{t('preview.adArea')}</span></div>
+        <div class="ads" aria-hidden="true"><span>{t('preview.ad_area')}</span></div>
       {/if}
       <div class="calls">
         <div class="now" data-testid="tv-call">
-          <div class="label">{@render words('tv.nowServing')}</div>
+          <div class="label">{@render words('tv.now_serving')}</div>
           <div class="num">{call.number}</div>
-          <div class="where">{@render words('tv.counter')} <strong>{call.counterNumber}</strong></div>
+          <div class="where">{@render words('tv.counter')} <strong>{call.counter_number}</strong></div>
         </div>
         {#if layout !== 'adsFullscreen'}
           <div class="recent" data-testid="tv-recent">
-            <div class="label">{@render words('tv.recentCalls')}</div>
+            <div class="label">{@render words('tv.recent_calls')}</div>
             {#each recent as r (r.number)}
               <div class="row"><span>{r.number}</span><span class="arrow">→</span><span>{r.counter}</span></div>
             {/each}

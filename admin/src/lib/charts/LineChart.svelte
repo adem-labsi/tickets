@@ -3,49 +3,49 @@
   // time runs right to left in Arabic, a missing value breaks the line instead of drawing a
   // zero, and the same numbers are available as a table.
   import { i18n, t } from '$lib/i18n/index.svelte';
-  import { labelIndexes, niceTicks, segments } from './scale';
+  import { label_indexes, nice_ticks, segments } from './scale';
 
-  interface Point {
+  interface point {
     t: string;
     value: number | null;
   }
-  interface Props {
-    points: Point[];
+  interface props {
+    points: point[];
     /** Name of the figure (axis title, table header) */
     label: string;
     /** Label of a point's time (axis and table) */
-    formatX: (t: string) => string;
+    format_x: (t: string) => string;
     /** A value as read by people (count or duration) */
-    formatY: (v: number) => string;
+    format_y: (v: number) => string;
     /** Column header of the time in the table view */
-    xLabel: string;
+    x_label: string;
     /** Ticks in whole units of this size (60 for durations in seconds) */
     unit?: number;
   }
-  let { points, label, formatX, formatY, xLabel, unit = 1 }: Props = $props();
+  let { points, label, format_x, format_y, x_label, unit = 1 }: props = $props();
 
   const W = 760;
   const H = 260;
   const PAD = { top: 12, bottom: 34, side: 64, end: 16 };
-  const plotW = W - PAD.side - PAD.end;
-  const plotH = H - PAD.top - PAD.bottom;
+  const plot_w = W - PAD.side - PAD.end;
+  const plot_h = H - PAD.top - PAD.bottom;
 
   const rtl = $derived(i18n.lang === 'ar');
-  const ticks = $derived(niceTicks(Math.max(0, ...points.map((p) => p.value ?? 0)), 4, unit));
+  const ticks = $derived(nice_ticks(Math.max(0, ...points.map((p) => p.value ?? 0)), 4, unit));
   const top = $derived(ticks.at(-1)!);
 
   /** x of point i; in Arabic the axis starts on the right. */
   const x = (i: number) => {
     const n = points.length;
-    const pos = n <= 1 ? plotW / 2 : (i * plotW) / (n - 1);
-    return rtl ? left + plotW - pos : left + pos;
+    const pos = n <= 1 ? plot_w / 2 : (i * plot_w) / (n - 1);
+    return rtl ? left + plot_w - pos : left + pos;
   };
   // Text inherits the page direction (Arabic labels read right to left), so `end` is the side
   // away from the plot for value labels, and inward for the last time label, in both directions.
-  const y = (v: number) => PAD.top + plotH - (v / top) * plotH;
+  const y = (v: number) => PAD.top + plot_h - (v / top) * plot_h;
   /** Inline-start edge of the plot: the value axis sits on the inline-start side. */
   const left = $derived(rtl ? PAD.end : PAD.side);
-  const axisX = $derived(rtl ? left + plotW : left);
+  const axis_x = $derived(rtl ? left + plot_w : left);
 
   const runs = $derived(segments(points.map((p, i) => (p.value === null ? null : { i, v: p.value }))));
   const lines = $derived(runs.map((r) => r.values.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')));
@@ -56,38 +56,38 @@
       return `M${x(first.i)},${y(0)} ${r.values.map((p) => `L${x(p.i)},${y(p.v)}`).join(' ')} L${x(last.i)},${y(0)}Z`;
     }),
   );
-  const xLabels = $derived(labelIndexes(points.length, 8));
+  const x_labels = $derived(label_indexes(points.length, 8));
 </script>
 
 <figure class="chart">
   <svg viewBox="0 0 {W} {H}" role="img" aria-label={label}>
     <g class="grid">
       {#each ticks as v (v)}
-        <line x1={left} x2={left + plotW} y1={y(v)} y2={y(v)} />
-        <text x={rtl ? axisX + 8 : axisX - 8} y={y(v)} dy="0.35em" text-anchor="end">{formatY(v)}</text>
+        <line x1={left} x2={left + plot_w} y1={y(v)} y2={y(v)} />
+        <text x={rtl ? axis_x + 8 : axis_x - 8} y={y(v)} dy="0.35em" text-anchor="end">{format_y(v)}</text>
       {/each}
     </g>
     {#each areas as d, i (i)}<path class="area" {d} />{/each}
     {#each lines as pts, i (i)}<polyline class="line" points={pts} />{/each}
     {#each points as p, i (p.t)}
       {#if p.value !== null}
-        <circle class="dot" cx={x(i)} cy={y(p.value)} r="3"><title>{formatX(p.t)} · {formatY(p.value)}</title></circle>
+        <circle class="dot" cx={x(i)} cy={y(p.value)} r="3"><title>{format_x(p.t)} · {format_y(p.value)}</title></circle>
       {/if}
     {/each}
     <g class="xaxis">
-      {#each xLabels as i (i)}
-        <text x={x(i)} y={H - 10} text-anchor={i === points.length - 1 && i > 0 ? 'end' : 'middle'}>{formatX(points[i]!.t)}</text>
+      {#each x_labels as i (i)}
+        <text x={x(i)} y={H - 10} text-anchor={i === points.length - 1 && i > 0 ? 'end' : 'middle'}>{format_x(points[i]!.t)}</text>
       {/each}
     </g>
   </svg>
 
   <details class="as-table">
-    <summary>{t('chart.asTable')}</summary>
+    <summary>{t('chart.as_table')}</summary>
     <table>
-      <thead><tr><th scope="col">{xLabel}</th><th scope="col">{label}</th></tr></thead>
+      <thead><tr><th scope="col">{x_label}</th><th scope="col">{label}</th></tr></thead>
       <tbody>
         {#each points as p (p.t)}
-          <tr><td class="num">{formatX(p.t)}</td><td class="num">{p.value === null ? '—' : formatY(p.value)}</td></tr>
+          <tr><td class="num">{format_x(p.t)}</td><td class="num">{p.value === null ? '—' : format_y(p.value)}</td></tr>
         {/each}
       </tbody>
     </table>

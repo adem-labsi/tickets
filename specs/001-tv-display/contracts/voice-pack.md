@@ -1,6 +1,6 @@
 # Contract: voice pack
 
-A voice pack is a directory per language under `voiceDir` (`/usr/share/bank-queue/tv/voice`):
+A voice pack is a directory per language under `voice_dir` (`/usr/share/bank-queue/tv/voice`):
 
 ```
 voice/
@@ -25,8 +25,8 @@ Clips: WAV PCM 16-bit, mono or stereo, 22.05–48 kHz, short silence trimmed.
     "joiner": "et.wav"
   },
   "numbers": {
-    "useJoiner": "never",
-    "hundredsFirst": true
+    "use_joiner": "never",
+    "hundreds_first": true
   }
 }
 ```
@@ -35,16 +35,16 @@ Clips: WAV PCM 16-bit, mono or stereo, 22.05–48 kHz, short silence trimmed.
 - `number`: clips for 0–99 and 100, 200 … 900.
 - Composition of `n` (0–999): `h = n − n % 100`, `r = n % 100`.
   - `h == 0`: `[r]`. `r == 0`: `[h]`.
-  - otherwise: `[h, r]`, with `joiner` between them when `useJoiner` is `"always"`
+  - otherwise: `[h, r]`, with `joiner` between them when `use_joiner` is `"always"`
     (Arabic: `"ثلاثمائة" "و" "خمسة وأربعون"`) or `"never"` (French/English).
-  - `hundredsFirst: false` reverses the order of the two parts if a language needs it.
+  - `hundreds_first: false` reverses the order of the two parts if a language needs it.
 - Ticket number `"A045"` → letter `A`, then the number 45 (leading zeros are not spoken).
 - Numbers above 999 are spoken digit by digit.
 
 ## Sequence for one call
 
 `chime`, then for each language in `announcement.languages`:
-`ticket`, letter, number, and if `announcement.speakCounter`: `counter`, counter number.
+`ticket`, letter, number, and if `announcement.speak_counter`: `counter`, counter number.
 The language block is repeated `announcement.repeat` times (the chime plays once).
 `announcement.mode = chime` → chime only; `none` → nothing (the call is still highlighted).
 

@@ -3,9 +3,9 @@
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
   import { page } from '$app/state';
-  import { ApiError } from '$lib/api/errors';
-  import { branchFor, landing, signIn } from '$lib/auth/session.svelte';
-  import { errorMessage } from '$lib/i18n/errors';
+  import { api_error } from '$lib/api/errors';
+  import { branch_for, landing, sign_in } from '$lib/auth/session.svelte';
+  import { error_message } from '$lib/i18n/errors';
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Field from '$lib/ui/Field.svelte';
@@ -24,10 +24,10 @@
     busy = true;
     error = '';
     try {
-      const user = await signIn(username.trim(), password);
-      await goto(base + landing(user, next, branchFor(null)), { replaceState: true });
+      const user = await sign_in(username.trim(), password);
+      await goto(base + landing(user, next, branch_for(null)), { replaceState: true });
     } catch (err) {
-      const m = errorMessage(err instanceof ApiError ? err : { status: 0, code: 'unreachable' });
+      const m = error_message(err instanceof api_error ? err : { status: 0, code: 'unreachable' });
       error = t(m.key, m.params);
       password = '';
     } finally {
@@ -40,7 +40,7 @@
   <div class="lang"><LanguageSwitch /></div>
   <form class="card" onsubmit={submit} novalidate>
     <h1>{t('login.title')}</h1>
-    {#if next}<p class="muted">{t('login.sessionEnded')}</p>{/if}
+    {#if next}<p class="muted">{t('login.session_ended')}</p>{/if}
     <Field label={t('login.username')} required>
       {#snippet children(a)}<input {...a} name="username" autocomplete="username" bind:value={username} required />{/snippet}
     </Field>

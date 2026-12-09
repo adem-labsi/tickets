@@ -1,4 +1,4 @@
-// VoicePack: clip sequence of one call (contracts/voice-pack.md).
+// voice_pack_t: clip sequence of one call (contracts/voice-pack.md).
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -16,7 +16,7 @@ static void touch(const QString &path)
 }
 
 // A pack with only file names that matter: content is never read here.
-static void makeLang(const QDir &root, const QString &lang, bool joiner)
+static void make_lang(const QDir &root, const QString &lang, bool joiner)
 {
     root.mkpath(lang);
     const QDir d(root.filePath(lang));
@@ -43,8 +43,8 @@ static void makeLang(const QDir &root, const QString &lang, bool joiner)
                                                 { QStringLiteral("joiner"), QStringLiteral("joiner.wav") },
                                                 { QStringLiteral("letter"), letters },
                                                 { QStringLiteral("number"), numbers } } },
-        { QStringLiteral("numbers"), QJsonObject{ { QStringLiteral("useJoiner"), joiner ? "always" : "never" },
-                                                  { QStringLiteral("hundredsFirst"), true } } }
+        { QStringLiteral("numbers"), QJsonObject{ { QStringLiteral("use_joiner"), joiner ? "always" : "never" },
+                                                  { QStringLiteral("hundreds_first"), true } } }
     };
     QFile f(d.filePath(QStringLiteral("pack.json")));
     QVERIFY(f.open(QIODevice::WriteOnly));
@@ -59,11 +59,11 @@ static QStringList names(const QStringList &files)
     return out;
 }
 
-class TestVoicePack : public QObject
+class test_voice_pack : public QObject
 {
     Q_OBJECT
     QTemporaryDir tmp;
-    VoicePack pack;
+    voice_pack_t pack;
 
 private slots:
     void initTestCase()
@@ -71,13 +71,13 @@ private slots:
         QVERIFY(tmp.isValid());
         const QDir root(tmp.path());
         touch(root.filePath(QStringLiteral("chime.wav")));
-        makeLang(root, QStringLiteral("fr"), false);
-        makeLang(root, QStringLiteral("ar"), true);
+        make_lang(root, QStringLiteral("fr"), false);
+        make_lang(root, QStringLiteral("ar"), true);
         QVERIFY(pack.load(tmp.path()));
         QCOMPARE(pack.languages().size(), 2);
     }
 
-    void numberComposition_data()
+    void number_composition_data()
     {
         QTest::addColumn<QString>("lang");
         QTest::addColumn<int>("n");
@@ -91,31 +91,31 @@ private slots:
         QTest::newRow("900 ar") << "ar" << 900 << QStringList{ "900" };
         QTest::newRow("1200 digit by digit") << "fr" << 1200 << QStringList{ "1", "2", "0", "0" };
     }
-    void numberComposition()
+    void number_composition()
     {
         QFETCH(QString, lang);
         QFETCH(int, n);
         QFETCH(QStringList, clips);
-        QCOMPARE(pack.numberClips(lang, n), clips);
+        QCOMPARE(pack.number_clips(lang, n), clips);
     }
 
-    void fullCall()
+    void full_call()
     {
-        VoiceSettings s; // voice, [ar, fr], repeat 1, counter on
-        const QStringList seq = names(pack.sequenceFor(QStringLiteral("A045"), 3, s));
+        voice_settings s; // voice, [ar, fr], repeat 1, counter on
+        const QStringList seq = names(pack.sequence_for(QStringLiteral("A045"), 3, s));
         const QString root = QDir(tmp.path()).dirName();
         QCOMPARE(seq, (QStringList{ root + "/chime",
                                     "ar/ticket", "ar/A", "ar/n45", "ar/counter", "ar/n3",
                                     "fr/ticket", "fr/A", "fr/n45", "fr/counter", "fr/n3" }));
     }
 
-    void languageOrderAndRepeat()
+    void language_order_and_repeat()
     {
-        VoiceSettings s;
+        voice_settings s;
         s.languages = { QStringLiteral("fr"), QStringLiteral("ar") };
         s.repeat = 2;
-        s.speakCounter = false;
-        const QStringList seq = names(pack.sequenceFor(QStringLiteral("B7"), 3, s));
+        s.speak_counter = false;
+        const QStringList seq = names(pack.sequence_for(QStringLiteral("B7"), 3, s));
         QCOMPARE(seq.size(), 1 + 2 * 2 * 3); // chime once, then (ticket, letter, number) × 2 languages × 2
         QCOMPARE(seq.at(1), QStringLiteral("fr/ticket"));
         QCOMPARE(seq.at(4), QStringLiteral("ar/ticket"));
@@ -124,38 +124,38 @@ private slots:
 
     void modes()
     {
-        VoiceSettings s;
+        voice_settings s;
         s.mode = QStringLiteral("none");
-        QVERIFY(pack.sequenceFor(QStringLiteral("A1"), 1, s).isEmpty());
+        QVERIFY(pack.sequence_for(QStringLiteral("A1"), 1, s).isEmpty());
         s.mode = QStringLiteral("chime");
-        QCOMPARE(pack.sequenceFor(QStringLiteral("A1"), 1, s).size(), 1);
+        QCOMPARE(pack.sequence_for(QStringLiteral("A1"), 1, s).size(), 1);
     }
 
-    void missingClipsAreSkipped()
+    void missing_clips_are_skipped()
     {
-        VoiceSettings s;
+        voice_settings s;
         s.languages = { QStringLiteral("fr"), QStringLiteral("en") }; // no "en" pack
         // Letter Z has no clip; the rest is still spoken.
-        const QStringList seq = names(pack.sequenceFor(QStringLiteral("Z12"), 2, s));
+        const QStringList seq = names(pack.sequence_for(QStringLiteral("Z12"), 2, s));
         QVERIFY(seq.contains(QStringLiteral("fr/n12")));
         QVERIFY(!seq.join(QLatin1Char(',')).contains(QStringLiteral("en/")));
         QCOMPARE(seq.size(), 1 + 4); // chime, ticket, 12, counter, 2
     }
 
-    void arabicJoinerInSequence()
+    void arabic_joiner_in_sequence()
     {
-        VoiceSettings s;
+        voice_settings s;
         s.languages = { QStringLiteral("ar") };
-        s.speakCounter = false;
-        const QStringList seq = names(pack.sequenceFor(QStringLiteral("C345"), 0, s));
+        s.speak_counter = false;
+        const QStringList seq = names(pack.sequence_for(QStringLiteral("C345"), 0, s));
         QCOMPARE(seq.mid(1), (QStringList{ "ar/ticket", "ar/C", "ar/n300", "ar/joiner", "ar/n45" }));
     }
 
-    void allFilesForPreload()
+    void all_files_for_preload()
     {
-        QVERIFY(pack.allFiles().size() > 200);
+        QVERIFY(pack.all_files().size() > 200);
     }
 };
 
-QTEST_GUILESS_MAIN(TestVoicePack)
+QTEST_GUILESS_MAIN(test_voice_pack)
 #include "tst_voicepack.moc"

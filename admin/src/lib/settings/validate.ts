@@ -2,22 +2,22 @@
 // saving. The server checks the same rules (PATCH /settings) and names its error paths the same
 // way (CR-1): `<key>`, `<key>.fr`, `<key>.<day>.<range>`, `<key>.<index>.date`, so its answers
 // land on the same fields.
-import type { Asset, I18nText, SettingDefinition } from '$lib/api/types';
-import { issueMessage, type Message } from '$lib/i18n/errors';
-import { unknownTokens } from '$lib/preview/ticket';
-import type { FieldErrors } from '$lib/setup/validate';
+import type { asset, i18n_text, setting_definition } from '$lib/api/types';
+import { issue_message, type message } from '$lib/i18n/errors';
+import { unknown_tokens } from '$lib/preview/ticket';
+import type { field_errors_t } from '$lib/setup/validate';
 
-export type { FieldErrors };
+export type { field_errors_t };
 
-export interface TimeRange {
+export interface time_range {
   from: string;
   to: string;
 }
-/** Opening hours per weekday, "0" = Sunday … "6" = Saturday (models.schema.json WeeklyHours). */
-export type WeeklyHours = Record<string, TimeRange[]>;
-export interface Holiday {
+/** Opening hours per weekday, "0" = Sunday … "6" = Saturday (models.schema.json weekly_hours). */
+export type weekly_hours = Record<string, time_range[]>;
+export interface holiday {
   date: string;
-  label?: I18nText;
+  label?: i18n_text;
 }
 
 export const DAYS = ['0', '1', '2', '3', '4', '5', '6'] as const;
@@ -26,23 +26,23 @@ export const COLOR = /^#[0-9A-Fa-f]{6}$/;
 export const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-type Def = Pick<SettingDefinition, 'key' | 'type' | 'min' | 'max' | 'options' | 'variables' | 'assetKinds' | 'assetLanguage'>;
+type def = Pick<setting_definition, 'key' | 'type' | 'min' | 'max' | 'options' | 'variables' | 'asset_kinds' | 'asset_language'>;
 
-export interface ValidateContext {
+export interface validate_context {
   /** The bank's assets; without them, asset ids are not checked here (the server still does). */
-  assets?: readonly Pick<Asset, 'id' | 'kind' | 'language'>[];
+  assets?: readonly Pick<asset, 'id' | 'kind' | 'language'>[];
 }
 
-const issue = (code: string, params?: Record<string, unknown>): Message => issueMessage({ code: code as never, params });
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const issue = (code: string, params?: Record<string, unknown>): message => issue_message({ code: code as never, params });
+const is_object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function checkVariables(e: FieldErrors, def: Def, path: string, text: string): void {
-  const unknown = unknownTokens(text, def.variables);
+function check_variables(e: field_errors_t, def: def, path: string, text: string): void {
+  const unknown = unknown_tokens(text, def.variables);
   if (unknown.length) e[path] = issue('unknown_variable', { unknown: unknown.map((u) => `{${u}}`), allowed: def.variables!.map((v) => `{${v}}`) });
 }
 
 /** Is `s` a real calendar date written YYYY-MM-DD? */
-export function isDate(s: unknown): boolean {
+export function is_date(s: unknown): boolean {
   if (typeof s !== 'string') return false;
   const m = DATE.exec(s);
   if (!m) return false;
@@ -51,8 +51,8 @@ export function isDate(s: unknown): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
 }
 
-function checkI18n(e: FieldErrors, def: Def, path: string, value: unknown): void {
-  if (!isObject(value) || typeof value.fr !== 'string') {
+function check_i18n(e: field_errors_t, def: def, path: string, value: unknown): void {
+  if (!is_object(value) || typeof value.fr !== 'string') {
     e[path] = issue('invalid_type', { expected: 'object' });
     return;
   }
@@ -60,12 +60,12 @@ function checkI18n(e: FieldErrors, def: Def, path: string, value: unknown): void
   // French is what the other languages fall back to: no text in other languages without it.
   if (blank(value.fr) && (!blank(value.en) || !blank(value.ar))) e[`${path}.fr`] = issue('required');
   for (const lang of ['fr', 'en', 'ar'] as const) {
-    if (typeof value[lang] === 'string') checkVariables(e, def, `${path}.${lang}`, value[lang] as string);
+    if (typeof value[lang] === 'string') check_variables(e, def, `${path}.${lang}`, value[lang] as string);
   }
 }
 
-function checkWeeklyHours(e: FieldErrors, path: string, value: unknown): void {
-  if (!isObject(value)) {
+function check_weekly_hours(e: field_errors_t, path: string, value: unknown): void {
+  if (!is_object(value)) {
     e[path] = issue('invalid_type', { expected: 'object' });
     return;
   }
@@ -79,8 +79,8 @@ function checkWeeklyHours(e: FieldErrors, path: string, value: unknown): void {
     const ok: { from: string; to: string; i: number }[] = [];
     ranges.forEach((r: unknown, i: number) => {
       const at = `${path}.${day}.${i}`;
-      const from = isObject(r) ? r.from : undefined;
-      const to = isObject(r) ? r.to : undefined;
+      const from = is_object(r) ? r.from : undefined;
+      const to = is_object(r) ? r.to : undefined;
       let bad = false;
       if (typeof from !== 'string' || !TIME.test(from)) (e[`${at}.from`] = issue('invalid_format', { format: 'HH:MM' })), (bad = true);
       if (typeof to !== 'string' || !TIME.test(to)) (e[`${at}.to`] = issue('invalid_format', { format: 'HH:MM' })), (bad = true);
@@ -96,7 +96,7 @@ function checkWeeklyHours(e: FieldErrors, path: string, value: unknown): void {
   }
 }
 
-function checkHolidays(e: FieldErrors, def: Def, path: string, value: unknown): void {
+function check_holidays(e: field_errors_t, def: def, path: string, value: unknown): void {
   if (!Array.isArray(value)) {
     e[path] = issue('invalid_type', { expected: 'array' });
     return;
@@ -104,33 +104,33 @@ function checkHolidays(e: FieldErrors, def: Def, path: string, value: unknown): 
   const seen = new Set<string>();
   value.forEach((h: unknown, i: number) => {
     const at = `${path}.${i}`;
-    const date = isObject(h) ? h.date : undefined;
-    if (!isDate(date)) e[`${at}.date`] = issue('invalid_format', { format: 'date' });
+    const date = is_object(h) ? h.date : undefined;
+    if (!is_date(date)) e[`${at}.date`] = issue('invalid_format', { format: 'date' });
     else if (seen.has(date as string)) e[`${at}.date`] = issue('duplicate_item');
     else seen.add(date as string);
-    if (isObject(h) && h.label !== undefined) checkI18n(e, def, `${at}.label`, h.label);
+    if (is_object(h) && h.label !== undefined) check_i18n(e, def, `${at}.label`, h.label);
   });
 }
 
-function checkAsset(e: FieldErrors, def: Def, path: string, value: unknown, ctx: ValidateContext): void {
+function check_asset(e: field_errors_t, def: def, path: string, value: unknown, ctx: validate_context): void {
   if (value === null) return;
-  if (typeof value !== 'string' || !value) {
-    e[path] = issue('invalid_type', { expected: 'string' });
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    e[path] = issue('invalid_type', { expected: 'integer' });
     return;
   }
   if (!ctx.assets) return;
   const a = ctx.assets.find((x) => x.id === value);
   if (!a) e[path] = issue('asset_not_found');
-  else if (def.assetKinds && !def.assetKinds.includes(a.kind)) e[path] = issue('asset_kind', { allowed: def.assetKinds });
-  else if (def.assetLanguage && a.language !== def.assetLanguage) e[path] = issue('asset_language', { expected: def.assetLanguage });
+  else if (def.asset_kinds && !def.asset_kinds.includes(a.kind)) e[path] = issue('asset_kind', { allowed: def.asset_kinds });
+  else if (def.asset_language && a.language !== def.asset_language) e[path] = issue('asset_language', { expected: def.asset_language });
 }
 
 /**
  * Errors of one value of one setting, `path → message`. `null` ("use the level above") is
  * always valid. A number field left empty holds `''` and is reported as required.
  */
-export function validateSetting(def: Def, value: unknown, ctx: ValidateContext = {}): FieldErrors {
-  const e: FieldErrors = {};
+export function validate_setting(def: def, value: unknown, ctx: validate_context = {}): field_errors_t {
+  const e: field_errors_t = {};
   const path = def.key;
   if (value === null) return e;
   switch (def.type) {
@@ -149,7 +149,7 @@ export function validateSetting(def: Def, value: unknown, ctx: ValidateContext =
     }
     case 'string':
       if (typeof value !== 'string') e[path] = issue('invalid_type', { expected: 'string' });
-      else checkVariables(e, def, path, value);
+      else check_variables(e, def, path, value);
       break;
     case 'enum': {
       const allowed = (def.options ?? []).map((o) => o.value);
@@ -165,7 +165,7 @@ export function validateSetting(def: Def, value: unknown, ctx: ValidateContext =
       break;
     }
     case 'i18nText':
-      checkI18n(e, def, path, value);
+      check_i18n(e, def, path, value);
       break;
     case 'color':
       if (typeof value !== 'string' || !COLOR.test(value)) e[path] = issue('invalid_format', { format: '#RRGGBB' });
@@ -174,13 +174,13 @@ export function validateSetting(def: Def, value: unknown, ctx: ValidateContext =
       if (typeof value !== 'string' || !TIME.test(value)) e[path] = issue('invalid_format', { format: 'HH:MM' });
       break;
     case 'weeklyHours':
-      checkWeeklyHours(e, path, value);
+      check_weekly_hours(e, path, value);
       break;
     case 'holidays':
-      checkHolidays(e, def, path, value);
+      check_holidays(e, def, path, value);
       break;
     case 'asset':
-      checkAsset(e, def, path, value, ctx);
+      check_asset(e, def, path, value, ctx);
       break;
     default:
       e[path] = issue('invalid_value');
@@ -189,26 +189,26 @@ export function validateSetting(def: Def, value: unknown, ctx: ValidateContext =
 }
 
 /** Errors of every edit (key → value), merged. Keys with no definition are left to the server. */
-export function validateEdits(defs: readonly Def[], edits: Readonly<Record<string, unknown>>, ctx: ValidateContext = {}): FieldErrors {
-  const byKey = new Map(defs.map((d) => [d.key, d]));
-  const out: FieldErrors = {};
+export function validate_edits(defs: readonly def[], edits: Readonly<Record<string, unknown>>, ctx: validate_context = {}): field_errors_t {
+  const by_key = new Map(defs.map((d) => [d.key, d]));
+  const out: field_errors_t = {};
   for (const [key, value] of Object.entries(edits)) {
-    const def = byKey.get(key);
-    if (def) Object.assign(out, validateSetting(def, value, ctx));
+    const def = by_key.get(key);
+    if (def) Object.assign(out, validate_setting(def, value, ctx));
   }
   return out;
 }
 
 /** Errors that belong to one setting (its key or any path under it). */
-export function errorsOf(errors: FieldErrors, key: string): FieldErrors {
-  const out: FieldErrors = {};
+export function errors_of(errors: field_errors_t, key: string): field_errors_t {
+  const out: field_errors_t = {};
   for (const [path, m] of Object.entries(errors)) if (path === key || path.startsWith(key + '.')) out[path] = m;
   return out;
 }
 
 /** Errors without those of one setting. */
-export function withoutErrorsOf(errors: FieldErrors, key: string): FieldErrors {
-  const out: FieldErrors = {};
+export function without_errors_of(errors: field_errors_t, key: string): field_errors_t {
+  const out: field_errors_t = {};
   for (const [path, m] of Object.entries(errors)) if (!(path === key || path.startsWith(key + '.'))) out[path] = m;
   return out;
 }

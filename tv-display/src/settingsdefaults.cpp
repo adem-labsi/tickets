@@ -7,13 +7,13 @@
 
 #include "log.h"
 
-QVariantMap SettingsDefaults::forDisplay()
+QVariantMap settings_defaults::for_display()
 {
     static const QVariantMap defaults = [] {
         QVariantMap out;
         QFile f(QStringLiteral(":/contracts/settings.json"));
         if (!f.open(QIODevice::ReadOnly)) {
-            qCWarning(lcState) << "settings.json missing from resources";
+            qCWarning(lc_state) << "settings.json missing from resources";
             return out;
         }
         const QJsonArray defs = QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("settings")).toArray();

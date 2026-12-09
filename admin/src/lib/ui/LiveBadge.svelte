@@ -2,16 +2,16 @@
   // Connection state of the live data (FR-008): connecting, live, or offline since a time.
   // While offline the page keeps the last known values; the badge says they are not live.
   import { i18n, t } from '$lib/i18n/index.svelte';
-  import type { LiveStatus } from '$lib/live/branchStore.svelte';
-  import { formatTime } from '$lib/time/format';
+  import type { live_status } from '$lib/live/branch_store.svelte';
+  import { format_time } from '$lib/time/format';
 
-  interface Props {
-    status: LiveStatus;
+  interface props {
+    status: live_status;
     /** Server time (ms) when the connection was lost. */
-    offlineSince: number | null;
-    timeZone: string;
+    offline_since: number | null;
+    time_zone: string;
   }
-  let { status, offlineSince, timeZone }: Props = $props();
+  let { status, offline_since, time_zone }: props = $props();
 </script>
 
 <span class="badge {status}" role="status" data-testid="live-badge" data-status={status}>
@@ -21,7 +21,7 @@
   {:else if status === 'connecting'}
     {t('live.badge.connecting')}
   {:else}
-    {offlineSince === null ? t('live.badge.offline') : t('live.badge.offlineSince', { time: formatTime(offlineSince, timeZone, i18n.lang) })}
+    {offline_since === null ? t('live.badge.offline') : t('live.badge.offline_since', { time: format_time(offline_since, time_zone, i18n.lang) })}
   {/if}
 </span>
 

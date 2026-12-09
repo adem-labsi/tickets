@@ -22,6 +22,6 @@ Row {
     I18nLabel {
         anchors.verticalCenter: parent.verticalCenter
         texts: S.labels.offline
-        pixelSize: root.size * 0.8
+        pixel_size: root.size * 0.8
     }
 }

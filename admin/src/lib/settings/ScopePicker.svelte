@@ -1,24 +1,24 @@
 <script lang="ts">
   // Which level the form edits (research R8): the whole bank, the selected branch, or one
   // service in it. Only the levels the page's settings have, and only with a branch to show.
-  import type { Branch, Service } from '$lib/api/types';
+  import type { branch_t, service } from '$lib/api/types';
   import { localized, t } from '$lib/i18n/index.svelte';
-  import type { Scope } from './resolve';
+  import type { scope_t } from './resolve';
 
-  interface Props {
-    scope: Scope;
-    serviceId: string | null;
+  interface props {
+    scope: scope_t;
+    service_id: number | null;
     /** Levels the page's settings can be set at. */
-    scopes: readonly Scope[];
-    branch: Branch | null;
-    services: Service[];
+    scopes: readonly scope_t[];
+    branch: branch_t | null;
+    services: service[];
     disabled?: boolean;
-    onchange: (scope: Scope, serviceId: string | null) => void;
+    onchange: (scope: scope_t, service_id: number | null) => void;
   }
-  let { scope, serviceId, scopes, branch, services, disabled = false, onchange }: Props = $props();
+  let { scope, service_id, scopes, branch, services, disabled = false, onchange }: props = $props();
 
   const name = `scope-${Math.random().toString(36).slice(2, 9)}`;
-  const active = $derived(services.filter((s) => s.active || s.id === serviceId));
+  const active = $derived(services.filter((s) => s.active || s.id === service_id));
 </script>
 
 <fieldset class="scope" {disabled} data-testid="scope-picker">
@@ -34,14 +34,14 @@
   {/if}
   {#if scopes.includes('service') && branch && active.length}
     <span class="opt">
-      <label><input type="radio" {name} value="service" checked={scope === 'service'} onchange={() => onchange('service', serviceId ?? active[0]?.id ?? null)} /> {t('settings.scope.service')}</label>
-      <select name="scope-service" aria-label={t('settings.scope.service')} value={serviceId ?? ''} onchange={(e) => onchange('service', e.currentTarget.value)}>
-        {#if !serviceId}<option value="" disabled>{t('settings.scope.pickService')}</option>{/if}
+      <label><input type="radio" {name} value="service" checked={scope === 'service'} onchange={() => onchange('service', service_id ?? active[0]?.id ?? null)} /> {t('settings.scope.service')}</label>
+      <select name="scope-service" aria-label={t('settings.scope.service')} value={service_id ?? ''} onchange={(e) => onchange('service', Number(e.currentTarget.value))}>
+        {#if !service_id}<option value="" disabled>{t('settings.scope.pick_service')}</option>{/if}
         {#each active as s (s.id)}<option value={s.id}>{s.code} · {localized(s.name)}</option>{/each}
       </select>
     </span>
   {/if}
-  {#if disabled}<small class="muted">{t('settings.scope.saveFirst')}</small>{/if}
+  {#if disabled}<small class="muted">{t('settings.scope.save_first')}</small>{/if}
 </fieldset>
 
 <style>

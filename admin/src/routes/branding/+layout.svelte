@@ -9,7 +9,7 @@
 
   let { children } = $props();
 
-  const query = $derived(session.selectedBranchId ? `?branch=${encodeURIComponent(session.selectedBranchId)}` : '');
+  const query = $derived(session.selected_branch_id ? `?branch=${encodeURIComponent(session.selected_branch_id)}` : '');
   const current = $derived(page.url.pathname.replace(/\/+$/, '').endsWith('/library') ? 'library' : 'look');
   const tabs = $derived([
     { id: 'look', label: t('branding.tab.look'), href: `${base}/branding${query}` },

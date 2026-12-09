@@ -9,76 +9,76 @@
   import { base } from '$app/paths';
   import { page } from '$app/state';
   import { api, call } from '$lib/api/client';
-  import { isAbort } from '$lib/api/errors';
-  import type { StatsBreakdownRow, StatsSeries, StatsSummary } from '$lib/api/types';
+  import { is_abort } from '$lib/api/errors';
+  import type { stats_breakdown_row, stats_series, stats_summary } from '$lib/api/types';
   import { session } from '$lib/auth/session.svelte';
   import BarChart from '$lib/charts/BarChart.svelte';
   import LineChart from '$lib/charts/LineChart.svelte';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
-  import { describeError } from '$lib/setup/text';
+  import { describe_error } from '$lib/setup/text';
   import {
-    baseParams,
-    breakdownsFor,
-    exportFileName,
-    intervalFor,
-    isDurationMetric,
-    isEmpty,
+    base_params,
+    breakdowns_for,
+    export_file_name,
+    interval_for,
+    is_duration_metric,
+    is_empty,
     MAX_DAYS,
     METRICS,
-    periodProblem,
-    pickBreakdown,
-    presetOf,
-    presetPeriod,
+    period_problem,
+    pick_breakdown,
+    preset_of,
+    preset_period,
     PRESETS,
-    type BreakdownBy,
-    type ExportFormat,
-    type Metric,
-    type Preset,
-    type StatsQuery,
+    type breakdown_by,
+    type export_format,
+    type metric_t,
+    type preset_t,
+    type stats_query,
   } from '$lib/stats/query';
-  import { formatDayMonth, formatDuration, formatTime, locale } from '$lib/time/format';
-  import { serverClock } from '$lib/time/serverClock';
+  import { format_day_month, format_duration, format_time, locale } from '$lib/time/format';
+  import { server_clock } from '$lib/time/server_clock';
   import Button from '$lib/ui/Button.svelte';
-  import Table, { type Column } from '$lib/ui/Table.svelte';
+  import Table, { type column } from '$lib/ui/Table.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
 
   // ------------------------------------------------------------------ what is asked
 
-  const timeZone = $derived(session.selectedBranch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
+  const time_zone = $derived(session.selected_branch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
   const several = $derived(session.branches.length > 1);
-  const allBranches = $derived(several && page.url.searchParams.get('scope') === 'all');
+  const all_branches = $derived(several && page.url.searchParams.get('scope') === 'all');
 
   // Last 7 days by default, taken once from the server clock.
   let from = $state('');
   let to = $state('');
   {
-    const p = presetPeriod('last7', serverClock.now(), session.selectedBranch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
+    const p = preset_period('last7', server_clock.now(), session.selected_branch?.timezone ?? session.branches[0]?.timezone ?? 'UTC');
     from = p.from;
     to = p.to;
   }
   const period = $derived({ from, to });
-  const problem = $derived(periodProblem(period));
-  const preset = $derived(problem ? null : presetOf(period, serverClock.now(), timeZone));
+  const problem = $derived(period_problem(period));
+  const preset = $derived(problem ? null : preset_of(period, server_clock.now(), time_zone));
 
-  let metric = $state<Metric>('issued');
-  let wantedBy = $state<BreakdownBy | null>(null);
-  const offered = $derived(breakdownsFor(session.user?.role, allBranches));
-  const by = $derived(pickBreakdown(wantedBy, offered));
-  let format = $state<ExportFormat>('xlsx');
+  let metric = $state<metric_t>('issued');
+  let wanted_by = $state<breakdown_by | null>(null);
+  const offered = $derived(breakdowns_for(session.user?.role, all_branches));
+  const by = $derived(pick_breakdown(wanted_by, offered));
+  let format = $state<export_format>('xlsx');
 
-  const query = $derived<StatsQuery | null>(
-    problem || (!allBranches && !session.selectedBranchId) ? null : { period, branchId: allBranches ? null : session.selectedBranchId, timeZone },
+  const query = $derived<stats_query | null>(
+    problem || (!all_branches && !session.selected_branch_id) ? null : { period, branch_id: all_branches ? null : session.selected_branch_id, time_zone },
   );
-  const interval = $derived(intervalFor(period));
+  const interval = $derived(interval_for(period));
 
-  function choosePreset(p: Preset | 'custom') {
+  function choose_preset(p: preset_t | 'custom') {
     if (p === 'custom') return;
-    const next = presetPeriod(p, serverClock.now(), timeZone);
+    const next = preset_period(p, server_clock.now(), time_zone);
     from = next.from;
     to = next.to;
   }
 
-  function chooseScope(scope: string) {
+  function choose_scope(scope: string) {
     const q = new URLSearchParams(page.url.searchParams);
     if (scope === 'all') q.set('scope', 'all');
     else q.delete('scope');
@@ -88,11 +88,11 @@
 
   // ------------------------------------------------------------------ server answers
 
-  let summary = $state<StatsSummary | null>(null);
-  let series = $state<StatsSeries | null>(null);
-  let rows = $state<StatsBreakdownRow[] | null>(null);
-  let rowsBy = $state<BreakdownBy | null>(null);
-  let loadError = $state<string | null>(null);
+  let summary = $state<stats_summary | null>(null);
+  let series = $state<stats_series | null>(null);
+  let rows = $state<stats_breakdown_row[] | null>(null);
+  let rows_by = $state<breakdown_by | null>(null);
+  let load_error = $state<string | null>(null);
   let retries = $state(0);
 
   /** Run one `/stats/*` read; a newer one aborts it (its answer is dropped). */
@@ -103,7 +103,7 @@
         if (!ctrl.signal.aborted) done(d);
       },
       (e) => {
-        if (!isAbort(e) && !ctrl.signal.aborted) loadError = describeError(e);
+        if (!is_abort(e) && !ctrl.signal.aborted) load_error = describe_error(e);
       },
     );
     return () => ctrl.abort();
@@ -112,88 +112,88 @@
   $effect(() => {
     void retries;
     if (!query) return;
-    const params = baseParams(query);
+    const params = base_params(query);
     summary = null;
-    loadError = null;
+    load_error = null;
     return read((signal) => call(api.GET('/stats/summary', { params: { query: params }, signal })), (d) => (summary = d));
   });
 
   $effect(() => {
     void retries;
     if (!query) return;
-    const params = { ...baseParams(query), metric, interval: intervalFor(query.period) };
+    const params = { ...base_params(query), metric, interval: interval_for(query.period) };
     return read((signal) => call(api.GET('/stats/timeseries', { params: { query: params }, signal })), (d) => (series = d));
   });
 
   $effect(() => {
     void retries;
     if (!query) return;
-    const params = { ...baseParams(query), by };
+    const params = { ...base_params(query), by };
     const asked = by;
     return read(
       (signal) => call(api.GET('/stats/breakdown', { params: { query: params }, signal })),
       (d) => {
         rows = d.items;
-        rowsBy = asked;
+        rows_by = asked;
       },
     );
   });
 
   // Branch and service names in the interface language (the server's labels are French).
-  let serviceNames = $state<Map<string, string>>(new Map());
+  let service_names = $state<Map<string, string>>(new Map());
   $effect(() => {
     void call(api.GET('/services')).then(
-      (r) => (serviceNames = new Map(r.items.map((s) => [s.id, localized(s.name)]))),
+      (r) => (service_names = new Map(r.items.map((s) => [String(s.id), localized(s.name)]))),
       () => {},
     );
   });
-  function rowLabel(r: StatsBreakdownRow, kind: BreakdownBy): string {
+  function row_label(r: stats_breakdown_row, kind: breakdown_by): string {
     if (kind === 'branch') {
-      const b = session.branches.find((x) => x.id === r.key);
+      const b = session.branches.find((x) => String(x.id) === r.key);
       if (b) return localized(b.name);
     }
-    if (kind === 'service') return serviceNames.get(r.key) ?? r.label;
+    if (kind === 'service') return service_names.get(r.key) ?? r.label;
     return r.label;
   }
 
   // ------------------------------------------------------------------ display
 
-  const empty = $derived(summary !== null && isEmpty(summary));
-  const numberFormat = $derived(new Intl.NumberFormat(locale(i18n.lang)));
-  const show = (v: number | null | undefined, duration: boolean) => (v == null ? '—' : duration ? formatDuration(v, i18n.lang) : numberFormat.format(v));
+  const empty = $derived(summary !== null && is_empty(summary));
+  const number_format = $derived(new Intl.NumberFormat(locale(i18n.lang)));
+  const show = (v: number | null | undefined, duration: boolean) => (v == null ? '—' : duration ? format_duration(v, i18n.lang) : number_format.format(v));
 
-  const FIGURES = ['issued', 'served', 'missed', 'cancelled', 'transferred', 'avgWaitSec', 'p90WaitSec', 'maxWaitSec', 'avgServiceSec'] as const;
+  const FIGURES = ['issued', 'served', 'missed', 'cancelled', 'transferred', 'avg_wait_sec', 'p90_wait_sec', 'max_wait_sec', 'avg_service_sec'] as const;
 
-  const formatX = (iso: string) => (series?.interval === 'hour' ? formatTime(iso, timeZone, i18n.lang) : formatDayMonth(iso, timeZone, i18n.lang));
-  const formatY = (v: number) => show(v, isDurationMetric(metric));
-  const seriesReady = $derived(series !== null && series.metric === metric && series.interval === interval);
+  const format_x = (iso: string) => (series?.interval === 'hour' ? format_time(iso, time_zone, i18n.lang) : format_day_month(iso, time_zone, i18n.lang));
+  const format_y = (v: number) => show(v, is_duration_metric(metric));
+  const series_ready = $derived(series !== null && series.metric === metric && series.interval === interval);
 
-  type Row = StatsBreakdownRow & { name: string };
-  const shownRows = $derived.by<Row[]>(() => {
-    if (!rows || !rowsBy) return [];
-    const list = rows.map((r) => ({ ...r, name: rowLabel(r, rowsBy!) }));
+  type row = stats_breakdown_row & { name: string };
+  const shown_rows = $derived.by<row[]>(() => {
+    if (!rows || !rows_by) return [];
+    const list = rows.map((r) => ({ ...r, name: row_label(r, rows_by!) }));
     // Hours stay in clock order; everything else, the busiest first.
-    return rowsBy === 'hourOfDay' ? list : list.sort((a, b) => b.issued - a.issued);
+    return rows_by === 'hourOfDay' ? list : list.sort((a, b) => b.issued - a.issued);
   });
 
-  const columns: Column<Row>[] = $derived([
-    { key: 'name', label: t(`stats.by.${rowsBy ?? by}`), sortValue: (r) => r.name, cell: nameCell },
-    { key: 'issued', label: t('stats.figure.issued'), sortValue: (r) => r.issued, cell: issuedCell, align: 'end' },
-    { key: 'served', label: t('stats.figure.served'), sortValue: (r) => r.served, cell: servedCell, align: 'end' },
-    { key: 'missed', label: t('stats.figure.missed'), sortValue: (r) => r.missed, cell: missedCell, align: 'end' },
-    { key: 'avgWaitSec', label: t('stats.figure.avgWaitSec'), sortValue: (r) => r.avgWaitSec, cell: waitCell, align: 'end' },
-    { key: 'avgServiceSec', label: t('stats.figure.avgServiceSec'), sortValue: (r) => r.avgServiceSec, cell: serviceCell, align: 'end' },
+  const columns: column<row>[] = $derived([
+    { key: 'name', label: t(`stats.by.${rows_by ?? by}`), sort_value: (r) => r.name, cell: name_cell },
+    { key: 'issued', label: t('stats.figure.issued'), sort_value: (r) => r.issued, cell: issued_cell, align: 'end' },
+    { key: 'served', label: t('stats.figure.served'), sort_value: (r) => r.served, cell: served_cell, align: 'end' },
+    { key: 'missed', label: t('stats.figure.missed'), sort_value: (r) => r.missed, cell: missed_cell, align: 'end' },
+    { key: 'avg_wait_sec', label: t('stats.figure.avg_wait_sec'), sort_value: (r) => r.avg_wait_sec, cell: wait_cell, align: 'end' },
+    { key: 'avg_service_sec', label: t('stats.figure.avg_service_sec'), sort_value: (r) => r.avg_service_sec, cell: service_cell, align: 'end' },
   ]);
 
   // ------------------------------------------------------------------ export
 
   let exporting = $state(false);
-  async function exportFile() {
+  async function export_file() {
     if (!query) return;
     exporting = true;
-    const name = exportFileName(query.period, format);
+    const name = export_file_name(query.period, format);
     try {
-      const blob = await call(api.GET('/stats/export', { params: { query: { ...baseParams(query), format } }, parseAs: 'blob' }));
+      const blob = await call(api.GET('/stats/export', { params: { query: { ...base_params(query), format } }, parseAs: 'blob' }));
       const url = URL.createObjectURL(blob as Blob);
       const a = document.createElement('a');
       a.href = url;
@@ -203,19 +203,19 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
-      toasts.push('error', describeError(e));
+      toasts.push('error', describe_error(e));
     } finally {
       exporting = false;
     }
   }
 </script>
 
-{#snippet nameCell(r: Row)}<bdi>{r.name}</bdi>{/snippet}
-{#snippet issuedCell(r: Row)}<span class="num">{show(r.issued, false)}</span>{/snippet}
-{#snippet servedCell(r: Row)}<span class="num">{show(r.served, false)}</span>{/snippet}
-{#snippet missedCell(r: Row)}<span class="num">{show(r.missed, false)}</span>{/snippet}
-{#snippet waitCell(r: Row)}<span class="num">{show(r.avgWaitSec, true)}</span>{/snippet}
-{#snippet serviceCell(r: Row)}<span class="num">{show(r.avgServiceSec, true)}</span>{/snippet}
+{#snippet name_cell(r: row)}<bdi>{r.name}</bdi>{/snippet}
+{#snippet issued_cell(r: row)}<span class="num">{show(r.issued, false)}</span>{/snippet}
+{#snippet served_cell(r: row)}<span class="num">{show(r.served, false)}</span>{/snippet}
+{#snippet missed_cell(r: row)}<span class="num">{show(r.missed, false)}</span>{/snippet}
+{#snippet wait_cell(r: row)}<span class="num">{show(r.avg_wait_sec, true)}</span>{/snippet}
+{#snippet service_cell(r: row)}<span class="num">{show(r.avg_service_sec, true)}</span>{/snippet}
 
 <h1>{t('nav.stats')}</h1>
 <p class="muted intro">{t('stats.intro')}</p>
@@ -224,15 +224,15 @@
   {#if several}
     <label>
       <span>{t('stats.scope')}</span>
-      <select name="scope" value={allBranches ? 'all' : 'branch'} onchange={(e) => chooseScope(e.currentTarget.value)}>
-        <option value="branch">{localized(session.selectedBranch?.name)}</option>
+      <select name="scope" value={all_branches ? 'all' : 'branch'} onchange={(e) => choose_scope(e.currentTarget.value)}>
+        <option value="branch">{localized(session.selected_branch?.name)}</option>
         <option value="all">{t('stats.scope.all')}</option>
       </select>
     </label>
   {/if}
   <label>
     <span>{t('stats.preset')}</span>
-    <select name="preset" value={preset ?? 'custom'} onchange={(e) => choosePreset(e.currentTarget.value as Preset | 'custom')}>
+    <select name="preset" value={preset ?? 'custom'} onchange={(e) => choose_preset(e.currentTarget.value as preset_t | 'custom')}>
       {#each PRESETS as p (p)}<option value={p}>{t(`stats.preset.${p}`)}</option>{/each}
       <option value="custom" disabled={preset !== null}>{t('stats.preset.custom')}</option>
     </select>
@@ -252,8 +252,8 @@
 
 {#if problem}
   <!-- nothing to ask until the period is right -->
-{:else if loadError}
-  <p class="alert-error" role="alert">{loadError} <Button onclick={() => retries++}>{t('common.retry')}</Button></p>
+{:else if load_error}
+  <p class="alert-error" role="alert">{load_error} <Button onclick={() => retries++}>{t('common.retry')}</Button></p>
 {:else if !summary}
   <p class="muted" aria-live="polite">{t('common.loading')}</p>
 {:else if empty}
@@ -284,9 +284,9 @@
         </select>
       </label>
     </div>
-    {#if seriesReady && series}
+    {#if series_ready && series}
       <div data-testid="stats-chart" data-metric={series.metric} data-interval={series.interval}>
-        <LineChart points={series.points} label={t(`stats.figure.${series.metric}`)} xLabel={t(series.interval === 'hour' ? 'stats.hour' : 'stats.day')} unit={isDurationMetric(series.metric) ? 60 : 1} {formatX} {formatY} />
+        <LineChart points={series.points} label={t(`stats.figure.${series.metric}`)} x_label={t(series.interval === 'hour' ? 'stats.hour' : 'stats.day')} unit={is_duration_metric(series.metric) ? 60 : 1} {format_x} {format_y} />
       </div>
     {:else}
       <p class="muted">{t('common.loading')}</p>
@@ -298,16 +298,16 @@
       <h2 id="breakdown-title">{t('stats.breakdown.title')}</h2>
       <label>
         <span>{t('stats.by')}</span>
-        <select name="by" value={by} onchange={(e) => (wantedBy = e.currentTarget.value as BreakdownBy)}>
+        <select name="by" value={by} onchange={(e) => (wanted_by = e.currentTarget.value as breakdown_by)}>
           {#each offered as b (b)}<option value={b}>{t(`stats.by.${b}`)}</option>{/each}
         </select>
       </label>
     </div>
-    {#if rows && rowsBy === by}
-      <div data-testid="stats-breakdown" data-by={rowsBy}>
-        <BarChart rows={shownRows.map((r) => ({ key: r.key, label: r.name, value: r[metric] }))} label={t(`stats.figure.${metric}`)} format={formatY} />
+    {#if rows && rows_by === by}
+      <div data-testid="stats-breakdown" data-by={rows_by}>
+        <BarChart rows={shown_rows.map((r) => ({ key: r.key, label: r.name, value: r[metric] }))} label={t(`stats.figure.${metric}`)} format={format_y} />
         <div class="table">
-          <Table rows={shownRows} {columns} rowKey={(r) => r.key} caption={t('stats.breakdown.title')} empty={t('stats.breakdown.none')} />
+          <Table rows={shown_rows} {columns} row_key={(r) => r.key} caption={t('stats.breakdown.title')} empty={t('stats.breakdown.none')} />
         </div>
       </div>
     {:else}
@@ -326,7 +326,7 @@
           <option value="csv">{t('stats.export.csv')}</option>
         </select>
       </label>
-      <Button variant="primary" data-testid="stats-export" busy={exporting} onclick={exportFile}>{t('stats.export.action')}</Button>
+      <Button variant="primary" data-testid="stats-export" busy={exporting} onclick={export_file}>{t('stats.export.action')}</Button>
     </div>
   </section>
 {/if}

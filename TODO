@@ -42,7 +42,8 @@ TODO:
 [] TV display (tv-display/, specs/001-tv-display)
     [x] Calls, announcements, ads, settings, offline, remote commands
     [x] Tests: unit (QtTest); the integration test against the mock left with the mock
-    [] Read snake_case keys from the Go API (/live, settings, texts) and rebuild the integration test on it
+    [x] Read snake_case keys from the Go API (/live, settings, texts); code in snake_case
+    [] Rebuild the integration test on the Go API
     [] Final voice recordings (ar/fr/en)
     [] Check on the real hardware (HDMI sound, video ads, 7-day soak)
 
@@ -52,15 +53,20 @@ TODO:
         client profile)
     [x] Tests: Vitest unit + Playwright e2e per story, role matrix
     [x] Offline build check, bundle budget, nginx snippet, ISO build and install
-    [] Against the Go API: snake_case JSON, integer ids, two roles; the e2e specs
-        still use the removed mock's seed data
+    [x] snake_case JSON and code (CLAUDE.md naming rule)
+    [x] Against the Go API: integer ids; the e2e specs reset the API to its demo data
+        (POST /_test/reset, only with BQ_DEV_ENDPOINTS=1): 80 passed
+    [x] Counter screen for agents (/agent): open/pause/close, call next or from the
+        queue, call again, start, finish, absent, transfer
     [x] nginx site that proxies the API and includes the admin snippet (backend)
     [] Manual checks on the real hardware (see admin/README.md)
 
 [x] Ticket Reservation
     [x] Block exist (no tty, no DE, no go back to Wizard...etc, only ssh)
     [x] Service Selection
-    [] Printing
+    [x] Services, waiting counts, texts and languages from the Go API (/live, /events)
+    [x] Printing: ESC/POS to /etc/bank-queue/kiosk.conf printer (logo, ticket.fields, QR, cut)
+    [] Check on the real printer (58/80 mm paper, logo, QR scan)
 
 [] Golang API
     [x] Base setup (net/http server on :8080, Postgres connection, docker-compose for dev)
@@ -152,13 +158,26 @@ TODO:
             settings + texts (validated against the catalogs), assets, playlists,
             ad file info (sha256, duration, size), ad updates lock the row
         [x] Code in snake_case (CLAUDE.md naming rule)
-        [] Still missing vs the contract: stats, audit, client profile, counter
-           transfer/miss/cancel and missed-call policies, day close (go-api-mismatches.md)
+        [x] Every contract route (dev/go-api-check.py: 78/78), keys in snake_case, integer ids
+            [x] Five roles (viewer, agent, branch_manager, bank_admin, superadmin), branch
+                access per user, agents work their own counter only, the look is superadmin's
+            [x] Several branches per server (GET/POST/PATCH /branches, /branches/{id}/status)
+            [x] Ticket lifecycle: waiting, called, serving, done, missed, cancelled; counter
+                call-next, call-ticket, recall, start, complete, miss, transfer; cancel, queue reset
+            [x] Missed-call policies (cancel, autoRecall, grace, reinsert, moveToEnd), grace
+                expiry, automatic recalls, day close, retention (background loop)
+            [x] Settings and texts per scope (global, branch, service), schema and catalog,
+                edit_role, deprecated keys, text placeholders, no Arabic on printed texts
+            [x] Ads (mp4, png, jpeg) and assets served by the API with Range and ETag
+            [x] Statistics (summary, time series, breakdown, Excel/CSV export), audit log,
+                client profile export/import with dry run
+            [x] Login limiter (429), upgrade of databases made by the previous version
+        [] rania018: clients and dev/go-api-check.py to read snake_case keys and integer ids
 
     [] Integration
-        [] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
-        [] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
-        [] Only the Go API touches the database, every app goes through the API
+        [x] Qt app loads services and reserves tickets via the API (drop hardcoded kServices / local counters)
+        [x] Qt app prints the ticket from the POST /tickets response (code, service label, time), API does no printing
+        [x] Only the Go API touches the database, every app goes through the API
         [x] Qt apps (kiosk, screen manager, TV) compiled in late_command from sources on the CD
         [x] systemd unit + add binary to the ISO
             [x] build-iso.sh builds a static binary into isofiles/api

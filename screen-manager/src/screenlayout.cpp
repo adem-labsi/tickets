@@ -5,10 +5,10 @@
 #include <QScreen>
 #include <algorithm>
 
-Q_LOGGING_CATEGORY(lcLayout, "bq.layout")
+Q_LOGGING_CATEGORY(lc_layout, "bq.layout")
 
-ScreenLayout::ScreenLayout(QString kioskPreference, QString tvPreference, QObject *parent)
-    : QObject(parent), m_kioskPref(std::move(kioskPreference)), m_tvPref(std::move(tvPreference))
+screen_layout::screen_layout(QString kiosk_preference, QString tv_preference, QObject *parent)
+    : QObject(parent), m_kiosk_pref(std::move(kiosk_preference)), m_tv_pref(std::move(tv_preference))
 {
     for (QScreen *s : QGuiApplication::screens())
         watch(s);
@@ -20,28 +20,28 @@ ScreenLayout::ScreenLayout(QString kioskPreference, QString tvPreference, QObjec
     recompute();
 }
 
-bool ScreenLayout::isInternal(const QString &name)
+bool screen_layout::is_internal(const QString &name)
 {
     return name.startsWith(QLatin1String("eDP")) || name.startsWith(QLatin1String("LVDS"))
         || name.startsWith(QLatin1String("DSI"));
 }
 
-void ScreenLayout::watch(QScreen *screen)
+void screen_layout::watch(QScreen *screen)
 {
-    connect(screen, &QScreen::geometryChanged, this, &ScreenLayout::recompute, Qt::UniqueConnection);
+    connect(screen, &QScreen::geometryChanged, this, &screen_layout::recompute, Qt::UniqueConnection);
 }
 
-void ScreenLayout::recompute()
+void screen_layout::recompute()
 {
-    struct Out { QString name; QRect geo; };
-    QList<Out> outs;
+    struct out_t { QString name; QRect geo; };
+    QList<out_t> outs;
     for (QScreen *s : QGuiApplication::screens())
         outs.append({ s->name(), s->geometry() });
 
     if (outs.isEmpty()) {
         m_virtual = m_kiosk = m_tv = QRect();
-        m_kioskOutput.clear();
-        m_tvOutput.clear();
+        m_kiosk_output.clear();
+        m_tv_output.clear();
         emit changed();
         return;
     }
@@ -53,17 +53,17 @@ void ScreenLayout::recompute()
         for (int j = i + 1; j < outs.size(); ++j)
             if (outs[i].geo.intersects(outs[j].geo)) { overlap = true; break; }
     if (overlap) {
-        qCWarning(lcLayout) << "screens overlap (no position info?): assuming left-to-right order";
+        qCWarning(lc_layout) << "screens overlap (no position info?): assuming left-to-right order";
         int x = 0;
-        for (Out &o : outs) {
+        for (out_t &o : outs) {
             o.geo.moveTo(x, 0);
             x += o.geo.width();
         }
     }
-    std::sort(outs.begin(), outs.end(), [](const Out &a, const Out &b) { return a.geo.x() < b.geo.x(); });
+    std::sort(outs.begin(), outs.end(), [](const out_t &a, const out_t &b) { return a.geo.x() < b.geo.x(); });
 
     QRect virt;
-    for (const Out &o : outs)
+    for (const out_t &o : outs)
         virt = virt.united(o.geo);
 
     auto find = [&](const QString &name) -> int {
@@ -73,20 +73,20 @@ void ScreenLayout::recompute()
     };
 
     // Explicit choices first, then automatic ones avoid what is already taken.
-    const bool kioskAuto = m_kioskPref == QLatin1String("auto");
-    const bool tvAuto = m_tvPref == QLatin1String("auto");
-    int kiosk = kioskAuto ? -1 : find(m_kioskPref);
-    int tv = tvAuto ? -1 : find(m_tvPref);
-    if (!kioskAuto && kiosk < 0)
-        qCWarning(lcLayout).noquote() << "kioskOutput" << m_kioskPref << "not connected, choosing automatically";
-    if (!tvAuto && tv < 0)
-        qCWarning(lcLayout).noquote() << "tvOutput" << m_tvPref << "not connected, choosing automatically";
+    const bool kiosk_auto = m_kiosk_pref == QLatin1String("auto");
+    const bool tv_auto = m_tv_pref == QLatin1String("auto");
+    int kiosk = kiosk_auto ? -1 : find(m_kiosk_pref);
+    int tv = tv_auto ? -1 : find(m_tv_pref);
+    if (!kiosk_auto && kiosk < 0)
+        qCWarning(lc_layout).noquote() << "kiosk_output" << m_kiosk_pref << "not connected, choosing automatically";
+    if (!tv_auto && tv < 0)
+        qCWarning(lc_layout).noquote() << "tv_output" << m_tv_pref << "not connected, choosing automatically";
     if (tv >= 0 && tv == kiosk)
         tv = -1; // same output asked for both: the kiosk wins
 
     if (kiosk < 0)
         for (int i = 0; i < outs.size(); ++i)
-            if (i != tv && isInternal(outs[i].name)) { kiosk = i; break; }
+            if (i != tv && is_internal(outs[i].name)) { kiosk = i; break; }
     if (kiosk < 0)
         for (int i = 0; i < outs.size(); ++i)
             if (i != tv) { kiosk = i; break; }
@@ -96,7 +96,7 @@ void ScreenLayout::recompute()
     }
     if (tv < 0)
         for (int i = 0; i < outs.size(); ++i)
-            if (i != kiosk && !isInternal(outs[i].name)) { tv = i; break; }
+            if (i != kiosk && !is_internal(outs[i].name)) { tv = i; break; }
     if (tv < 0)
         for (int i = 0; i < outs.size(); ++i)
             if (i != kiosk) { tv = i; break; }
@@ -104,15 +104,15 @@ void ScreenLayout::recompute()
     const QPoint origin = virt.topLeft();
     m_virtual = virt;
     m_kiosk = outs[kiosk].geo.translated(-origin);
-    m_kioskOutput = outs[kiosk].name;
+    m_kiosk_output = outs[kiosk].name;
     m_tv = tv >= 0 ? outs[tv].geo.translated(-origin) : QRect();
-    m_tvOutput = tv >= 0 ? outs[tv].name : QString();
+    m_tv_output = tv >= 0 ? outs[tv].name : QString();
 
     QStringList all;
-    for (const Out &o : outs)
+    for (const out_t &o : outs)
         all << QStringLiteral("%1 %2x%3+%4+%5").arg(o.name).arg(o.geo.width()).arg(o.geo.height()).arg(o.geo.x()).arg(o.geo.y());
-    qCInfo(lcLayout).noquote() << "outputs:" << all.join(QLatin1String(", "))
-                               << "| kiosk ->" << m_kioskOutput
-                               << "| tv ->" << (m_tvOutput.isEmpty() ? QStringLiteral("(none)") : m_tvOutput);
+    qCInfo(lc_layout).noquote() << "outputs:" << all.join(QLatin1String(", "))
+                               << "| kiosk ->" << m_kiosk_output
+                               << "| tv ->" << (m_tv_output.isEmpty() ? QStringLiteral("(none)") : m_tv_output);
     emit changed();
 }

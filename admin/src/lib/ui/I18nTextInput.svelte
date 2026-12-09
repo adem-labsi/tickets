@@ -1,24 +1,24 @@
 <script lang="ts">
   // One text in French, English and Arabic (FR-004). French is the one the others fall back
   // to; Arabic is typed right to left.
-  import type { I18nDraft } from '$lib/setup/validate';
+  import type { i18n_draft } from '$lib/setup/validate';
   import { t } from '$lib/i18n/index.svelte';
 
-  type Lang = 'fr' | 'en' | 'ar';
-  const LANGS: Lang[] = ['fr', 'en', 'ar'];
+  type lang = 'fr' | 'en' | 'ar';
+  const LANGS: lang[] = ['fr', 'en', 'ar'];
 
-  interface Props {
+  interface props {
     label: string;
-    value: I18nDraft;
+    value: i18n_draft;
     /** Input names are `<name>.fr`, `<name>.en`, `<name>.ar`, as the server's error paths. */
     name: string;
-    errors?: Partial<Record<Lang, string | undefined>>;
+    errors?: Partial<Record<lang, string | undefined>>;
     /** French required (most names); otherwise the whole text is optional. */
     required?: boolean;
     help?: string;
     maxlength?: number;
   }
-  let { label, value = $bindable(), name, errors = {}, required = true, help, maxlength }: Props = $props();
+  let { label, value = $bindable(), name, errors = {}, required = true, help, maxlength }: props = $props();
   const uid = `i18n-${Math.random().toString(36).slice(2, 9)}`;
 </script>
 

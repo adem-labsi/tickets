@@ -3,35 +3,35 @@
 // localStorage so a reload or a new tab stays signed in; dropped on sign-out and on any 401.
 export const TOKEN_STORAGE_KEY = 'bq.admin.token';
 
-interface Stored {
+interface stored {
   token: string;
-  expiresAt: string;
+  expires_at: string;
 }
 
-let memory: Stored | null = null;
+let memory: stored | null = null;
 
-function read(): Stored | null {
+function read(): stored | null {
   try {
     const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Stored) : null;
+    return raw ? (JSON.parse(raw) as stored) : null;
   } catch {
     return memory; // private mode or no storage: this tab only
   }
 }
 
 /** The token, or null when there is none or it has expired. */
-export function getToken(now: number = Date.now()): string | null {
+export function get_token(now: number = Date.now()): string | null {
   const s = read();
   if (!s?.token) return null;
-  if (Date.parse(s.expiresAt) <= now) {
-    clearToken();
+  if (Date.parse(s.expires_at) <= now) {
+    clear_token();
     return null;
   }
   return s.token;
 }
 
-export function setToken(token: string, expiresAt: string): void {
-  memory = { token, expiresAt };
+export function set_token(token: string, expires_at: string): void {
+  memory = { token, expires_at };
   try {
     localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(memory));
   } catch {
@@ -39,7 +39,7 @@ export function setToken(token: string, expiresAt: string): void {
   }
 }
 
-export function clearToken(): void {
+export function clear_token(): void {
   memory = null;
   try {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -49,7 +49,7 @@ export function clearToken(): void {
 }
 
 /** Headers for requests that do not go through the typed client (uploads). */
-export function authHeader(): Record<string, string> {
-  const t = getToken();
+export function auth_header(): Record<string, string> {
+  const t = get_token();
   return t ? { authorization: `Bearer ${t}` } : {};
 }

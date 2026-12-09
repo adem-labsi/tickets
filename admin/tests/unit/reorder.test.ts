@@ -1,6 +1,6 @@
-// data-model §4: a drag gives new sortOrder values; only the services that change are patched.
+// data-model §4: a drag gives new sort_order values; only the services that change are patched.
 import { describe, expect, it } from 'vitest';
-import { bySortOrder, move, sortOrderPatches } from '../../src/lib/setup/reorder';
+import { by_sort_order, move, sort_order_patches } from '../../src/lib/setup/reorder';
 
 describe('move', () => {
   it('moves an item forward and back', () => {
@@ -21,31 +21,31 @@ describe('move', () => {
   });
 });
 
-describe('sortOrderPatches', () => {
-  const s = (id: string, sortOrder: number) => ({ id, sortOrder });
+describe('sort_order_patches', () => {
+  const s = (id: number, sort_order: number) => ({ id, sort_order });
 
   it('patches only what moved', () => {
-    const before = [s('A', 0), s('B', 1), s('C', 2), s('D', 3)];
+    const before = [s(1, 0), s(2, 1), s(3, 2), s(4, 3)];
     const after = move(before, 3, 1); // A D B C
-    expect(sortOrderPatches(after)).toEqual([
-      { id: 'D', sortOrder: 1 },
-      { id: 'B', sortOrder: 2 },
-      { id: 'C', sortOrder: 3 },
+    expect(sort_order_patches(after)).toEqual([
+      { id: 4, sort_order: 1 },
+      { id: 2, sort_order: 2 },
+      { id: 3, sort_order: 3 },
     ]);
   });
 
-  it('no change → nothing to send', () => expect(sortOrderPatches([s('A', 0), s('B', 1)])).toEqual([]));
+  it('no change → nothing to send', () => expect(sort_order_patches([s(1, 0), s(2, 1)])).toEqual([]));
 
   it('closes gaps left by deleted services', () => {
-    expect(sortOrderPatches([s('A', 0), s('C', 2), s('E', 4)])).toEqual([
-      { id: 'C', sortOrder: 1 },
-      { id: 'E', sortOrder: 2 },
+    expect(sort_order_patches([s(1, 0), s(3, 2), s(5, 4)])).toEqual([
+      { id: 3, sort_order: 1 },
+      { id: 5, sort_order: 2 },
     ]);
   });
 
-  it('bySortOrder sorts a copy', () => {
-    const list = [s('B', 1), s('A', 0)];
-    expect(bySortOrder(list).map((x) => x.id)).toEqual(['A', 'B']);
-    expect(list[0]!.id).toBe('B');
+  it('by_sort_order sorts a copy', () => {
+    const list = [s(2, 1), s(1, 0)];
+    expect(by_sort_order(list).map((x) => x.id)).toEqual([1, 2]);
+    expect(list[0]!.id).toBe(2);
   });
 });

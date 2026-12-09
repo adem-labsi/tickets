@@ -1,41 +1,41 @@
-import type { Live, Ticket } from '../../../src/lib/api/types';
+import type { live, ticket_t } from '../../../src/lib/api/types';
 
 /** A /live answer for the dashboard of br_central. */
-export const liveData = (over: Partial<Live> = {}): Live =>
+export const live_data = (over: Partial<live> = {}): live =>
   ({
-    serverTime: '2026-12-08T09:00:00Z',
-    branch: { id: 'br_central', code: 'AG-001', name: { fr: 'Centrale' }, timezone: 'Africa/Algiers', active: true },
+    server_time: '2026-12-08T09:00:00Z',
+    branch: { id: 1, code: 'AG-001', name: { fr: 'Centrale' }, timezone: 'Africa/Algiers', active: true },
     services: [],
-    priorityCategories: [],
+    priority_categories: [],
     counters: [],
     queues: [],
-    recentCalls: [],
-    settings: { 'ui.defaultLanguage': 'fr', 'theme.primary': '#000000' },
+    recent_calls: [],
+    settings: { 'ui.default_language': 'fr', 'theme.primary': '#000000' },
     texts: {},
     assets: [],
     displays: [],
     ...over,
-  }) as Live;
+  }) as live;
 
-export const ticket = (over: Partial<Ticket> = {}): Ticket => ({
-  id: 'tk_1',
-  branchId: 'br_central',
+export const ticket = (over: Partial<ticket_t> = {}): ticket_t => ({
+  id: 10,
+  branch_id: 1,
   number: 'A001',
-  serviceId: 'svc_a',
+  service_id: 2,
   seq: 1,
-  priorityCategoryId: null,
+  priority_category_id: null,
   status: 'waiting',
-  issuedAt: '2026-12-08T09:00:00Z',
-  calledAt: null,
-  servingAt: null,
-  finishedAt: null,
-  counterId: null,
-  agentUserId: null,
-  recallCount: 0,
-  missCount: 0,
-  graceUntil: null,
-  transferredFromServiceId: null,
+  issued_at: '2026-12-08T09:00:00Z',
+  called_at: null,
+  serving_at: null,
+  finished_at: null,
+  counter_id: null,
+  agent_user_id: null,
+  recall_count: 0,
+  miss_count: 0,
+  grace_until: null,
+  transferred_from_service_id: null,
   position: 1,
-  estimatedWaitSec: 120,
+  estimated_wait_sec: 120,
   ...over,
 });

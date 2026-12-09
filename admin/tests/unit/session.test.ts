@@ -4,65 +4,65 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ base: '/admin' }));
 
-const { branchAfterLoss, currentPath, landing, pickBranch, safeNext } = await import('../../src/lib/auth/session.svelte');
+const { branch_after_loss, current_path, landing, pick_branch, safe_next } = await import('../../src/lib/auth/session.svelte');
 
-const branches = [{ id: 'br_central' }, { id: 'br_east' }, { id: 'br_west' }];
+const branches = [{ id: 1 }, { id: 2 }, { id: 3 }];
 
-describe('pickBranch', () => {
+describe('pick_branch', () => {
   it('prefers the URL, then this browser, then the first branch', () => {
-    expect(pickBranch(branches, 'br_east', 'br_west')).toBe('br_east');
-    expect(pickBranch(branches, null, 'br_west')).toBe('br_west');
-    expect(pickBranch(branches, null, null)).toBe('br_central');
+    expect(pick_branch(branches, '2', '3')).toBe(2);
+    expect(pick_branch(branches, null, '3')).toBe(3);
+    expect(pick_branch(branches, null, null)).toBe(1);
   });
 
   it('ignores branches the user cannot reach', () => {
-    expect(pickBranch([{ id: 'br_central' }], 'br_east', 'br_east')).toBe('br_central');
+    expect(pick_branch([{ id: 1 }], '2', '2')).toBe(1);
   });
 
   it('gives null when the user has no branch', () => {
-    expect(pickBranch([], 'br_east', null)).toBeNull();
+    expect(pick_branch([], '2', null)).toBeNull();
   });
 });
 
-describe('branchAfterLoss', () => {
+describe('branch_after_loss', () => {
   it('keeps a branch that is still reachable', () => {
-    expect(branchAfterLoss(branches, branches, 'br_east')).toBe('br_east');
+    expect(branch_after_loss(branches, branches, 2)).toBe(2);
   });
   it('moves to the next branch when the current one is gone', () => {
-    expect(branchAfterLoss(branches, [{ id: 'br_central' }, { id: 'br_west' }], 'br_east')).toBe('br_west');
-    expect(branchAfterLoss(branches, [{ id: 'br_central' }], 'br_west')).toBe('br_central');
+    expect(branch_after_loss(branches, [{ id: 1 }, { id: 3 }], 2)).toBe(3);
+    expect(branch_after_loss(branches, [{ id: 1 }], 3)).toBe(1);
   });
   it('gives null when nothing is left', () => {
-    expect(branchAfterLoss(branches, [], 'br_east')).toBeNull();
+    expect(branch_after_loss(branches, [], 2)).toBeNull();
   });
 });
 
-describe('safeNext', () => {
+describe('safe_next', () => {
   it('accepts dashboard paths only', () => {
-    expect(safeNext('/settings/ui?branch=br_east')).toBe('/settings/ui?branch=br_east');
+    expect(safe_next('/settings/ui?branch=2')).toBe('/settings/ui?branch=2');
     for (const bad of ['https://evil.example', '//evil.example', '/\\evil', 'live', '', null, '/login', '/login?next=/x'])
-      expect(safeNext(bad), String(bad)).toBeNull();
+      expect(safe_next(bad), String(bad)).toBeNull();
   });
 });
 
 describe('landing', () => {
   it('sends agents to /agent', () => {
-    expect(landing({ role: 'agent' }, '/live', 'br_central')).toBe('/agent');
+    expect(landing({ role: 'agent' }, '/live', 1)).toBe('/agent');
   });
   it('returns to the page the user was on when it is allowed', () => {
-    expect(landing({ role: 'bank_admin' }, '/setup/users?branch=br_east', 'br_central')).toBe('/setup/users?branch=br_east');
+    expect(landing({ role: 'bank_admin' }, '/setup/users?branch=2', 1)).toBe('/setup/users?branch=2');
   });
   it('ignores a page the role cannot open', () => {
-    expect(landing({ role: 'viewer' }, '/setup/users', 'br_central')).toBe('/live?branch=br_central');
+    expect(landing({ role: 'viewer' }, '/setup/users', 1)).toBe('/live?branch=1');
   });
   it('goes to /no-branch without any branch', () => {
     expect(landing({ role: 'viewer' }, null, null)).toBe('/no-branch');
   });
 });
 
-describe('currentPath', () => {
+describe('current_path', () => {
   it('drops the base path', () => {
-    expect(currentPath({ pathname: '/admin/live', search: '?branch=br_east' })).toBe('/live?branch=br_east');
-    expect(currentPath({ pathname: '/admin', search: '' })).toBe('/');
+    expect(current_path({ pathname: '/admin/live', search: '?branch=br_east' })).toBe('/live?branch=br_east');
+    expect(current_path({ pathname: '/admin', search: '' })).toBe('/');
   });
 });

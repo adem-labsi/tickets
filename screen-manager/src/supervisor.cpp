@@ -5,48 +5,48 @@
 #include <QTimer>
 #include <algorithm>
 
-Q_LOGGING_CATEGORY(lcSup, "bq.supervisor")
+Q_LOGGING_CATEGORY(lc_sup, "bq.supervisor")
 
-static constexpr int kBaseDelayMs = 1000;
-static constexpr int kMaxDelayMs = 30000;
-static constexpr int kHealthyAfterMs = 60000; // a run this long resets the backoff
+static constexpr int k_base_delay_ms = 1000;
+static constexpr int k_max_delay_ms = 30000;
+static constexpr int k_healthy_after_ms = 60000; // a run this long resets the backoff
 
-Supervisor::Supervisor(QString socketName, bool showLabels, QObject *parent)
-    : QObject(parent), m_socket(std::move(socketName)), m_showLabels(showLabels)
+supervisor_t::supervisor_t(QString socket_name, bool show_labels, QObject *parent)
+    : QObject(parent), m_socket(std::move(socket_name)), m_show_labels(show_labels)
 {
 }
 
-Supervisor::~Supervisor()
+supervisor_t::~supervisor_t()
 {
-    stopAll();
+    stop_all();
 }
 
-void Supervisor::addApp(const QString &role, const QString &commandLine, const QString &appId)
+void supervisor_t::add_app(const QString &role, const QString &command_line, const QString &app_id)
 {
-    App app;
+    app_t app;
     app.role = role;
-    app.command = QProcess::splitCommand(commandLine);
-    app.appId = appId;
+    app.command = QProcess::splitCommand(command_line);
+    app.app_id = app_id;
     m_apps.insert(role, app);
 }
 
-bool Supervisor::isConfigured(const QString &role) const
+bool supervisor_t::is_configured(const QString &role) const
 {
     auto it = m_apps.constFind(role);
     return it != m_apps.cend() && !it->command.isEmpty();
 }
 
-void Supervisor::startAll()
+void supervisor_t::start_all()
 {
-    for (App &app : m_apps) {
+    for (app_t &app : m_apps) {
         if (app.command.isEmpty())
-            qCInfo(lcSup).noquote() << app.role << ": no command configured, not started";
+            qCInfo(lc_sup).noquote() << app.role << ": no command configured, not started";
         else
             start(app);
     }
 }
 
-void Supervisor::start(App &app)
+void supervisor_t::start(app_t &app)
 {
     if (m_stopping)
         return;
@@ -58,7 +58,7 @@ void Supervisor::start(App &app)
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
     env.insert(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"), QStringLiteral("xdg-shell"));
     env.insert(QStringLiteral("BQ_ROLE"), app.role);
-    if (const QString output = m_outputFor ? m_outputFor(app.role) : QString(); !output.isEmpty())
+    if (const QString output = m_output_for ? m_output_for(app.role) : QString(); !output.isEmpty())
         env.insert(QStringLiteral("BQ_OUTPUT"), output);
     env.remove(QStringLiteral("DISPLAY")); // no X server behind us
     p->setProcessEnvironment(env);
@@ -66,25 +66,25 @@ void Supervisor::start(App &app)
 
     const QString role = app.role;
     connect(p, &QProcess::finished, this, [this, role](int code, QProcess::ExitStatus status) {
-        App &a = m_apps[role];
-        qCWarning(lcSup).noquote() << role << (status == QProcess::CrashExit ? "crashed" : "exited")
+        app_t &a = m_apps[role];
+        qCWarning(lc_sup).noquote() << role << (status == QProcess::CrashExit ? "crashed" : "exited")
                                    << "with code" << code << "after" << a.uptime.elapsed() / 1000 << "s";
-        scheduleRestart(a);
+        schedule_restart(a);
     });
     connect(p, &QProcess::errorOccurred, this, [this, role](QProcess::ProcessError err) {
         if (err != QProcess::FailedToStart)
             return; // other errors are followed by finished()
-        App &a = m_apps[role];
-        qCWarning(lcSup).noquote() << role << "failed to start:" << a.process->errorString();
-        scheduleRestart(a);
+        app_t &a = m_apps[role];
+        qCWarning(lc_sup).noquote() << role << "failed to start:" << a.process->errorString();
+        schedule_restart(a);
     });
 
     app.uptime.start();
     p->start(app.command.first(), app.command.mid(1));
-    qCInfo(lcSup).noquote() << app.role << "started:" << app.command.join(QLatin1Char(' '));
+    qCInfo(lc_sup).noquote() << app.role << "started:" << app.command.join(QLatin1Char(' '));
 }
 
-void Supervisor::scheduleRestart(App &app)
+void supervisor_t::schedule_restart(app_t &app)
 {
     if (app.process) {
         app.process->deleteLater();
@@ -92,23 +92,23 @@ void Supervisor::scheduleRestart(App &app)
     }
     if (m_stopping)
         return;
-    if (app.uptime.isValid() && app.uptime.elapsed() > kHealthyAfterMs)
+    if (app.uptime.isValid() && app.uptime.elapsed() > k_healthy_after_ms)
         app.failures = 0;
     app.failures++;
-    const int delay = std::min(kMaxDelayMs, kBaseDelayMs << std::min(app.failures - 1, 5));
-    qCInfo(lcSup).noquote() << app.role << "restarting in" << delay << "ms";
+    const int delay = std::min(k_max_delay_ms, k_base_delay_ms << std::min(app.failures - 1, 5));
+    qCInfo(lc_sup).noquote() << app.role << "restarting in" << delay << "ms";
     const QString role = app.role;
     QTimer::singleShot(delay, this, [this, role] {
-        App &a = m_apps[role];
+        app_t &a = m_apps[role];
         if (!a.process)
             start(a);
     });
 }
 
-void Supervisor::stopAll()
+void supervisor_t::stop_all()
 {
     m_stopping = true;
-    for (App &app : m_apps) {
+    for (app_t &app : m_apps) {
         if (!app.process)
             continue;
         app.process->disconnect(this);
@@ -119,14 +119,14 @@ void Supervisor::stopAll()
     }
 }
 
-QString Supervisor::roleForClient(qint64 pid, const QString &appId) const
+QString supervisor_t::role_for_client(qint64 pid, const QString &app_id) const
 {
-    for (const App &app : m_apps)
+    for (const app_t &app : m_apps)
         if (app.process && app.process->processId() == pid)
             return app.role;
-    if (!appId.isEmpty())
-        for (const App &app : m_apps)
-            if (app.appId == appId)
+    if (!app_id.isEmpty())
+        for (const app_t &app : m_apps)
+            if (app.app_id == app_id)
                 return app.role;
     return QString();
 }

@@ -3,104 +3,104 @@
   // Everything comes from the branch store (snapshot + events, research R4); the page never
   // polls. Cancel and reset go through REST; their effect arrives as events.
   import { api, call } from '$lib/api/client';
-  import { ApiError } from '$lib/api/errors';
-  import type { Ticket } from '$lib/api/types';
+  import { api_error } from '$lib/api/errors';
+  import type { ticket_t } from '$lib/api/types';
   import { can } from '$lib/auth/permissions';
   import { session } from '$lib/auth/session.svelte';
-  import { errorMessage } from '$lib/i18n/errors';
+  import { error_message } from '$lib/i18n/errors';
   import { i18n, localized, t } from '$lib/i18n/index.svelte';
-  import { branchStore } from '$lib/live/branchStore.svelte';
-  import { counterRows, filterTickets, isCancellable, serviceRows, TICKET_STATUSES, type ServiceRow, type TicketStatus } from '$lib/live/view';
-  import { formatDuration, formatTime } from '$lib/time/format';
+  import { branch_store } from '$lib/live/branch_store.svelte';
+  import { counter_rows, filter_tickets, is_cancellable, service_rows, TICKET_STATUSES, type service_row, type ticket_status } from '$lib/live/view';
+  import { format_duration, format_time } from '$lib/time/format';
   import Button from '$lib/ui/Button.svelte';
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
   import LiveBadge from '$lib/ui/LiveBadge.svelte';
-  import Table, { type Column } from '$lib/ui/Table.svelte';
+  import Table, { type column } from '$lib/ui/Table.svelte';
   import { toasts } from '$lib/ui/toast.svelte';
 
   /** Rows shown before "show more": a busy day has a few thousand tickets. */
   const PAGE = 200;
 
   const role = $derived(session.user?.role);
-  const canCancel = $derived(can(role, 'ticket.cancel'));
-  const canReset = $derived(can(role, 'queue.reset'));
-  const data = $derived(branchStore.data);
-  const timeZone = $derived(data?.branch.timezone ?? session.selectedBranch?.timezone ?? 'UTC');
+  const can_cancel = $derived(can(role, 'ticket.cancel'));
+  const can_reset = $derived(can(role, 'queue.reset'));
+  const data = $derived(branch_store.data);
+  const time_zone = $derived(data?.branch.timezone ?? session.selected_branch?.timezone ?? 'UTC');
 
-  const services = $derived(data ? serviceRows(data) : []);
-  const serviceById = $derived(new Map((data?.services ?? []).map((s) => [s.id, s])));
-  const counters = $derived(data ? counterRows(data, branchStore.agents) : []);
-  const counterById = $derived(new Map((data?.counters ?? []).map((c) => [c.id, c])));
+  const services = $derived(data ? service_rows(data) : []);
+  const service_by_id = $derived(new Map((data?.services ?? []).map((s) => [s.id, s])));
+  const counters = $derived(data ? counter_rows(data, branch_store.agents) : []);
+  const counter_by_id = $derived(new Map((data?.counters ?? []).map((c) => [c.id, c])));
 
   // Ticket search and filters.
   let number = $state('');
-  let serviceId = $state('');
-  let status = $state<TicketStatus | ''>('');
+  let service_id = $state('');
+  let status = $state<ticket_status | ''>('');
   let limit = $state(PAGE);
-  const tickets = $derived(data ? filterTickets(data.tickets, { number, serviceId, status: status || undefined }) : []);
+  const tickets = $derived(data ? filter_tickets(data.tickets, { number, service_id: service_id ? Number(service_id) : undefined, status: status || undefined }) : []);
   const shown = $derived(tickets.slice(0, limit));
   $effect(() => {
-    void number, serviceId, status;
+    void number, service_id, status;
     limit = PAGE;
   });
 
   const describe = (e: unknown) => {
-    const m = errorMessage(e instanceof ApiError ? e : { status: 0, code: 'unreachable' });
+    const m = error_message(e instanceof api_error ? e : { status: 0, code: 'unreachable' });
     return t(m.key, m.params);
   };
-  const serviceName = (id: string) => localized(serviceById.get(id)?.name) || id;
+  const service_name = (id: number) => localized(service_by_id.get(id)?.name) || String(id);
 
   // Cancel one ticket.
-  let cancelling = $state<Ticket | null>(null);
-  let cancelOpen = $state(false);
-  function askCancel(tk: Ticket) {
+  let cancelling = $state<ticket_t | null>(null);
+  let cancel_open = $state(false);
+  function ask_cancel(tk: ticket_t) {
     cancelling = tk;
-    cancelOpen = true;
+    cancel_open = true;
   }
-  async function confirmCancel() {
+  async function confirm_cancel() {
     const tk = cancelling!;
-    await call(api.POST('/tickets/{ticketId}/cancel', { params: { path: { ticketId: tk.id } } }));
+    await call(api.POST('/tickets/{ticket_id}/cancel', { params: { path: { ticket_id: tk.id } } }));
     toasts.push('success', t('live.cancel.done', { number: tk.number }));
   }
 
   // Reset a service's queue.
-  let resetting = $state<ServiceRow | null>(null);
-  let resetOpen = $state(false);
-  function askReset(row: ServiceRow) {
+  let resetting = $state<service_row | null>(null);
+  let reset_open = $state(false);
+  function ask_reset(row: service_row) {
     resetting = row;
-    resetOpen = true;
+    reset_open = true;
   }
-  async function confirmReset() {
+  async function confirm_reset() {
     const row = resetting!;
-    const branchId = branchStore.branchId!;
-    const r = await call(api.POST('/services/{serviceId}/reset', { params: { path: { serviceId: row.service.id }, query: { branchId } } }));
+    const branch_id = branch_store.branch_id!;
+    const r = await call(api.POST('/services/{service_id}/reset', { params: { path: { service_id: row.service.id }, query: { branch_id } } }));
     toasts.push('success', t('live.reset.done', { count: r.cancelled, service: localized(row.service.name) }));
   }
 
-  const columns: Column<Ticket>[] = $derived([
-    { key: 'number', label: t('live.tickets.number'), sortValue: (r) => r.number, cell: numberCell },
-    { key: 'service', label: t('live.tickets.service'), sortValue: (r) => serviceName(r.serviceId), cell: serviceCell },
-    { key: 'status', label: t('live.tickets.status'), sortValue: (r) => TICKET_STATUSES.indexOf(r.status), cell: statusCell },
-    { key: 'issued', label: t('live.tickets.issuedAt'), sortValue: (r) => r.issuedAt, cell: issuedCell },
-    { key: 'counter', label: t('live.tickets.counter'), sortValue: (r) => counterById.get(r.counterId ?? '')?.number, cell: counterCell },
-    ...(canCancel ? [{ key: 'actions', label: t('live.tickets.actions'), cell: actionsCell, align: 'end' as const }] : []),
+  const columns: column<ticket_t>[] = $derived([
+    { key: 'number', label: t('live.tickets.number'), sort_value: (r) => r.number, cell: number_cell },
+    { key: 'service', label: t('live.tickets.service'), sort_value: (r) => service_name(r.service_id), cell: service_cell },
+    { key: 'status', label: t('live.tickets.status'), sort_value: (r) => TICKET_STATUSES.indexOf(r.status), cell: status_cell },
+    { key: 'issued', label: t('live.tickets.issued_at'), sort_value: (r) => r.issued_at, cell: issued_cell },
+    { key: 'counter', label: t('live.tickets.counter'), sort_value: (r) => (r.counter_id ? counter_by_id.get(r.counter_id)?.number : undefined), cell: counter_cell },
+    ...(can_cancel ? [{ key: 'actions', label: t('live.tickets.actions'), cell: actions_cell, align: 'end' as const }] : []),
   ]);
 </script>
 
-{#snippet numberCell(r: Ticket)}<strong class="num" data-testid="ticket-number">{r.number}</strong>{/snippet}
-{#snippet serviceCell(r: Ticket)}<bdi>{serviceName(r.serviceId)}</bdi>{/snippet}
-{#snippet statusCell(r: Ticket)}<span class="status s-{r.status}" data-testid="ticket-status">{t(`ticket.status.${r.status}`)}</span>{/snippet}
-{#snippet issuedCell(r: Ticket)}<span class="num">{formatTime(r.issuedAt, timeZone, i18n.lang)}</span>{/snippet}
-{#snippet counterCell(r: Ticket)}{@const c = counterById.get(r.counterId ?? '')}{c ? c.number : '—'}{/snippet}
-{#snippet actionsCell(r: Ticket)}
-  {#if isCancellable(r)}
-    <Button variant="ghost" data-testid="cancel-ticket" aria-label={t('live.cancel.label', { number: r.number })} onclick={() => askCancel(r)}>{t('live.cancel.action')}</Button>
+{#snippet number_cell(r: ticket_t)}<strong class="num" data-testid="ticket-number">{r.number}</strong>{/snippet}
+{#snippet service_cell(r: ticket_t)}<bdi>{service_name(r.service_id)}</bdi>{/snippet}
+{#snippet status_cell(r: ticket_t)}<span class="status s-{r.status}" data-testid="ticket-status">{t(`ticket.status.${r.status}`)}</span>{/snippet}
+{#snippet issued_cell(r: ticket_t)}<span class="num">{format_time(r.issued_at, time_zone, i18n.lang)}</span>{/snippet}
+{#snippet counter_cell(r: ticket_t)}{@const c = r.counter_id ? counter_by_id.get(r.counter_id) : undefined}{c ? c.number : '—'}{/snippet}
+{#snippet actions_cell(r: ticket_t)}
+  {#if is_cancellable(r)}
+    <Button variant="ghost" data-testid="cancel-ticket" aria-label={t('live.cancel.label', { number: r.number })} onclick={() => ask_cancel(r)}>{t('live.cancel.action')}</Button>
   {/if}
 {/snippet}
 
 <header class="head">
-  <h1>{t('live.title')} · <bdi data-testid="branch-name">{localized(data?.branch.name ?? session.selectedBranch?.name)}</bdi></h1>
-  <LiveBadge status={branchStore.status} offlineSince={branchStore.offlineSince} {timeZone} />
+  <h1>{t('live.title')} · <bdi data-testid="branch-name">{localized(data?.branch.name ?? session.selected_branch?.name)}</bdi></h1>
+  <LiveBadge status={branch_store.status} offline_since={branch_store.offline_since} {time_zone} />
 </header>
 
 {#if !data}
@@ -124,16 +124,16 @@
           </div>
           <dl>
             <dt>{t('live.queues.estimate')}</dt>
-            <dd class="num">{row.estimatedWait === null ? '—' : formatDuration(row.estimatedWait, i18n.lang)}</dd>
-            <dt>{t('live.queues.lastCall')}</dt>
+            <dd class="num">{row.estimated_wait === null ? '—' : format_duration(row.estimated_wait, i18n.lang)}</dd>
+            <dt>{t('live.queues.last_call')}</dt>
             <dd>
-              {#if row.lastCall}
-                <span class="num">{t('live.queues.lastCallValue', { number: row.lastCall.number, counter: row.lastCall.counterNumber, time: formatTime(row.lastCall.calledAt, timeZone, i18n.lang) })}</span>
+              {#if row.last_call}
+                <span class="num">{t('live.queues.last_call_value', { number: row.last_call.number, counter: row.last_call.counter_number, time: format_time(row.last_call.called_at, time_zone, i18n.lang) })}</span>
               {:else}—{/if}
             </dd>
           </dl>
-          {#if canReset}
-            <Button variant="secondary" data-testid="reset-queue" disabled={row.waiting === 0} onclick={() => askReset(row)}>{t('live.reset.action')}</Button>
+          {#if can_reset}
+            <Button variant="secondary" data-testid="reset-queue" disabled={row.waiting === 0} onclick={() => ask_reset(row)}>{t('live.reset.action')}</Button>
           {/if}
         </li>
       {/each}
@@ -157,14 +157,14 @@
             <td><bdi>{localized(row.counter.name)}</bdi></td>
             <td><span class="status c-{row.status}" data-testid="counter-status">{t(`counter.status.${row.status}`)}</span></td>
             <td>
-              {#if row.agentName}<bdi>{row.agentName}</bdi>
-              {:else if row.agentUserId}<span class="muted">{t('live.counters.agentPresent')}</span>
+              {#if row.agent_name}<bdi>{row.agent_name}</bdi>
+              {:else if row.agent_user_id}<span class="muted">{t('live.counters.agent_present')}</span>
               {:else}—{/if}
             </td>
             <td data-testid="counter-ticket">
-              {#if row.currentTicket}
-                <strong class="num">{row.currentTicket.number}</strong>
-                <span class="muted">· {t(`ticket.status.${row.currentTicket.status}`)}</span>
+              {#if row.current_ticket}
+                <strong class="num">{row.current_ticket.number}</strong>
+                <span class="muted">· {t(`ticket.status.${row.current_ticket.status}`)}</span>
               {:else}—{/if}
             </td>
           </tr>
@@ -179,36 +179,36 @@
     <h2 id="h-tickets">{t('live.tickets.title')}</h2>
     <div class="toolbar" role="search">
       <label>
-        <span>{t('live.tickets.searchNumber')}</span>
+        <span>{t('live.tickets.search_number')}</span>
         <input type="search" name="number" bind:value={number} autocomplete="off" dir="ltr" placeholder="A045" />
       </label>
       <label>
         <span>{t('live.tickets.service')}</span>
-        <select name="service" bind:value={serviceId}>
-          <option value="">{t('live.tickets.allServices')}</option>
+        <select name="service" bind:value={service_id}>
+          <option value="">{t('live.tickets.all_services')}</option>
           {#each data.services as s (s.id)}<option value={s.id}>{s.code} · {localized(s.name)}</option>{/each}
         </select>
       </label>
       <label>
         <span>{t('live.tickets.status')}</span>
         <select name="status" bind:value={status}>
-          <option value="">{t('live.tickets.allStatuses')}</option>
+          <option value="">{t('live.tickets.all_statuses')}</option>
           {#each TICKET_STATUSES as st (st)}<option value={st}>{t(`ticket.status.${st}`)}</option>{/each}
         </select>
       </label>
       <span class="muted count" data-testid="ticket-count">{t('live.tickets.count', { count: tickets.length })}</span>
     </div>
 
-    {#if branchStore.ticketsError && branchStore.status === 'live'}
+    {#if branch_store.tickets_error && branch_store.status === 'live'}
       <p class="err" role="alert">
-        {describe(branchStore.ticketsError)}
-        <Button onclick={() => branchStore.reloadTickets()}>{t('common.retry')}</Button>
+        {describe(branch_store.tickets_error)}
+        <Button onclick={() => branch_store.reload_tickets()}>{t('common.retry')}</Button>
       </p>
-    {:else if !data.ticketsLoaded}
+    {:else if !data.tickets_loaded}
       <p class="muted" data-testid="tickets-loading">{t('live.tickets.loading')}</p>
     {/if}
 
-    <Table rows={shown} {columns} rowKey={(r) => r.id} caption={t('live.tickets.title')} empty={t('live.tickets.none')} />
+    <Table rows={shown} {columns} row_key={(r) => r.id} caption={t('live.tickets.title')} empty={t('live.tickets.none')} />
     {#if tickets.length > shown.length}
       <p><Button onclick={() => (limit += PAGE)}>{t('live.tickets.more', { count: tickets.length - shown.length })}</Button></p>
     {/if}
@@ -216,27 +216,27 @@
 {/if}
 
 <ConfirmDialog
-  bind:open={cancelOpen}
+  bind:open={cancel_open}
   title={t('live.cancel.title')}
   message={t('live.cancel.message')}
-  affected={cancelling ? [`${cancelling.number} · ${serviceName(cancelling.serviceId)}`] : []}
-  confirmLabel={t('live.cancel.confirm')}
+  affected={cancelling ? [`${cancelling.number} · ${service_name(cancelling.service_id)}`] : []}
+  confirm_label={t('live.cancel.confirm')}
   danger
   irreversible
-  onconfirm={confirmCancel}
-  describeError={describe}
+  onconfirm={confirm_cancel}
+  describe_error={describe}
 />
 
 <ConfirmDialog
-  bind:open={resetOpen}
+  bind:open={reset_open}
   title={t('live.reset.title')}
   message={t('live.reset.message', { count: resetting?.waiting ?? 0 })}
   affected={resetting ? [localized(resetting.service.name)] : []}
-  confirmLabel={t('live.reset.confirm')}
+  confirm_label={t('live.reset.confirm')}
   danger
   irreversible
-  onconfirm={confirmReset}
-  describeError={describe}
+  onconfirm={confirm_reset}
+  describe_error={describe}
 />
 
 <style>

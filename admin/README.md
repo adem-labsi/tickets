@@ -2,7 +2,9 @@
 
 Web administration of one bank's installation: live view of a branch, branches, services,
 counters and users, settings, the bank's look, customer texts, kiosk screens and printed
-ticket, voice packs, TV screens and ads, statistics, audit log, client profile.
+ticket, voice packs, TV screens and ads, statistics, audit log, client profile. Agents get
+the counter screen (`/agent`): open, pause or close their counter, call the next customer or
+one from the queue, call again, start, finish, mark absent, transfer.
 
 SvelteKit 2 + Svelte 5, built as a static single-page app and served by nginx at `/admin/`.
 No Node at runtime, nothing loaded from the internet. It talks only to the API described in
@@ -38,9 +40,11 @@ npm test           # Vitest unit tests, including the offline build check (build
 npm run test:e2e   # Playwright: one spec per user story + the role matrix
 ```
 
-The e2e run needs the Go API on :8080 (`dev/go-api.sh up`) and starts the dev server on
-:5173. The specs were written against the mock's seed data (users `super`, `manager`…,
-`_mock/reset`); until they are moved to the Go API's data they fail where they rely on it.
+The e2e run needs the Go API on :8080 with `BQ_DEV_ENDPOINTS=1` (`dev/go-api.sh up` sets it)
+and starts the dev server on :5173. Before each test, `POST /_test/reset` empties the
+database and loads the demo data (`golang/internal/handler/dev.go`): branches 1 Centrale and
+2 Est, services 1-4 (A-D), users `super`, `admin`, `manager`, `manager2`, `viewer`,
+`agent1`-`agent7`, password `demo`. Never set `BQ_DEV_ENDPOINTS` on an installed system.
 
 First time only: `npx playwright install chromium`.
 
@@ -85,13 +89,13 @@ and the dashboard against the Go API once it exists.
 
 ## Last full run
 
-2026-12-08, all 12 user stories, against the mock (quickstart.md):
+2026-12-09, all 12 user stories and the counter screen, against the Go API (demo data):
 
 | Check | Result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
-| `npm test` | 398 tests passed (39 files), offline build check included |
-| `npm run test:e2e` | 74 passed (12 story specs, role matrix for 5 roles) |
+| `npm test` | 382 tests passed (38 files), offline build check included |
+| `npm run test:e2e` | 80 passed (12 story specs, counter screen, role matrix for 5 roles) |
 | `npm run build:check` | built; first page's JS 83 kB gzip of 300 kB |
 | nginx snippet (Debian 13 nginx) | `/admin` → 301; deep links → `index.html`; hashed files cached a year, the rest `no-cache`; missing file 404 |
 | ISO install step (`main.sh`, Debian 13 container) | 115 files in `/usr/share/bank-queue/admin/`, all world-readable; snippet installed |
