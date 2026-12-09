@@ -161,10 +161,21 @@ func (v *Stats_view) Breakdown(w http.ResponseWriter, req *http.Request) {
 		internal_error(w, err)
 		return
 	}
-	if rows == nil {
-		rows = []db.Stats_breakdown_row{}
+	// contract StatsBreakdownRow: these figures only
+	type row struct {
+		Key             string `json:"key"`
+		Label           string `json:"label"`
+		Issued          int    `json:"issued"`
+		Served          int    `json:"served"`
+		Missed          int    `json:"missed"`
+		Avg_wait_sec    *int   `json:"avg_wait_sec"`
+		Avg_service_sec *int   `json:"avg_service_sec"`
 	}
-	write_json(w, http.StatusOK, map[string]any{"by": by, "items": rows})
+	items := make([]row, len(rows))
+	for i, r := range rows {
+		items[i] = row{r.Key, r.Label, r.Issued, r.Served, r.Missed, r.Avg_wait_sec, r.Avg_service_sec}
+	}
+	write_json(w, http.StatusOK, map[string]any{"by": by, "items": items})
 }
 
 // Export sends the period's tickets as Excel (default) or CSV. The agent

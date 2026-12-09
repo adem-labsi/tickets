@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -50,15 +51,15 @@ func (v *User_view) Agents(w http.ResponseWriter, req *http.Request) {
 }
 
 type user_body struct {
-	Username     *string `json:"username"`
-	Display_name *string `json:"display_name"`
-	Role         *string `json:"role"`
-	Password     *string `json:"password"`
-	Active       *bool   `json:"active"`
-	Counter_id   *int    `json:"counter_id"`
-	Branch_ids   []int   `json:"branch_ids"`
-	// counter_id null can't be told apart from absent: clear_counter removes it.
-	Clear_counter bool `json:"clear_counter"`
+	Username     *string         `json:"username"`
+	Display_name *string         `json:"display_name"`
+	Role         *string         `json:"role"`
+	Password     *string         `json:"password"`
+	Active       *bool           `json:"active"`
+	Counter_id   json.RawMessage `json:"counter_id"` // counter id, or null = none
+	Branch_ids   []int           `json:"branch_ids"`
+
+	counter *int // Counter_id parsed
 }
 
 // check validates the fields sent and the role rules: only a superadmin
@@ -88,13 +89,16 @@ func (b *user_body) check(req *http.Request, target *db.User_table) (int, error)
 	if b.Password != nil {
 		errs = append(errs, auth.Validate_password(*b.Password))
 	}
-	if b.Counter_id != nil {
-		c, err := db.Counter.By_id(*b.Counter_id)
-		if err != nil {
+	if b.Counter_id != nil && !is_null(b.Counter_id) {
+		var id int
+		if json.Unmarshal(b.Counter_id, &id) != nil {
+			errs = append(errs, serializers.Field_error("counter_id", "invalid_type", "must be a counter id or null"))
+		} else if c, err := db.Counter.By_id(id); err != nil {
 			return 0, err
-		}
-		if c == nil {
+		} else if c == nil {
 			errs = append(errs, serializers.Field_error("counter_id", "unknown_reference", "no such counter"))
+		} else {
+			b.counter = &id
 		}
 	}
 	for i, id := range b.Branch_ids {
@@ -143,7 +147,7 @@ func (v *User_view) Create(w http.ResponseWriter, req *http.Request) {
 
 // Update changes the fields sent (password included). Nobody demotes or
 // deactivates themselves.
-// PATCH /users/{id} {display_name?, role?, password?, active?, counter_id?, clear_counter?, branch_ids?}
+// PATCH /users/{id} {display_name?, role?, password?, active?, counter_id? (null = none), branch_ids?}
 func (v *User_view) Update(w http.ResponseWriter, req *http.Request) {
 	id, ok := path_id(w, req)
 	if !ok {
@@ -196,8 +200,8 @@ func save_user(w http.ResponseWriter, req *http.Request, id int, target *db.User
 	}
 	change := db.User_change{Username: body.Username, Display_name: body.Display_name, Role: body.Role,
 		Active: body.Active, Branch_ids: body.Branch_ids}
-	if body.Counter_id != nil || body.Clear_counter {
-		change.Set_counter, change.Counter_id = true, body.Counter_id
+	if body.Counter_id != nil {
+		change.Set_counter, change.Counter_id = true, body.counter
 	}
 	if body.Password != nil {
 		hash, err := auth.Hash_password(*body.Password)
