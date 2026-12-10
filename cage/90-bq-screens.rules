@@ -1,0 +1,3 @@
+# A screen was plugged or unplugged: keep the touchscreen on the kiosk screen.
+# bq-touch-output restarts Cage only if the touch area has to change.
+SUBSYSTEM=="drm", ACTION=="change", ENV{HOTPLUG}=="1", RUN+="/usr/local/sbin/bq-touch-output --hotplug"

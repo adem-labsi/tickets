@@ -116,6 +116,8 @@ if cp -r /cdrom/cage/ /target/tmp/; then
         # In group lp: the kiosk app writes tickets to the USB printer (/dev/usb/lp0).
         useradd -m -s /bin/bash -G lp kiosk &&
         cp /tmp/cage/cage@.service /etc/systemd/system/ &&
+        install -m 755 /tmp/cage/bq-touch-output /usr/local/sbin/bq-touch-output &&
+        install -m 644 /tmp/cage/90-bq-screens.rules /etc/udev/rules.d/90-bq-screens.rules &&
         cp /tmp/cage/pam-cage /etc/pam.d/cage || exit 1
         # Kiosk app: the Go API on this machine, the first USB printer.
         mkdir -p /etc/bank-queue &&

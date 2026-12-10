@@ -35,6 +35,9 @@ Environment=QT_QPA_PLATFORM=wayland
 # DRM device". udev settles once the driver modules have loaded.
 ExecStartPre=+/usr/bin/udevadm settle --timeout=60
 ExecStartPre=+/bin/sh -c 'for i in $$(seq 30); do ls /dev/dri/card* >/dev/null 2>&1 && exit 0; sleep 1; done; echo "no DRM device in /dev/dri" >&2; exit 1'
+# Tie touchscreens to the kiosk screen, else Cage stretches touch over every
+# screen and taps land on the TV (see /usr/local/sbin/bq-touch-output).
+ExecStartPre=-+/usr/local/sbin/bq-touch-output
 # -m extend: one Cage spans every screen; bq-screen-manager then puts the
 # kiosk app on the touchscreen and the TV app on HDMI (see screen-manager/).
 # Without the screen manager, Cage shows the kiosk app alone.

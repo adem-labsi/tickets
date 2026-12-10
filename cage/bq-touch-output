@@ -1,0 +1,112 @@
+#!/bin/sh
+# Keep every touchscreen on the kiosk screen. Run as root before Cage starts
+# (ExecStartPre in cage@.service).
+#
+# Cage spans all screens (-m extend) and spreads a touchscreen over the whole
+# layout: on a 1600x900 touch panel next to a 1920x1080 TV, a tap in the
+# middle of the panel lands on the TV, where nothing takes input. Cage 0.2
+# would map the device to one output by its udev WL_OUTPUT property, but that
+# name does not reach it on Debian 13 (wlroots 0.18), so instead this script
+# gives libinput a calibration matrix that squeezes the touch area into the
+# kiosk's rectangle of the layout:
+#
+#   x' = x * kiosk_w/layout_w + kiosk_x/layout_w
+#   y' = y * kiosk_h/layout_h + kiosk_y/layout_h
+#
+# Layout as Cage builds it: connected outputs in DRM connector order, left to
+# right, each in its preferred mode (first line of /sys/class/drm/*/modes).
+# The kiosk output is chosen like bq-screen-manager does: kiosk_output from
+# /etc/bank-queue/screen-manager.conf, or with "auto" the first connected
+# built-in screen (eDP/LVDS/DSI), else the leftmost one that is not the TV.
+#
+# libinput reads the matrix only when Cage opens the device. After a screen is
+# plugged or unplugged, 90-bq-screens.rules runs "bq-touch-output --hotplug":
+# if the matrix changed, Cage restarts (and runs this script again on start).
+#
+# Override: BQ_TOUCH_OUTPUT=<output name>.
+
+conf=${BQ_SCREEN_CONF:-/etc/bank-queue/screen-manager.conf}
+rules_dir=/run/udev/rules.d
+rules=$rules_dir/90-bq-touch-output.rules
+
+conf_value() {
+    [ -f "$conf" ] || return 0
+    sed -n "/^\[screens\]/,/^\[/ s/^$1[[:space:]]*=[[:space:]]*//p" "$conf" | head -n 1 | tr -d '[:space:]'
+}
+
+# "<name> <width> <height>" per connected output, in Cage's left-to-right order.
+connected_outputs() {
+    for c in /sys/class/drm/card*-*; do
+        [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+        mode=$(head -n 1 "$c/modes" 2>/dev/null) # e.g. 1920x1080 or 1920x1080i
+        width=${mode%%x*}
+        height=${mode#*x}
+        height=${height%%[!0-9]*}
+        [ -n "$width" ] && [ -n "$height" ] || continue
+        printf '%s %s %s %s\n' "$(cat "$c/connector_id" 2>/dev/null || echo 0)" "${c##*/}" "$width" "$height"
+    done | sort -n | sed 's/^[0-9]* card[0-9]*-//'
+}
+
+# Connected outputs whose mode list is still empty. Right after a plug, the
+# kernel reports the screen before its modes are read (Cage triggers that).
+modes_pending() {
+    for c in /sys/class/drm/card*-*; do
+        [ "$(cat "$c/status" 2>/dev/null)" = connected ] && [ -z "$(head -n 1 "$c/modes" 2>/dev/null)" ] && return 0
+    done
+    return 1
+}
+
+if [ "${1:-}" = --hotplug ]; then
+    tries=0
+    while modes_pending && [ "$tries" -lt 25 ]; do
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+fi
+
+outputs=$(connected_outputs)
+names=$(printf '%s\n' "$outputs" | cut -d' ' -f1)
+is_connected() { printf '%s\n' "$names" | grep -qx "$1"; }
+
+kiosk_output=${BQ_TOUCH_OUTPUT:-$(conf_value kiosk_output)}
+tv_output=$(conf_value tv_output)
+[ "$tv_output" = auto ] && tv_output=
+
+if [ -z "$kiosk_output" ] || [ "$kiosk_output" = auto ] || ! is_connected "$kiosk_output"; then
+    kiosk_output=$(printf '%s\n' "$names" | grep -vx "${tv_output:-.}" | grep -E '^(eDP|LVDS|DSI)' | head -n 1)
+    [ -n "$kiosk_output" ] || kiosk_output=$(printf '%s\n' "$names" | grep -vx "${tv_output:-.}" | head -n 1)
+    [ -n "$kiosk_output" ] || kiosk_output=$(printf '%s\n' "$names" | head -n 1)
+fi
+
+# Matrix "a b c d e f" for the kiosk's rectangle in the layout.
+matrix=$(printf '%s\n' "$outputs" | awk -v kiosk="$kiosk_output" '
+    NF == 3 { if ($1 == kiosk) { kx = w; kw = $2; kh = $3 } w += $2; if ($3 > h) h = $3 }
+    END { if (kw > 0) printf "%.6f 0 %.6f 0 %.6f 0", kw / w, kx / w, kh / h }')
+
+rule=
+[ -n "$matrix" ] && rule=$(printf 'SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="%s"' "$matrix")
+
+# From udev on a screen change: only restart Cage when the touch area moved.
+# (No udevadm settle here: it would wait for the udev event running us.)
+if [ "${1:-}" = --hotplug ]; then
+    if [ "$rule" != "$(cat "$rules" 2>/dev/null)" ]; then
+        echo "screens changed, touch area now ${matrix:-unmapped}: restarting the kiosk screen"
+        systemctl --no-block restart 'cage@tty1.service'
+    fi
+    exit 0
+fi
+
+mkdir -p "$rules_dir"
+if [ -n "$matrix" ]; then
+    printf '%s\n' "$rule" > "$rules.tmp" && mv "$rules.tmp" "$rules"
+    echo "touchscreens -> $kiosk_output, calibration $matrix (layout: $(printf '%s' "$outputs" | tr '\n' ',' ))"
+else
+    rm -f "$rules"
+    echo "no connected screen: touchscreens left as they are"
+fi
+
+# Apply to touchscreens already plugged in; libinput reads it when Cage starts.
+udevadm control --reload
+udevadm trigger --subsystem-match=input --action=change
+udevadm settle --timeout=10
+exit 0
