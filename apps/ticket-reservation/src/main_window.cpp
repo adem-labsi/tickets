@@ -72,6 +72,12 @@ void main_window::place_on_primary_screen()
     if (!windowHandle())
         create();
     windowHandle()->setScreen(primary);
+    // BQ_WINDOWED=1: a normal 1280x800 window, to try the kiosk on a desktop.
+    if (qEnvironmentVariableIsSet("BQ_WINDOWED")) {
+        resize(1280, 800);
+        show();
+        return;
+    }
     setGeometry(primary->geometry());
     showFullScreen();
 }
