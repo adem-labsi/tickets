@@ -33,6 +33,15 @@ WaylandCompositor {
         s[role] = { toplevel: toplevel, item: item }
         slots = s
         resize(role)
+        // When the app asks for fullscreen (Qt does on showFullScreen /
+        // Window.FullScreen), QtWayland answers with the size of the whole
+        // output, i.e. every screen together (3520x1080 for 1600 + 1920):
+        // the app then lays out a UI wider than its screen. Send the area's
+        // size again after that answer, so ours is the last configure.
+        const again = () => Qt.callLater(compositor.resize, role)
+        for (const sig of [toplevel.setFullscreen, toplevel.unsetFullscreen,
+                           toplevel.setMaximized, toplevel.unsetMaximized])
+            sig.connect(again)
         if (role === "kiosk")
             item.takeFocus()
         const a = area_for(role)
