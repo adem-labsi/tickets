@@ -78,6 +78,9 @@ void main_window::place_on_primary_screen()
         show();
         return;
     }
-    setGeometry(primary->geometry());
+    // No setGeometry(primary->geometry()): inside bq-screen-manager the
+    // "screen" is one output spanning every monitor (e.g. 3520x1080), and a
+    // window that size runs off the bottom of the kiosk panel. Fullscreen
+    // lets the compositor give the window the kiosk screen's size.
     showFullScreen();
 }
