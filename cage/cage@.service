@@ -19,17 +19,29 @@ After=dbus.socket systemd-logind.service
 # automatically.
 Conflicts=getty@%i.service
 After=getty@%i.service
+# Never give up restarting: on real hardware the GPU can need several tries
+# (see ExecStartPre below), and the default start limit (5 starts in 10 s)
+# would otherwise leave the kiosk screen black until a reboot.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 # Qt apps as native Wayland clients (needs qt6-wayland)
 Environment=QT_QPA_PLATFORM=wayland
+# Wait for the GPU driver. At boot, /dev/dri/card0 is first the firmware
+# framebuffer (simpledrm); when the real driver (i915, amdgpu, ...) loads,
+# that device is removed and the real card appears. Starting Cage in between
+# fails with "Could not take device: No such device" / "Failed to open any
+# DRM device". udev settles once the driver modules have loaded.
+ExecStartPre=+/usr/bin/udevadm settle --timeout=60
+ExecStartPre=+/bin/sh -c 'for i in $$(seq 30); do ls /dev/dri/card* >/dev/null 2>&1 && exit 0; sleep 1; done; echo "no DRM device in /dev/dri" >&2; exit 1'
 # -m extend: one Cage spans every screen; bq-screen-manager then puts the
 # kiosk app on the touchscreen and the TV app on HDMI (see screen-manager/).
 # Without the screen manager, Cage shows the kiosk app alone.
 ExecStart=/bin/sh -c 'if [ -x /usr/bin/bq-screen-manager ]; then exec /usr/bin/cage -m extend -- /usr/bin/bq-screen-manager; else exec /usr/bin/cage /usr/local/bin/ticket-reservation; fi'
 ExecStartPost=+sh -c "tty_name='%i'; exec chvt $${tty_name#tty}"
 Restart=always
+RestartSec=2
 User=kiosk
 # Log this user with utmp, letting it show up with commands 'w' and
 # 'who'. This is needed since we replace (a)getty.
