@@ -1,16 +1,18 @@
 #include "setup_wizard.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFormLayout>
 #include <QGroupBox>
-#include <QGuiApplication>
 #include <QHostAddress>
 #include <QLabel>
 #include <QNetworkInterface>
 #include <QPushButton>
-#include <QScreen>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 #include "config.h"
 
@@ -48,17 +50,16 @@ setup_wizard::setup_wizard(QWidget *parent)
     layout->addWidget(ip_box);
     layout->addWidget(apps_box);
     layout->addWidget(screens_box);
-    layout->addStretch();
+    // The button right under the content, not pinned to the bottom edge: it
+    // stays reachable even if the window is taller than the screen.
+    layout->addSpacing(24);
     layout->addWidget(start_button);
+    layout->addStretch();
 
-    // Screens: update as soon as one is connected / disconnected.
-    connect(qApp, &QGuiApplication::screenAdded, this, &setup_wizard::refresh_screens);
-    connect(qApp, &QGuiApplication::screenRemoved, this, &setup_wizard::refresh_screens);
-    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &setup_wizard::refresh_screens);
-
-    // IP addresses and app status: poll.
+    // IP addresses, screens and app status: poll.
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &setup_wizard::refresh_ip_addresses);
+    connect(timer, &QTimer::timeout, this, &setup_wizard::refresh_screens);
     connect(timer, &QTimer::timeout, this, &setup_wizard::check_apps);
     timer->start(k_refresh_interval_ms);
 
@@ -86,18 +87,42 @@ void setup_wizard::refresh_ip_addresses()
     m_ip_label->setText(lines.isEmpty() ? tr("No network address") : lines.join('\n'));
 }
 
+static QString read_sysfs_line(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QString::fromUtf8(file.readLine()).trimmed();
+}
+
+// The kiosk runs inside bq-screen-manager's compositor, which gives its apps
+// one output spanning every screen: QGuiApplication::screens() never sees the
+// real monitors, their sizes or a plug / unplug. Read the DRM connectors from
+// sysfs instead: name, and the preferred mode (the one Cage uses).
 void setup_wizard::refresh_screens()
 {
-    QStringList lines;
-    const QScreen *primary = QGuiApplication::primaryScreen();
-    const auto screens = QGuiApplication::screens();
-    for (const QScreen *screen : screens) {
-        const QRect g = screen->geometry();
-        QString line = QStringLiteral("%1  %2x%3").arg(screen->name()).arg(g.width()).arg(g.height());
-        if (screen == primary)
-            line += tr("  (main)");
-        lines << line;
+    struct connector_t { int id; QString name; QString mode; };
+    QList<connector_t> connectors;
+
+    const QDir drm(QStringLiteral("/sys/class/drm"));
+    const auto entries = drm.entryList({QStringLiteral("card*-*")}, QDir::AllEntries | QDir::NoDotAndDotDot);
+    for (const QString &entry : entries) {
+        const QString dir = drm.filePath(entry);
+        if (read_sysfs_line(dir + QStringLiteral("/status")) != QLatin1String("connected"))
+            continue;
+        connector_t c;
+        c.id = read_sysfs_line(dir + QStringLiteral("/connector_id")).toInt();
+        c.name = entry.mid(entry.indexOf(QLatin1Char('-')) + 1); // card0-HDMI-A-1 -> HDMI-A-1
+        c.mode = read_sysfs_line(dir + QStringLiteral("/modes"));
+        connectors.append(c);
     }
+    // Connector order = Cage's left-to-right order.
+    std::sort(connectors.begin(), connectors.end(),
+              [](const connector_t &a, const connector_t &b) { return a.id < b.id; });
+
+    QStringList lines;
+    for (const connector_t &c : connectors)
+        lines << (c.mode.isEmpty() ? c.name : QStringLiteral("%1  %2").arg(c.name, c.mode));
     m_screens_label->setText(lines.isEmpty() ? tr("No screen") : lines.join('\n'));
 }
 
