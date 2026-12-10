@@ -29,11 +29,11 @@ constexpr int k_port_timeout_ms = 1500;
 //   [kiosk]
 //   server=http://127.0.0.1:8080   ; the Go API
 //   branch_id=                     ; empty: the only branch of the server
-//   printer=/dev/usb/lp0           ; ESC/POS printer device or file; empty: no printer
+//   printer=/dev/ticket-printer    ; ESC/POS printer device or file; empty: no printer
 struct kiosk_config {
     QString server = QStringLiteral("http://127.0.0.1:8080");
     int branch_id = 0;
-    QString printer = QStringLiteral("/dev/usb/lp0");
+    QString printer = QStringLiteral("/dev/ticket-printer"); // udev symlink, see cage/90-bq-printer.rules
 
     static kiosk_config load()
     {

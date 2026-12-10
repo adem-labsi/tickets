@@ -113,15 +113,16 @@ in-target update-initramfs -u || true
 if cp -r /cdrom/cage/ /target/tmp/; then
     in-target sh -c '
         # Kiosk user for cage: no password (locked), no sudo.
-        # In group lp: the kiosk app writes tickets to the USB printer (/dev/usb/lp0).
+        # In group lp: the kiosk app writes tickets to the USB printer (/dev/ticket-printer).
         useradd -m -s /bin/bash -G lp kiosk &&
         cp /tmp/cage/cage@.service /etc/systemd/system/ &&
         install -m 755 /tmp/cage/bq-touch-output /usr/local/sbin/bq-touch-output &&
         install -m 644 /tmp/cage/90-bq-screens.rules /etc/udev/rules.d/90-bq-screens.rules &&
+        install -m 644 /tmp/cage/90-bq-printer.rules /etc/udev/rules.d/90-bq-printer.rules &&
         cp /tmp/cage/pam-cage /etc/pam.d/cage || exit 1
-        # Kiosk app: the Go API on this machine, the first USB printer.
+        # Kiosk app: the Go API on this machine, the USB printer (90-bq-printer.rules).
         mkdir -p /etc/bank-queue &&
-        printf "%s\n" "[kiosk]" "server=http://127.0.0.1:8080" "branch_id=" "printer=/dev/usb/lp0" \
+        printf "%s\n" "[kiosk]" "server=http://127.0.0.1:8080" "branch_id=" "printer=/dev/ticket-printer" \
             > /etc/bank-queue/kiosk.conf || exit 1
         # Screen manager (built above): kiosk app on the touchscreen, TV app on HDMI
         conf=/etc/bank-queue/screen-manager.conf

@@ -1,0 +1,4 @@
+# The ticket printer under a fixed name. usblp numbers its devices together
+# with other USB devices (a touchscreen's hiddev can take 0), so the printer
+# may be /dev/usb/lp0, lp1, ... The kiosk prints to /dev/ticket-printer.
+SUBSYSTEM=="usbmisc", KERNEL=="lp[0-9]*", GROUP="lp", MODE="0660", SYMLINK+="ticket-printer"
